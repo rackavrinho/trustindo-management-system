@@ -3,7 +3,9 @@
 use App\Models\User;
 
 test('profile page is displayed', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create([
+        'is_active' => true,
+    ]);
 
     $response = $this
         ->actingAs($user)
@@ -13,7 +15,9 @@ test('profile page is displayed', function () {
 });
 
 test('profile information can be updated', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create([
+        'is_active' => true,
+    ]);
 
     $response = $this
         ->actingAs($user)
@@ -34,7 +38,9 @@ test('profile information can be updated', function () {
 });
 
 test('email verification status is unchanged when the email address is unchanged', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create([
+        'is_active' => true,
+    ]);
 
     $response = $this
         ->actingAs($user)
@@ -50,36 +56,22 @@ test('email verification status is unchanged when the email address is unchanged
     expect($user->refresh()->email_verified_at)->not->toBeNull();
 });
 
-test('user can delete their account', function () {
-    $user = User::factory()->create();
+test('employees cannot delete their own accounts', function () {
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
 
-    $response = $this
-        ->actingAs($user)
-        ->delete(route('profile.destroy'), [
+    $this->actingAs($user)
+        ->delete('/settings/profile', [
             'password' => 'password',
-        ]);
+        ])
+        ->assertStatus(405);
 
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('home'));
+    $this->assertAuthenticatedAs($user);
 
-    $this->assertGuest();
-    expect($user->fresh())->toBeNull();
-});
-
-test('correct password must be provided to delete account', function () {
-    $user = User::factory()->create();
-
-    $response = $this
-        ->actingAs($user)
-        ->from(route('profile.edit'))
-        ->delete(route('profile.destroy'), [
-            'password' => 'wrong-password',
-        ]);
-
-    $response
-        ->assertSessionHasErrors('password')
-        ->assertRedirect(route('profile.edit'));
-
-    expect($user->fresh())->not->toBeNull();
+    $this->assertDatabaseHas('users', [
+        'id' => $user->id,
+        'is_active' => true,
+    ]);
 });
