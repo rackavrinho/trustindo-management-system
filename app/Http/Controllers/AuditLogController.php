@@ -70,16 +70,10 @@ class AuditLogController extends Controller
                     'action' => $log->action,
                     'subject_type' => $log->subject_type,
                     'subject_id' => $log->subject_id,
-                    'old_values' => Arr::only(
-                        $log->old_values ?? [],
-                        $allowedFields
-                    ),
-                    'new_values' => Arr::only(
-                        $log->new_values ?? [],
-                        $allowedFields
-                    ),
+                    'old_values' => Arr::only($log->getAttribute('old_values') ?? [], $allowedFields),
+                    'new_values' => Arr::only($log->getAttribute('new_values') ?? [], $allowedFields),
                     'ip_address' => $log->ip_address,
-                    'created_at' => $log->created_at?->toIso8601String(),
+                    'created_at' => $log->created_at->toIso8601String(),
                 ];
             });
 
@@ -123,17 +117,11 @@ class AuditLogController extends Controller
                     'type' => $auditLog->subject_type,
                     'id' => $auditLog->subject_id,
                 ],
-                'old_values' => Arr::only(
-                    $auditLog->old_values ?? [],
-                    $allowedFields
-                ),
-                'new_values' => Arr::only(
-                    $auditLog->new_values ?? [],
-                    $allowedFields
-                ),
+                'old_values' => Arr::only($auditLog->getAttribute('old_values') ?? [], $allowedFields),
+                'new_values' => Arr::only($auditLog->getAttribute('new_values') ?? [], $allowedFields),
                 'ip_address' => $auditLog->ip_address,
                 'user_agent' => $auditLog->user_agent,
-                'created_at' => $auditLog->created_at?->toIso8601String(),
+                'created_at' => $auditLog->created_at->toIso8601String(),
             ],
         ]);
     }

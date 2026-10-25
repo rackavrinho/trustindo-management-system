@@ -25,7 +25,8 @@ class EnsureSessionVersion
 
         $currentUser = User::query()
             ->select(['id', 'is_active', 'session_version'])
-            ->find($user->getAuthIdentifier());
+            ->whereKey($user->getAuthIdentifier())
+            ->first();
 
         $sessionVersion = $request->session()->get('auth.session_version');
 
