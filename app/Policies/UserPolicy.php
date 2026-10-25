@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\User;
+
+class UserPolicy
+{
+    /**
+     * Determine whether the user can view the model.
+     */
+    public function view(User $user, User $model): bool
+    {
+        return $this->viewAny($user);
+    }
+
+    /**
+     * Determine whether the user can create models.
+     */
+    public function create(User $user): bool
+    {
+        return $user->is_active
+            && $user->hasRole('super_admin')
+             && $user->hasPermission('users.create');
+    }
+
+    /**
+     * Determine whether the user can update an employee.
+     */
+    public function update(User $user, User $model): bool
+    {
+        return $this->canManageEmployee($user, $model) && $user->hasPermission('users.update');
+    }
+
+    /**
+     * Determine whether the user can delete the model.
+     */
+    public function delete(User $user, User $model): bool
+    {
+        return false;
+    }
+
+    /**
+     * Determine whether the user can restore the model.
+     */
+    public function restore(User $user, User $model): bool
+    {
+        return false;
+    }
+
+    /**
+     * Determine whether the user can permanently delete the model.
+     */
+    public function forceDelete(User $user, User $model): bool
+    {
+        return false;
+    }
+
+    /**
+     * Determine whether the user can view any users.
+     */
+    public function viewAny(User $user): bool
+    {
+        return $user->is_active
+            && $user->hasRole('super_admin')
+            && $user->hasPermission('users.view');
+    }
+
+    /**
+     * Determine whether the user can assign employee roles.
+     */
+    public function assignRoles(User $user, User $model): bool
+    {
+        return $this->canManageEmployee($user, $model)
+            && $user->hasPermission('roles.assign');
+    }
+
+    /**
+     * Determine whether the user can manage the employee.
+     */
+    private function canManageEmployee(User $user, User $model): bool
+    {
+        return $user->is_active
+            && $user->hasRole('super_admin')
+            && $user->id !== $model->id
+            && ! $model->roles()
+                ->where(function ($query) {
+                    $query->where('roles.is_system', true)
+                        ->orWhere('roles.slug', 'super_admin');
+                })
+                ->exists();
+    }
+
+    /**
+     * Determine whether the user can deactivate an employee.
+     */
+    public function deactivate(User $user, User $model): bool
+    {
+        return $this->canManageEmployee($user, $model)
+            && $user->hasPermission('users.deactivate');
+    }
+
+    /**
+     * Determine whether the user can reactivate an employee.
+     */
+    public function reactivate(User $user, User $model): bool
+    {
+        return $this->canManageEmployee($user, $model)
+            && $user->hasPermission('users.reactivate');
+    }
+}

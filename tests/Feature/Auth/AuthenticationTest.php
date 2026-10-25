@@ -2,7 +2,9 @@
 
 use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
+use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
 use Laravel\Fortify\Features;
+use Laravel\Fortify\Fortify;
 
 test('login screen can be rendered', function () {
     $response = $this->get(route('login'));
@@ -11,7 +13,10 @@ test('login screen can be rendered', function () {
 });
 
 test('users can authenticate using the login screen', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
 
     $response = $this->post(route('login.store'), [
         'email' => $user->email,
@@ -25,12 +30,18 @@ test('users can authenticate using the login screen', function () {
 test('users with two factor enabled are redirected to two factor challenge', function () {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
 
-    Features::twoFactorAuthentication([
-        'confirm' => true,
-        'confirmPassword' => true,
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
     ]);
 
-    $user = User::factory()->withTwoFactor()->create();
+    $secret = app(TwoFactorAuthenticationProvider::class)
+        ->generateSecretKey();
+
+    $user->forceFill([
+        'two_factor_secret' => Fortify::currentEncrypter()->encrypt($secret),
+        'two_factor_confirmed_at' => now(),
+    ])->save();
 
     $response = $this->post(route('login'), [
         'email' => $user->email,
@@ -39,6 +50,7 @@ test('users with two factor enabled are redirected to two factor challenge', fun
 
     $response->assertRedirect(route('two-factor.login'));
     $response->assertSessionHas('login.id', $user->id);
+
     $this->assertGuest();
 });
 
@@ -54,7 +66,10 @@ test('users can not authenticate with invalid password', function () {
 });
 
 test('users can logout', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
 
     $response = $this->actingAs($user)->post(route('logout'));
 
