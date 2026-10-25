@@ -18,8 +18,9 @@ class UpdateEmployeeRequest extends FormRequest
         $actor = $this->user();
 
         return $employee instanceof User
-            && $actor?->can('update', $employee)
-            && $actor?->can('assignRoles', $employee);
+            && $actor instanceof User
+            && $actor->can('update', $employee)
+            && $actor->can('assignRoles', $employee);
     }
 
     /**
