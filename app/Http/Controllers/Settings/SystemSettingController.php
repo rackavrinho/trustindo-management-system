@@ -46,6 +46,7 @@ class SystemSettingController extends Controller
         }
 
         return Inertia::render('settings/system/index', [
+            'canEdit' => Gate::allows('manage', SystemSetting::class),
             'settings' => $settings,
         ]);
     }

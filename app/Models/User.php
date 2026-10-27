@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\UserFactory;
 use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
+use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -121,7 +122,11 @@ class User extends Authenticatable implements MustVerifyEmail
     public function sendPasswordResetNotification($token): void
     {
         if (! $this->fresh()?->is_active) {
-            Password::broker(config('fortify.passwords'))->deleteToken($this);
+            $broker = Password::broker(config('fortify.passwords'));
+            if (! $broker instanceof PasswordBroker) {
+                throw new \LogicException('Password broker does not support token revocation.');
+            }
+            $broker->deleteToken($this);
 
             return;
         }

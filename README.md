@@ -1,5 +1,7 @@
 # TRUSTINDO AI — Cara Menjalankan Project
 
+Migrasi tampilan dan fitur MVP dari Next.js ke backend Laravel tersedia. Lihat [panduan migrasi MVP](docs/MIGRATION-MVP.md) untuk migration, seeder, hak akses, pengujian, dan batas fitur.
+
 Panduan ini untuk anggota tim yang baru mengambil project dari GitHub. Project memakai **Laravel 13, React + Inertia, dan PostgreSQL**. Backend dan frontend berada di **satu folder project**.
 
 ## 1. Siapkan aplikasi yang dibutuhkan
