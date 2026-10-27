@@ -70,6 +70,18 @@ class RbacSeeder extends Seeder
                     'module' => 'audit_logs',
                     'description' => 'Melihat riwayat aktivitas administratif sistem',
                 ],
+                [
+                    'name' => 'View System Settings',
+                    'slug' => 'settings.view',
+                    'module' => 'settings',
+                    'description' => 'Melihat konfigurasi sistem',
+                ],
+                [
+                    'name' => 'Update System Settings',
+                    'slug' => 'settings.update',
+                    'module' => 'settings',
+                    'description' => 'Memperbarui konfigurasi sistem',
+                ],
             ];
 
             $permissionIds = [];
