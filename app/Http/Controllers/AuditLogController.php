@@ -24,6 +24,8 @@ class AuditLogController extends Controller
             'user.updated',
             'user.deactivated',
             'user.reactivated',
+            'setting.created',
+            'setting.updated',
         ];
 
         $validated = $request->validate([
@@ -70,8 +72,8 @@ class AuditLogController extends Controller
                     'action' => $log->action,
                     'subject_type' => $log->subject_type,
                     'subject_id' => $log->subject_id,
-                    'old_values' => Arr::only($log->getAttribute('old_values') ?? [], $allowedFields),
-                    'new_values' => Arr::only($log->getAttribute('new_values') ?? [], $allowedFields),
+                    'old_values' => $this->visibleAuditValues($log, 'old_values'),
+                    'new_values' => $this->visibleAuditValues($log, 'new_values'),
                     'ip_address' => $log->ip_address,
                     'created_at' => $log->created_at->toIso8601String(),
                 ];
@@ -117,12 +119,61 @@ class AuditLogController extends Controller
                     'type' => $auditLog->subject_type,
                     'id' => $auditLog->subject_id,
                 ],
-                'old_values' => Arr::only($auditLog->getAttribute('old_values') ?? [], $allowedFields),
-                'new_values' => Arr::only($auditLog->getAttribute('new_values') ?? [], $allowedFields),
+                'old_values' => $this->visibleAuditValues($auditLog, 'old_values'),
+                'new_values' => $this->visibleAuditValues($auditLog, 'new_values'),
                 'ip_address' => $auditLog->ip_address,
                 'user_agent' => $auditLog->user_agent,
                 'created_at' => $auditLog->created_at->toIso8601String(),
             ],
         ]);
+    }
+
+    /**
+     * Return only audit fields that are safe to expose.
+     *
+     * @return array<string, mixed>
+     */
+    private function visibleAuditValues(AuditLog $log, string $attribute): array
+    {
+        $values = $log->getAttribute($attribute);
+
+        if (! is_array($values)) {
+            return [];
+        }
+
+        if (! in_array($log->action, ['setting.created', 'setting.updated'], true)) {
+            return Arr::only($values, [
+                'name',
+                'email',
+                'position_id',
+                'role_ids',
+                'is_active',
+            ]);
+        }
+
+        $key = $values['key'] ?? null;
+
+        if (! is_string($key)) {
+            return [];
+        }
+
+        $definitions = config('system_settings.definitions', []);
+
+        $definition = is_array($definitions)
+            ? ($definitions[$key] ?? null)
+            : null;
+
+        if (! is_array($definition)) {
+            return [];
+        }
+
+        $value = $values['value'] ?? null;
+
+        return [
+            'key' => $key,
+            'value' => ($definition['audit_values'] ?? false) === true
+                ? (is_string($value) || $value === null ? $value : '[REDACTED]')
+                : ($value === null ? null : '[REDACTED]'),
+        ];
     }
 }
