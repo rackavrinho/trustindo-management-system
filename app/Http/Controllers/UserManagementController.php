@@ -4,8 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreEmployeeRequest;
 use App\Http\Requests\UpdateEmployeeRequest;
+use App\Models\Department;
+use App\Models\Position;
+use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogService;
+use Illuminate\Auth\Passwords\PasswordBroker;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -74,6 +78,8 @@ class UserManagementController extends Controller
             });
 
         return Inertia::render('settings/users/index', [
+            ...$this->options(),
+            'canCreate' => $request->user()?->can('create', User::class) ?? false,
             'users' => $users,
             'filters' => [
                 'search' => $search,
@@ -167,12 +173,18 @@ class UserManagementController extends Controller
         ]);
 
         return Inertia::render('settings/users/show', [
+            ...$this->options(),
+            'canUpdate' => Gate::allows('update', $user) && Gate::allows('assignRoles', $user),
+            'canDeactivate' => Gate::allows('deactivate', $user),
+            'canReactivate' => Gate::allows('reactivate', $user),
             'employee' => [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
                 'department' => $user->position?->department?->name,
                 'position' => $user->position?->name,
+                'position_id' => $user->position_id,
+                'department_id' => $user->position?->department_id,
                 'roles' => $user->roles->map(fn ($role) => [
                     'id' => $role->id,
                     'name' => $role->name,
@@ -304,7 +316,11 @@ class UserManagementController extends Controller
                 'remember_token' => Str::random(60),
             ])->save();
 
-            Password::broker(config('fortify.passwords'))->deleteToken($employee);
+            $broker = Password::broker(config('fortify.passwords'));
+            if (! $broker instanceof PasswordBroker) {
+                throw new \LogicException('Password broker does not support token revocation.');
+            }
+            $broker->deleteToken($employee);
 
             $auditLogService->recordUserAction(
                 subject: $employee,
@@ -384,5 +400,15 @@ class UserManagementController extends Controller
             'status',
             'Akun karyawan berhasil diaktifkan kembali.'
         );
+    }
+
+    /** @return array<string, mixed> */
+    private function options(): array
+    {
+        return [
+            'departments' => Department::query()->where('is_active', true)->get(['id', 'name']),
+            'positions' => Position::query()->where('is_active', true)->get(['id', 'name', 'department_id']),
+            'roles' => Role::query()->where('is_system', false)->where('slug', '!=', 'super_admin')->get(['id', 'name']),
+        ];
     }
 }

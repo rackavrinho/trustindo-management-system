@@ -2,6 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\AuditLog;
+use App\Models\SystemSetting;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -40,7 +43,13 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),
+                'canManageUsers' => $request->user()?->can('viewAny', User::class) ?? false,
+                'canViewAudit' => $request->user()?->can('viewAny', AuditLog::class) ?? false,
+                'canViewSettings' => $request->user()?->can('viewAny', SystemSetting::class) ?? false,
+                'roleLabel' => $request->user()?->roles()->pluck('name')->join(', ') ?? '',
+                'scope' => $request->user()?->hasRole('super_admin') ? 'Seluruh perusahaan' : ($request->user()?->position?->department->name ?? 'Belum memiliki departemen'),
             ],
+            'flash' => ['status' => fn () => $request->session()->get('status'), 'warning' => fn () => $request->session()->get('warning')],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

@@ -141,3 +141,93 @@
         @apply bg-background text-foreground;
     }
 }
+
+.panel {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: 0 4px 20px -12px #25347625;
+}
+.brand-sidebar {
+    background: linear-gradient(165deg, #141d4b, #192756 65%, #121c3d);
+}
+.brand-hero {
+    background:
+        radial-gradient(ellipse at 100% 0%, #7485ff55, transparent 65%),
+        linear-gradient(130deg, #1b2868, #3047ce);
+}
+.brand-auth {
+    background:
+        radial-gradient(ellipse at 0% 100%, #80e44018, transparent 50%),
+        linear-gradient(145deg, #121b4a, #263aa3);
+}
+.brand-logo {
+    height: auto;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px #080d2715;
+}
+.brand-active {
+    background: linear-gradient(100deg, #3348ee, #4357f8);
+    box-shadow: 0 5px 20px #182dcb35;
+    border-left: 3px solid #a2ed75;
+}
+.field {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 11px 13px;
+}
+.label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+.section-title {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
+}
+::selection {
+    background: #dce3ff;
+    color: #1c2a72;
+}
+@media print {
+    aside,
+    header,
+    .no-print {
+        display: none !important;
+    }
+    main {
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+}
+
+:root {
+    --background: #f6f7fc;
+    --foreground: #1c2549;
+    --surface: #fff;
+    --primary: #283cf0;
+    --primary-foreground: #fff;
+    --border: #e4e8f4;
+    --muted-foreground: #68748e;
+}
+.dark {
+    --background: #101529;
+    --foreground: #e8ecff;
+    --surface: #19213b;
+    --card: #19213b;
+    --primary: #a0afff;
+    --primary-foreground: #101529;
+    --border: #303b5d;
+    --muted-foreground: #a9b4d1;
+}
+@theme inline {
+    --color-surface: var(--surface);
+    --font-sans: 'Segoe UI', Arial, sans-serif;
+}
+body {
+    background: var(--background);
+}

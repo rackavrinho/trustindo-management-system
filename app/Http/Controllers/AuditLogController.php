@@ -26,6 +26,8 @@ class AuditLogController extends Controller
             'user.reactivated',
             'setting.created',
             'setting.updated',
+            'company.updated',
+            'template.version_created',
         ];
 
         $validated = $request->validate([
@@ -139,6 +141,10 @@ class AuditLogController extends Controller
 
         if (! is_array($values)) {
             return [];
+        }
+
+        if (in_array($log->action, ['company.updated', 'template.version_created'], true)) {
+            return Arr::only($values, ['version']);
         }
 
         if (! in_array($log->action, ['setting.created', 'setting.updated'], true)) {

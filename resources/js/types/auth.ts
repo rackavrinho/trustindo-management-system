@@ -12,6 +12,11 @@ export type User = {
 
 export type Auth = {
     user: User;
+    canManageUsers: boolean;
+    canViewAudit: boolean;
+    canViewSettings: boolean;
+    roleLabel: string;
+    scope: string;
 };
 
 export type TwoFactorSetupData = {

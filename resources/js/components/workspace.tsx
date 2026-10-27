@@ -1,0 +1,105 @@
+import { Link } from '@inertiajs/react';
+import { Bot } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+export type Department = { id: number; name: string };
+export type Paginated<T> = {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+};
+export function PageTitle({
+    title,
+    description,
+}: {
+    title: string;
+    description: string;
+}) {
+    return (
+        <div className="mb-6">
+            <p className="mb-2 text-xs font-semibold tracking-widest text-primary">
+                TRUSTINDO AI
+            </p>
+            <h1 className="text-2xl font-bold">{title}</h1>
+            <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+        </div>
+    );
+}
+export function Errors({ errors }: { errors: Record<string, string> }) {
+    return Object.keys(errors).length ? (
+        <div
+            role="alert"
+            className="my-4 rounded-lg bg-red-50 p-3 text-sm text-red-800"
+        >
+            {Object.entries(errors).map(([key, error]) => (
+                <p key={key}>{error}</p>
+            ))}
+        </div>
+    ) : null;
+}
+export function Field({
+    label,
+    children,
+}: {
+    label: string;
+    children: ReactNode;
+}) {
+    return (
+        <label className="block">
+            <span className="label">{label}</span>
+            {children}
+        </label>
+    );
+}
+export function Pagination({
+    page,
+}: {
+    page: Omit<Paginated<unknown>, 'data'>;
+}) {
+    return (
+        <div className="mt-4 flex items-center justify-between gap-3 text-sm">
+            <span>
+                {page.total} data · Halaman {page.current_page} /{' '}
+                {page.last_page}
+            </span>
+            <div className="flex gap-4">
+                {page.prev_page_url && (
+                    <Link href={page.prev_page_url} preserveScroll>
+                        ← Sebelumnya
+                    </Link>
+                )}
+                {page.next_page_url && (
+                    <Link href={page.next_page_url} preserveScroll>
+                        Berikutnya →
+                    </Link>
+                )}
+            </div>
+        </div>
+    );
+}
+export function Agents({ departments }: { departments: Department[] }) {
+    return (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {departments.map((department) => (
+                <div className="panel p-5" key={department.id}>
+                    <Bot className="mb-4 text-primary" size={24} />
+                    <h3 className="font-semibold">AI {department.name}</h3>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                        Belum dikonfigurasi
+                    </p>
+                    <p className="mt-4 text-xs text-muted-foreground">
+                        Akses mengikuti izin departemen Anda
+                    </p>
+                </div>
+            ))}
+            {!departments.length && (
+                <p className="text-sm text-muted-foreground">
+                    Departemen belum ditetapkan. Hubungi Super Admin.
+                </p>
+            )}
+        </div>
+    );
+}
