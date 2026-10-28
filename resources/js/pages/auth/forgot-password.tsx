@@ -1,11 +1,11 @@
 // Components
 import { Form, Head } from '@inertiajs/react';
-import { LoaderCircle } from 'lucide-react';
 import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
 import { login } from '@/routes';
 import { email } from '@/routes/password';
 
@@ -15,7 +15,10 @@ export default function ForgotPassword({ status }: { status?: string }) {
             <Head title="Lupa kata sandi" />
 
             {status && (
-                <div className="mb-4 text-center text-sm font-medium text-green-600">
+                <div
+                    role="status"
+                    className="mb-6 rounded-xl border border-green-600/25 bg-green-600/10 p-4 text-sm text-green-800 dark:text-green-300"
+                >
                     {status}
                 </div>
             )}
@@ -30,24 +33,39 @@ export default function ForgotPassword({ status }: { status?: string }) {
                                     id="email"
                                     type="email"
                                     name="email"
-                                    autoComplete="off"
+                                    required
+                                    autoComplete="email"
+                                    autoCapitalize="none"
+                                    spellCheck={false}
+                                    aria-invalid={Boolean(errors.email)}
+                                    aria-describedby={
+                                        errors.email ? 'email-error' : undefined
+                                    }
+                                    className="h-12 bg-background"
                                     autoFocus
-                                    placeholder="email@example.com"
+                                    placeholder="nama@perusahaan.com"
                                 />
 
-                                <InputError message={errors.email} />
+                                <InputError
+                                    id="email-error"
+                                    role="alert"
+                                    message={errors.email}
+                                />
                             </div>
 
                             <div className="my-6 flex items-center justify-start">
                                 <Button
-                                    className="w-full"
+                                    type="submit"
+                                    className="h-12 w-full dark:text-[#101529]"
                                     disabled={processing}
                                     data-test="email-password-reset-link-button"
                                 >
-                                    {processing && (
-                                        <LoaderCircle className="h-4 w-4 animate-spin" />
-                                    )}
-                                    Kirim tautan reset password
+                                    {processing && <Spinner />}
+                                    <span aria-live="polite">
+                                        {processing
+                                            ? 'Sedang mengirim…'
+                                            : 'Kirim tautan reset'}
+                                    </span>
                                 </Button>
                             </div>
                         </>
@@ -56,7 +74,9 @@ export default function ForgotPassword({ status }: { status?: string }) {
 
                 <div className="space-x-1 text-center text-sm text-muted-foreground">
                     <span>Kembali ke</span>
-                    <TextLink href={login()}>halaman masuk</TextLink>
+                    <TextLink href={login()} className="dark:text-[#e8ecff]">
+                        halaman masuk
+                    </TextLink>
                 </div>
             </div>
         </>

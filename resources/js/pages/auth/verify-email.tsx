@@ -1,5 +1,6 @@
 // Components
 import { Form, Head } from '@inertiajs/react';
+import InputError from '@/components/input-error';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
@@ -12,23 +13,38 @@ export default function VerifyEmail({ status }: { status?: string }) {
             <Head title="Verifikasi email" />
 
             {status === 'verification-link-sent' && (
-                <div className="mb-4 text-center text-sm font-medium text-green-600">
-                    A new verification link has been sent to the email address
-                    you provided during registration.
+                <div
+                    role="status"
+                    className="mb-6 rounded-xl border border-green-600/25 bg-green-600/10 p-4 text-sm text-green-800 dark:text-green-300"
+                >
+                    Permintaan pengiriman ulang tautan verifikasi telah
+                    diproses. Periksa kotak masuk dan folder spam Anda.
                 </div>
             )}
 
             <Form {...send.form()} className="space-y-6 text-center">
-                {({ processing }) => (
+                {({ processing, errors }) => (
                     <>
-                        <Button disabled={processing} variant="secondary">
+                        <InputError role="alert" message={errors.email} />
+                        <Button
+                            type="submit"
+                            disabled={processing}
+                            className="h-12 w-full dark:text-[#101529]"
+                        >
                             {processing && <Spinner />}
-                            Kirim ulang email verifikasi
+                            <span aria-live="polite">
+                                {processing
+                                    ? 'Sedang mengirim…'
+                                    : 'Kirim ulang email verifikasi'}
+                            </span>
                         </Button>
 
                         <TextLink
                             href={logout()}
-                            className="mx-auto block text-sm"
+                            as="button"
+                            type="button"
+                            disabled={processing}
+                            className="mx-auto block text-sm dark:text-[#e8ecff]"
                         >
                             Keluar
                         </TextLink>

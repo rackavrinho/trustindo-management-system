@@ -15,26 +15,43 @@ export default function ConfirmPassword() {
                 {({ processing, errors }) => (
                     <div className="space-y-6">
                         <div className="grid gap-2">
-                            <Label htmlFor="password">Password</Label>
+                            <Label htmlFor="password">Kata sandi</Label>
                             <PasswordInput
                                 id="password"
                                 name="password"
-                                placeholder="Password"
+                                placeholder="Masukkan kata sandi Anda"
+                                className="h-12 bg-background"
+                                required
+                                aria-invalid={Boolean(errors.password)}
+                                aria-describedby={
+                                    errors.password
+                                        ? 'password-error'
+                                        : undefined
+                                }
                                 autoComplete="current-password"
                                 autoFocus
                             />
 
-                            <InputError message={errors.password} />
+                            <InputError
+                                id="password-error"
+                                role="alert"
+                                message={errors.password}
+                            />
                         </div>
 
                         <div className="flex items-center">
                             <Button
-                                className="w-full"
+                                type="submit"
+                                className="h-12 w-full dark:text-[#101529]"
                                 disabled={processing}
                                 data-test="confirm-password-button"
                             >
                                 {processing && <Spinner />}
-                                Konfirmasi kata sandi
+                                <span aria-live="polite">
+                                    {processing
+                                        ? 'Sedang memeriksa…'
+                                        : 'Konfirmasi kata sandi'}
+                                </span>
                             </Button>
                         </div>
                     </div>
