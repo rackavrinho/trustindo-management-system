@@ -1,62 +1,75 @@
-import { Link, router } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import { LogOut, Settings } from 'lucide-react';
 import {
-    DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { UserInfo } from '@/components/user-info';
-import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
-import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
 import type { User } from '@/types';
 
 type Props = {
     user: User;
+    roleLabel: string;
+    tone?: 'default' | 'sidebar';
+    onRequestLogout: () => void;
 };
 
-export function UserMenuContent({ user }: Props) {
-    const cleanup = useMobileNavigation();
-
-    const handleLogout = () => {
-        cleanup();
-        router.flushAll();
-    };
-
+export function UserMenuContent({
+    user,
+    roleLabel,
+    tone = 'default',
+    onRequestLogout,
+}: Props) {
     return (
         <>
-            <DropdownMenuLabel className="p-0 font-normal">
+            <DropdownMenuLabel
+                className={`p-0 font-normal ${tone === 'sidebar' ? 'text-[#f1f5f9]' : ''}`}
+            >
                 <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                    <UserInfo user={user} showEmail={true} />
+                    <UserInfo
+                        user={user}
+                        detail={roleLabel || 'Pengguna'}
+                        tone={tone}
+                        avatarClassName="size-9"
+                    />
                 </div>
             </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-                <DropdownMenuItem asChild>
-                    <Link
-                        className="block w-full cursor-pointer"
-                        href={edit()}
-                        prefetch
-                        onClick={cleanup}
-                    >
-                        <Settings className="mr-2" />
-                        Settings
-                    </Link>
-                </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
+            <DropdownMenuSeparator
+                className={tone === 'sidebar' ? 'bg-[#34415c]' : undefined}
+            />
+            <DropdownMenuItem
+                asChild
+                className={
+                    tone === 'sidebar'
+                        ? 'cursor-pointer text-[#e2e8f0] focus:bg-[#2b3c69] focus:text-white'
+                        : 'cursor-pointer'
+                }
+            >
                 <Link
                     className="block w-full cursor-pointer"
-                    href={logout()}
-                    as="button"
-                    onClick={handleLogout}
-                    data-test="logout-button"
+                    href={edit()}
+                    prefetch="hover"
                 >
-                    <LogOut className="mr-2" />
-                    Log out
+                    <Settings className="mr-2 size-4" />
+                    Profil Saya
                 </Link>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator
+                className={tone === 'sidebar' ? 'bg-[#34415c]' : undefined}
+            />
+            <DropdownMenuItem
+                className={
+                    tone === 'sidebar'
+                        ? 'cursor-pointer text-[#e2e8f0] focus:bg-[#2b3c69] focus:text-white'
+                        : 'cursor-pointer'
+                }
+                onSelect={() => onRequestLogout()}
+                data-test="logout-button"
+            >
+                <LogOut className="mr-2 size-4" />
+                Keluar
             </DropdownMenuItem>
         </>
     );

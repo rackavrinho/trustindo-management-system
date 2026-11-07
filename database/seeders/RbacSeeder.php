@@ -82,6 +82,24 @@ class RbacSeeder extends Seeder
                     'module' => 'settings',
                     'description' => 'Memperbarui konfigurasi sistem',
                 ],
+                [
+                    'name' => 'View Customers',
+                    'slug' => 'customers.view',
+                    'module' => 'customers',
+                    'description' => 'Melihat daftar dan detail customer',
+                ],
+                [
+                    'name' => 'Create Customers',
+                    'slug' => 'customers.create',
+                    'module' => 'customers',
+                    'description' => 'Menambahkan customer baru',
+                ],
+                [
+                    'name' => 'Update Customers',
+                    'slug' => 'customers.update',
+                    'module' => 'customers',
+                    'description' => 'Memperbarui data customer',
+                ],
             ];
 
             $permissionIds = [];

@@ -20,10 +20,7 @@ export function PageTitle({
 }) {
     return (
         <div className="mb-6">
-            <p className="mb-2 text-xs font-semibold tracking-widest text-primary">
-                TRUSTINDO AI
-            </p>
-            <h1 className="text-2xl font-bold">{title}</h1>
+            <h1 className="type-page-title">{title}</h1>
             <p className="mt-2 text-sm text-muted-foreground">{description}</p>
         </div>
     );
@@ -32,7 +29,7 @@ export function Errors({ errors }: { errors: Record<string, string> }) {
     return Object.keys(errors).length ? (
         <div
             role="alert"
-            className="my-4 rounded-lg bg-red-50 p-3 text-sm text-red-800"
+            className="status-error status-error-bg my-4 rounded-lg p-3 text-sm"
         >
             {Object.entries(errors).map(([key, error]) => (
                 <p key={key}>{error}</p>
@@ -67,12 +64,20 @@ export function Pagination({
             </span>
             <div className="flex gap-4">
                 {page.prev_page_url && (
-                    <Link href={page.prev_page_url} preserveScroll>
+                    <Link
+                        href={page.prev_page_url}
+                        prefetch="hover"
+                        preserveScroll
+                    >
                         ← Sebelumnya
                     </Link>
                 )}
                 {page.next_page_url && (
-                    <Link href={page.next_page_url} preserveScroll>
+                    <Link
+                        href={page.next_page_url}
+                        prefetch="hover"
+                        preserveScroll
+                    >
                         Berikutnya →
                     </Link>
                 )}

@@ -1,24 +1,30 @@
 <?php
 
-namespace App\Http\Requests;
+namespace App\Http\Requests\Employees;
 
 use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
-class StoreEmployeeRequest extends FormRequest
+class UpdateEmployeeRequest extends FormRequest
 {
     /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
     {
-        return $this->user()?->can('create', User::class) ?? false;
+        $employee = $this->route('user');
+        $actor = $this->user();
+
+        return $employee instanceof User
+            && $actor instanceof User
+            && $actor->can('update', $employee)
+            && $actor->can('assignRoles', $employee);
     }
 
     /**
-     * Normalize the email address before validation.
+     * Normalize email before validation.
      */
     protected function prepareForValidation(): void
     {
@@ -30,28 +36,35 @@ class StoreEmployeeRequest extends FormRequest
     }
 
     /**
-     * Get the validation rules .
+     * Get the validation rules that apply to the request.
      *
      * @return array<string, mixed>
      */
     public function rules(): array
     {
+        $employee = $this->route('user');
+
         return [
-            'name' => ['required', 'string', 'max:255'],
+            'name' => [
+                'required',
+                'string',
+                'max:255',
+            ],
+
             'email' => [
                 'required',
                 'email',
                 'max:255',
-                Rule::unique('users', 'email'),
+                Rule::unique('users', 'email')->ignore($employee),
             ],
-            'password' => ['prohibited'],
-            'password_confirmation' => ['prohibited'],
+
             'department_id' => [
                 'required',
                 'integer',
                 Rule::exists('departments', 'id')
                     ->where('is_active', true),
             ],
+
             'position_id' => [
                 'required',
                 'integer',
@@ -59,14 +72,28 @@ class StoreEmployeeRequest extends FormRequest
                     ->where('department_id', $this->input('department_id'))
                     ->where('is_active', true),
             ],
-            'role_ids' => ['required', 'array', 'min:1'],
+
+            'role_ids' => [
+                'required',
+                'array',
+                'min:1',
+            ],
+
             'role_ids.*' => [
                 'required',
                 'integer',
                 'distinct',
                 Rule::exists('roles', 'id')
-                    ->where('is_system', false),
+                    ->where(fn ($query) => $query
+                        ->where('is_system', false)
+                        ->where('slug', '!=', 'super_admin')),
             ],
+
+            'password' => ['prohibited'],
+            'password_confirmation' => ['prohibited'],
+            'is_active' => ['prohibited'],
+            'created_by' => ['prohibited'],
+            'email_verified_at' => ['prohibited'],
         ];
     }
 }

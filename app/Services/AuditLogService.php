@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\Customer;
 use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -113,6 +114,66 @@ class AuditLogService
             'ip_address' => $request?->ip(),
             'user_agent' => $userAgent !== null
                 ? Str::limit($userAgent, 500, '')
+                : null,
+        ]);
+    }
+
+    /**
+     * Record a customer creation event.
+     */
+    public function recordCustomerCreated(Customer $customer, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $customer->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        $userAgent = $request?->userAgent();
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $customer->getMorphClass(),
+            'subject_id' => $customer->getKey(),
+            'action' => 'customer.created',
+            'old_values' => null,
+            'new_values' => $customer->only([
+                'customer_code',
+                'name',
+                'responsible_user_id',
+            ]),
+            'ip_address' => $request?->ip(),
+            'user_agent' => $userAgent !== null
+                ? Str::limit($userAgent, 500, '')
+                : null,
+        ]);
+    }
+
+    /**
+     * Record a customer update event.
+     *
+     * @param  array<string, mixed>  $oldValues
+     * @param  array<string, mixed>  $newValues
+     */
+    public function recordCustomerUpdated(
+        Customer $customer,
+        User $actor,
+        array $oldValues,
+        array $newValues,
+        ?Request $request = null
+    ): AuditLog {
+        return AuditLog::create([
+            'actor_id' => $actor->id,
+            'subject_type' => $customer->getMorphClass(),
+            'subject_id' => $customer->id,
+            'action' => 'customer.updated',
+            'old_values' => $oldValues,
+            'new_values' => $newValues,
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request
+                ? mb_substr(
+                    (string) $request->userAgent(),
+                    0,
+                    500
+                )
                 : null,
         ]);
     }

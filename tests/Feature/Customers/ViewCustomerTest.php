@@ -1,0 +1,196 @@
+
+<?php
+
+use App\Models\Customer;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\User;
+use Database\Seeders\RbacSeeder;
+use Inertia\Testing\AssertableInertia as Assert;
+
+beforeEach(function (): void {
+    $this->withoutVite();
+    $this->seed(RbacSeeder::class);
+});
+
+function createCustomerViewAdmin(): User
+{
+    $admin = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
+
+    $role = Role::query()
+        ->where('slug', 'super_admin')
+        ->firstOrFail();
+
+    $admin->roles()->attach($role->id);
+
+    return $admin;
+}
+
+test('super admin can view customer list', function () {
+    $admin = createCustomerViewAdmin();
+
+    Customer::query()->create([
+        'customer_code' => 'CUST-001',
+        'name' => 'PT Contoh Abadi',
+        'created_by' => $admin->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('sales.customers.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('sales/customers/index', false)
+            ->has('customers.data', 1)
+            ->where('customers.data.0.name', 'PT Contoh Abadi')
+            ->has('filters.search')
+            ->has('canCreate')
+        );
+});
+
+test('customer form options expose only active users with minimal fields', function () {
+    $admin = createCustomerViewAdmin();
+    $admin->forceFill(['name' => 'Zebra Admin'])->save();
+    User::factory()->create([
+        'name' => 'Alpha Responsible',
+        'is_active' => true,
+    ]);
+    User::factory()->create([
+        'name' => 'Beta Inactive',
+        'is_active' => false,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('sales.customers.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('sales/customers/index', false)
+            ->has('responsibleUsers', 2)
+            ->where('responsibleUsers.0.name', 'Alpha Responsible')
+            ->where('responsibleUsers.1.name', 'Zebra Admin')
+            ->missing('responsibleUsers.0.email')
+        );
+});
+
+test('super admin can search customers', function () {
+    $admin = createCustomerViewAdmin();
+
+    Customer::query()->create([
+        'customer_code' => 'CUST-001',
+        'name' => 'PT Jakarta Logistik',
+        'created_by' => $admin->id,
+    ]);
+
+    Customer::query()->create([
+        'customer_code' => 'CUST-002',
+        'name' => 'PT Bandung Transport',
+        'created_by' => $admin->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('sales.customers.index', [
+            'search' => 'Jakarta',
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('sales/customers/index', false)
+            ->has('customers.data', 1)
+            ->where(
+                'customers.data.0.name',
+                'PT Jakarta Logistik'
+            )
+            ->where('filters.search', 'Jakarta')
+        );
+});
+
+test('super admin can view customer detail', function () {
+    $admin = createCustomerViewAdmin();
+
+    $customer = Customer::query()->create([
+        'customer_code' => 'CUST-003',
+        'name' => 'PT Trustindo Customer',
+        'created_by' => $admin->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('sales.customers.show', $customer))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('sales/customers/show', false)
+            ->where('customer.id', $customer->id)
+            ->where('customer.name', 'PT Trustindo Customer')
+            ->has('canUpdate')
+        );
+});
+
+test('customer viewers without update permission do not receive edit options', function () {
+    $permission = Permission::query()
+        ->where('slug', 'customers.view')
+        ->firstOrFail();
+    $role = Role::query()->create([
+        'name' => 'Customer Viewer',
+        'slug' => 'customer_viewer',
+    ]);
+    $role->permissions()->attach($permission->id);
+    $viewer = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
+    $viewer->roles()->attach($role->id);
+    $customer = Customer::query()->create([
+        'customer_code' => 'CUST-VIEWER-001',
+        'name' => 'PT Viewer Customer',
+    ]);
+
+    $this->actingAs($viewer)
+        ->get(route('sales.customers.show', $customer))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('sales/customers/show', false)
+            ->where('canUpdate', false)
+            ->where('responsibleUsers', [])
+        );
+});
+
+test('guest cannot access customer pages', function () {
+    $customer = Customer::query()->create([
+        'customer_code' => 'CUST-004',
+        'name' => 'Guest Test Customer',
+    ]);
+
+    $this->get(route('sales.customers.index'))
+        ->assertRedirect(route('login'));
+
+    $this->get(route('sales.customers.show', $customer))
+        ->assertRedirect(route('login'));
+});
+
+test('user without permission cannot view customers', function () {
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
+
+    $customer = Customer::query()->create([
+        'customer_code' => 'CUST-005',
+        'name' => 'Protected Customer',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sales.customers.index'))
+        ->assertForbidden();
+
+    $this->actingAs($user)
+        ->get(route('sales.customers.show', $customer))
+        ->assertForbidden();
+});
+
+test('nonexistent customer returns 404', function () {
+    $admin = createCustomerViewAdmin();
+
+    $this->actingAs($admin)
+        ->get(route('sales.customers.show', 999999))
+        ->assertNotFound();
+});
