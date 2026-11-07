@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import EmployeeForm from '@/components/employee-form';
 import type { Employee, Options } from '@/components/employee-form';
 import { Button } from '@/components/ui/button';
@@ -18,9 +18,6 @@ export default function UserShow({
     return (
         <div className="space-y-5">
             <Head title={employee.name} />
-            <Link href="/settings/users" className="text-primary">
-                ← Daftar pengguna
-            </Link>
             <PageTitle title={employee.name} description={employee.email} />
             {canUpdate ? (
                 <EmployeeForm {...options} employee={employee} />

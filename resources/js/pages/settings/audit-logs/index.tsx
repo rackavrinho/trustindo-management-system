@@ -29,7 +29,7 @@ export default function AuditLogs({
                 title="Audit Log"
                 description="Jejak perubahan administratif. Catatan hanya dapat dibaca."
             />
-            <section className="panel p-5">
+            <section className="panel min-w-0 p-4 sm:p-5">
                 <form
                     className="mb-4 flex flex-wrap gap-3"
                     onSubmit={(e) => {
@@ -63,7 +63,7 @@ export default function AuditLogs({
                         Terapkan
                     </button>
                 </form>
-                <div className="overflow-x-auto">
+                <div className="min-w-0 overflow-x-auto">
                     <table className="w-full text-left text-sm">
                         <thead>
                             <tr>
@@ -80,7 +80,7 @@ export default function AuditLogs({
                             {logs.data.map((log) => (
                                 <tr
                                     key={log.id}
-                                    className="border-t border-border"
+                                    className="border-t border-divider"
                                 >
                                     <td className="p-3">
                                         {new Date(
@@ -97,6 +97,7 @@ export default function AuditLogs({
                                         <Link
                                             className="text-primary"
                                             href={`/settings/audit-logs/${log.id}`}
+                                            prefetch="hover"
                                         >
                                             Lihat
                                         </Link>

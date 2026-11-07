@@ -22,6 +22,7 @@ export default function Welcome() {
                 </p>
                 <Link
                     href={auth.user ? '/dashboard' : '/login'}
+                    prefetch="hover"
                     className="mt-10 inline-block rounded-xl bg-[#a7f279] px-6 py-3 font-semibold text-slate-900"
                 >
                     {auth.user ? 'Buka dashboard' : 'Masuk ke workspace'} →

@@ -1,32 +1,50 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { useInitials } from '@/hooks/use-initials';
+import { CircleUserRound } from 'lucide-react';
 import type { User } from '@/types';
 
 export function UserInfo({
     user,
-    showEmail = false,
+    detail,
+    avatarClassName,
+    detailsClassName,
+    tone = 'default',
+    showDetails = true,
 }: {
     user: User;
-    showEmail?: boolean;
+    detail?: string;
+    avatarClassName?: string;
+    detailsClassName?: string;
+    tone?: 'default' | 'sidebar';
+    showDetails?: boolean;
 }) {
-    const getInitials = useInitials();
-
     return (
         <>
-            <Avatar className="h-8 w-8 overflow-hidden rounded-full">
+            <Avatar className={avatarClassName}>
                 <AvatarImage src={user.avatar} alt={user.name} />
-                <AvatarFallback className="rounded-lg bg-neutral-200 text-black dark:bg-neutral-700 dark:text-white">
-                    {getInitials(user.name)}
+                <AvatarFallback
+                    className={
+                        tone === 'sidebar'
+                            ? 'rounded-full bg-white/10 text-[#cbd5e1]'
+                            : 'rounded-full bg-[#e8edf7] text-[#43516b] dark:bg-[#2b313b] dark:text-[#e2e8f0]'
+                    }
+                >
+                    <CircleUserRound aria-hidden="true" className="size-5" />
                 </AvatarFallback>
             </Avatar>
-            <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium">{user.name}</span>
-                {showEmail && (
-                    <span className="truncate text-xs text-muted-foreground">
-                        {user.email}
-                    </span>
-                )}
-            </div>
+            {showDetails && (
+                <div
+                    className={`grid min-w-0 flex-1 text-left text-sm leading-tight ${detailsClassName ?? ''}`}
+                >
+                    <span className="truncate font-medium">{user.name}</span>
+                    {detail && (
+                        <span
+                            className={`truncate text-xs ${tone === 'sidebar' ? 'text-[#94a3c4]' : 'text-muted-foreground'}`}
+                        >
+                            {detail}
+                        </span>
+                    )}
+                </div>
+            )}
         </>
     );
 }

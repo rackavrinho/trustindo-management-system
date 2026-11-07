@@ -24,6 +24,7 @@ export default function Templates({ templates }: { templates: Template[] }) {
                     <Link
                         key={t.id}
                         href={`/dokumen/template/${t.id}`}
+                        prefetch="hover"
                         className="panel p-6 transition hover:border-primary"
                     >
                         <FileText className="text-primary" />

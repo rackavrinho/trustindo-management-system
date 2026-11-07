@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\UserManagementController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +32,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('settings.audit-logs.index');
     Route::get('/settings/audit-logs/{auditLog}', [AuditLogController::class, 'show'])
         ->name('settings.audit-logs.show');
+    Route::post('/sales/customers', [CustomerController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('sales.customers.store');
+    Route::get('/sales/customers', [CustomerController::class, 'index'])
+        ->name('sales.customers.index');
+    Route::get('/sales/customers/{customer}', [CustomerController::class, 'show'])
+        ->whereNumber('customer')
+        ->name('sales.customers.show');
+    Route::patch('sales/customers/{customer}', [CustomerController::class, 'update'])
+        ->middleware('throttle:10,1')
+        ->name('sales.customers.update');
 });
 
 require __DIR__.'/settings.php';

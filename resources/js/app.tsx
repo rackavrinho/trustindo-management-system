@@ -6,10 +6,12 @@ import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 
-const appName = import.meta.env.VITE_APP_NAME || 'TRUSTINDO AI';
-
 void createInertiaApp({
-    title: (title) => (title ? `${title} - ${appName}` : appName),
+    title: (title) => {
+        const pageTitle = title?.replace(/(?:\s+-\s+App)+$/i, '').trim();
+
+        return pageTitle ? `${pageTitle} - App` : 'App';
+    },
     layout: (name) => {
         switch (true) {
             case name === 'welcome':
@@ -27,6 +29,12 @@ void createInertiaApp({
         }
     },
     strictMode: true,
+    defaults: {
+        prefetch: {
+            cacheFor: 5000,
+            hoverDelay: 40,
+        },
+    },
     withApp(app) {
         return (
             <TooltipProvider delayDuration={0}>
@@ -36,6 +44,7 @@ void createInertiaApp({
         );
     },
     progress: {
+        delay: 80,
         color: '#4B5563',
     },
 });

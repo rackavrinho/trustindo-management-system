@@ -1,16 +1,10 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { PageTitle } from '@/components/workspace';
 import type { Audit } from './index';
 export default function AuditShow({ log }: { log: Audit }) {
     return (
         <>
             <Head title="Detail Audit" />
-            <Link
-                href="/settings/audit-logs"
-                className="mb-4 inline-block text-primary"
-            >
-                ← Audit log
-            </Link>
             <PageTitle
                 title={log.action}
                 description={`${log.actor?.name ?? 'Sistem'} · ${new Date(log.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}`}

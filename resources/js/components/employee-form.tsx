@@ -139,7 +139,7 @@ export default function EmployeeForm({
                 </div>
             </fieldset>
             {(!departments.length || !positions.length || !roles.length) && (
-                <p className="text-sm text-amber-700">
+                <p className="status-warning text-sm">
                     Data departemen, jabatan, dan role perlu disiapkan terlebih
                     dahulu.
                 </p>

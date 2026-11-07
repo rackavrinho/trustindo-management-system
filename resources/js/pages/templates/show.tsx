@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Errors, Field, PageTitle } from '@/components/workspace';
@@ -36,12 +36,6 @@ export default function TemplateShow({
     return (
         <>
             <Head title={template.name} />
-            <Link
-                href="/dokumen/template"
-                className="mb-4 inline-block text-sm text-primary"
-            >
-                ← Semua template
-            </Link>
             <PageTitle
                 title={template.name}
                 description="Simpan perubahan sebagai versi draft baru. Riwayat versi sebelumnya tetap tersimpan."

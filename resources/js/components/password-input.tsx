@@ -1,4 +1,4 @@
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import type { ComponentProps, Ref } from 'react';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
@@ -7,12 +7,19 @@ import { cn } from '@/lib/utils';
 export default function PasswordInput({
     className,
     ref,
+    showLeadingIcon = true,
     ...props
-}: Omit<ComponentProps<'input'>, 'type'> & { ref?: Ref<HTMLInputElement> }) {
+}: Omit<ComponentProps<'input'>, 'type'> & {
+    ref?: Ref<HTMLInputElement>;
+    showLeadingIcon?: boolean;
+}) {
     const [showPassword, setShowPassword] = useState(false);
 
     return (
         <div className="relative">
+            {showLeadingIcon && (
+                <LockKeyhole className="pointer-events-none absolute top-1/2 left-4 z-10 size-[18px] -translate-y-1/2 text-muted-foreground" />
+            )}
             <Input
                 type={showPassword ? 'text' : 'password'}
                 className={cn('pr-10', className)}

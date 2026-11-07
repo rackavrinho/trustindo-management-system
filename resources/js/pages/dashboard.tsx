@@ -1,14 +1,15 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import {
-    AlertCircle,
-    CheckCheck,
+    AlertTriangle,
+    ArrowRight,
+    BriefcaseBusiness,
+    CheckCircle2,
     Clock3,
-    ListTodo,
+    FileText,
     Sparkles,
 } from 'lucide-react';
-import { useState } from 'react';
-import { Agents, PageTitle, Pagination } from '@/components/workspace';
-import type { Department, Paginated } from '@/components/workspace';
+import type { Paginated } from '@/components/workspace';
+import type { Auth } from '@/types/auth';
 
 type Work = {
     id: number;
@@ -17,13 +18,11 @@ type Work = {
     department: string;
     assignee: string;
     status: string;
-    due_at: string;
     is_demo: boolean;
 };
 type Stats = {
     active: number;
     waiting: number;
-    completed: number;
     completedToday: number;
     attention: number;
 };
@@ -36,241 +35,235 @@ const labels: Record<string, string> = {
 export default function Dashboard({
     items,
     stats,
-    departments,
-    filters,
     hasDemo,
 }: {
     items: Paginated<Work>;
     stats: Stats;
-    departments: Department[];
-    filters: { search?: string; status?: string };
     hasDemo: boolean;
 }) {
-    const { auth } = usePage().props;
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [status, setStatus] = useState(filters.status ?? '');
+    const { auth } = usePage<{ auth: Auth }>().props;
     const cards = [
         {
-            label: 'Pekerjaan aktif',
+            label: 'Tugas aktif',
             value: stats.active,
-            icon: ListTodo,
-            color: '#3f50ee',
+            hint: 'Di seluruh departemen',
+            icon: BriefcaseBusiness,
+            color: 'var(--status-info)',
+            wash: 'var(--status-info-bg)',
         },
         {
-            label: 'Menunggu persetujuan',
+            label: 'Menunggu approval',
             value: stats.waiting,
+            hint: 'Perlu persetujuan',
             icon: Clock3,
-            color: '#d49b22',
+            color: 'var(--status-warning)',
+            wash: 'var(--status-warning-bg)',
         },
         {
             label: 'Selesai hari ini',
             value: stats.completedToday,
-            icon: CheckCheck,
-            color: '#5fa32f',
+            hint: 'Pekerjaan diselesaikan',
+            icon: CheckCircle2,
+            color: 'var(--status-success)',
+            wash: 'var(--status-success-bg)',
         },
         {
             label: 'Perlu perhatian',
             value: stats.attention,
-            icon: AlertCircle,
-            color: '#db6278',
+            hint: 'Prioritas untuk ditinjau',
+            icon: AlertTriangle,
+            color: 'var(--status-error)',
+            wash: 'var(--status-error-bg)',
         },
     ];
-    const counts = [
-        stats.active,
-        stats.waiting,
-        stats.completed,
-        stats.attention,
-    ];
-    const total = counts.reduce((a, b) => a + b, 0);
-    const gradient = counts
-        .map(
-            (count, i) =>
-                `${cards[i].color} ${(counts.slice(0, i).reduce((a, b) => a + b, 0) / Math.max(total, 1)) * 100}% ${(counts.slice(0, i + 1).reduce((a, b) => a + b, 0) / Math.max(total, 1)) * 100}%`,
-        )
-        .join(',');
+    const pending = items.data.filter((item) => item.status === 'WAITING');
+    const recent = [...items.data].slice(0, 4);
     return (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-5">
             <Head title="Dashboard" />
-            <PageTitle
-                title={`Selamat datang, ${auth.user.name.split(' ')[0]}`}
-                description="Pantau pekerjaan dan aktivitas perusahaan dalam satu tempat."
-            />
-            <div className="flex flex-wrap justify-between gap-2 rounded-xl border border-border bg-surface p-3 text-xs">
-                <span>Cakupan: {auth.scope}</span>
-                <span>
-                    {hasDemo
-                        ? 'Data demo · Untuk validasi MVP'
-                        : 'Data pada cakupan akses Anda'}{' '}
-                    ·{' '}
-                    {new Date().toLocaleDateString('id-ID', {
-                        timeZone: 'Asia/Jakarta',
-                    })}
-                </span>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                    <h1 className="type-page-title tracking-tight text-foreground">
+                        Dashboard Overview
+                    </h1>
+                    <p className="mt-1 text-[13px] text-muted-foreground sm:text-[13px]">
+                        Pantau aktivitas bisnis dan AI seluruh departemen dalam
+                        satu workspace.
+                    </p>
+                </div>
+                <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground">
+                    <span className="font-medium">
+                        {new Date().toLocaleDateString('id-ID', {
+                            timeZone: 'Asia/Jakarta',
+                            day: 'numeric',
+                            month: 'long',
+                            year: 'numeric',
+                        })}
+                    </span>
+                    <span className="ml-2 text-muted-foreground">
+                        · {auth.scope}
+                    </span>
+                </div>
             </div>
-            <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-                {cards.map((card) => (
-                    <div key={card.label} className="panel p-5">
-                        <card.icon size={22} style={{ color: card.color }} />
-                        <p className="mt-4 text-xs text-muted-foreground">
-                            {card.label}
-                        </p>
-                        <p className="mt-2 text-3xl font-bold">{card.value}</p>
-                    </div>
-                ))}
-            </div>
-            <div className="grid gap-5 xl:grid-cols-[1.7fr_1fr]">
-                <section className="panel p-6">
-                    <h2 className="section-title">Ringkasan pekerjaan</h2>
-                    <div className="flex flex-wrap items-center justify-center gap-8 py-6">
+            {hasDemo && (
+                <p className="status-warning status-warning-bg rounded-lg border border-border px-3 py-2 text-xs">
+                    Data demo · Untuk validasi MVP
+                </p>
+            )}
+            <section className="brand-hero relative flex min-h-[174px] w-full flex-col justify-center overflow-hidden rounded-2xl px-6 py-5 text-white sm:px-7">
+                <div className="pointer-events-none absolute -top-20 -right-5 size-64 rounded-full border-[1px] border-white/10 shadow-[0_0_0_30px_rgba(255,255,255,.025),0_0_0_60px_rgba(255,255,255,.025)]" />
+                <p className="relative mb-2 flex items-center gap-2 text-xs font-bold tracking-[.2em] text-blue-200">
+                    <span className="size-1.5 rounded-full bg-emerald-400" />{' '}
+                    TRUSTINDO AI · COMMAND CENTER
+                </p>
+                <h2 className="relative text-2xl font-bold tracking-tight">
+                    Selamat datang kembali!{' '}
+                    <Sparkles className="mb-1 inline size-5 text-blue-200" />
+                </h2>
+                <p className="relative mt-1 max-w-lg text-[13px] leading-5 text-blue-100">
+                    Satu ruang kerja untuk memonitor pekerjaan, mempercepat
+                    koordinasi, dan mengeksplorasi kemampuan AI perusahaan.
+                </p>
+                <Link
+                    href="/ai"
+                    prefetch="hover"
+                    className="relative mt-4 inline-flex w-fit items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#213a91] hover:bg-blue-50 dark:bg-[#222c4a] dark:text-[#cbd5ff] dark:hover:bg-[#2b385c]"
+                >
+                    Buka AI Manager <ArrowRight size={13} />
+                </Link>
+            </section>
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                {cards.map(
+                    ({ label, value, hint, icon: Icon, color, wash }) => (
                         <div
-                            role="img"
-                            aria-label={`${total} pekerjaan, ${stats.completed} selesai`}
-                            className="flex size-44 items-center justify-center rounded-full"
-                            style={{
-                                background: total
-                                    ? `conic-gradient(${gradient})`
-                                    : '#e4e8f4',
-                            }}
+                            className="panel min-h-[112px] p-4 sm:p-5"
+                            key={label}
                         >
-                            <div className="flex size-32 flex-col items-center justify-center rounded-full bg-surface">
-                                <b className="text-3xl">{total}</b>
-                                <span className="text-xs">Total pekerjaan</span>
+                            <div className="flex items-start justify-between">
+                                <span className="text-xs font-medium text-muted-foreground">
+                                    {label}
+                                </span>
+                                <span
+                                    className="flex size-8 items-center justify-center rounded-lg"
+                                    style={{ backgroundColor: wash, color }}
+                                >
+                                    <Icon size={16} />
+                                </span>
+                            </div>
+                            <div className="mt-2 flex items-end justify-between">
+                                <b className="type-kpi tracking-tight text-foreground">
+                                    {value.toString().padStart(2, '0')}
+                                </b>
+                                <span className="hidden text-[13px] text-muted-foreground sm:inline">
+                                    {hint}
+                                </span>
                             </div>
                         </div>
-                        <div className="space-y-3">
-                            {cards.map((card, i) => (
-                                <p
-                                    key={card.label}
-                                    className="flex items-center gap-3 text-xs"
+                    ),
+                )}
+            </div>
+            <div className="grid gap-4 xl:grid-cols-2">
+                <section className="panel p-4 sm:p-5">
+                    <div className="mb-3 flex items-start justify-between">
+                        <div>
+                            <h2 className="type-section-title">
+                                Menunggu Persetujuan
+                            </h2>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Pekerjaan pada daftar saat ini yang perlu tindak
+                                lanjut
+                            </p>
+                        </div>
+                        <span className="text-xs font-semibold text-primary">
+                            {pending.length.toString().padStart(2, '0')}
+                        </span>
+                    </div>
+                    {pending.length ? (
+                        <div className="divide-y divide-divider">
+                            {pending.slice(0, 4).map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="flex items-center gap-3 py-3"
                                 >
-                                    <span
-                                        className="size-2 rounded"
-                                        style={{ background: card.color }}
-                                    />
-                                    {i === 2 ? 'Selesai (semua)' : card.label}
-                                    <b>{counts[i]}</b>
-                                </p>
+                                    <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-[#6881ff]">
+                                        <FileText size={15} />
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                        <b className="block truncate text-xs">
+                                            {item.title}
+                                        </b>
+                                        <small className="mt-1 block truncate text-[13px] text-muted-foreground">
+                                            {item.department} · {item.reference}
+                                            {item.is_demo ? ' · Demo' : ''}
+                                        </small>
+                                    </span>
+                                    <span className="status-warning status-warning-bg rounded-md px-2 py-1 text-xs font-semibold">
+                                        Pending
+                                    </span>
+                                </div>
                             ))}
                         </div>
-                    </div>
+                    ) : (
+                        <p className="rounded-lg bg-muted px-3 py-6 text-center text-xs text-muted-foreground">
+                            Tidak ada pekerjaan menunggu pada halaman ini.
+                        </p>
+                    )}
+                    <p className="mt-2 border-t border-divider pt-3 text-[13px] text-muted-foreground">
+                        Approval mengikuti daftar dan filter pekerjaan Anda.
+                    </p>
                 </section>
-                <section className="brand-hero rounded-2xl p-6 text-white">
-                    <Sparkles className="text-[#a7f279]" />
-                    <h2 className="mt-5 text-2xl font-semibold">
-                        Satu pusat kendali.
-                        <br />
-                        Lebih banyak potensi.
-                    </h2>
-                    <p className="mt-3 text-sm text-blue-100">
-                        Siapkan asisten AI untuk mendukung setiap departemen.
-                    </p>
-                    <Link
-                        href="/ai"
-                        className="mt-6 inline-block rounded-lg bg-[#a7f279] px-4 py-2 text-sm font-semibold text-slate-900"
-                    >
-                        Buka AI Manager →
-                    </Link>
-                    <p className="mt-3 text-xs text-blue-100">
-                        Integrasi AI belum dikonfigurasi
-                    </p>
+                <section className="panel p-4 sm:p-5">
+                    <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <h2 className="type-section-title">
+                                Aktivitas Terbaru
+                            </h2>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                                Ringkasan dari pekerjaan pada halaman ini
+                                {hasDemo ? ' · termasuk data demo' : ''}
+                            </p>
+                        </div>
+                        <span className="text-[13px] text-muted-foreground">
+                            {recent.length} pekerjaan
+                        </span>
+                    </div>
+                    {recent.length ? (
+                        <div className="divide-y divide-divider">
+                            {recent.map((item) => (
+                                <div
+                                    key={item.id}
+                                    className="flex items-center gap-3 py-3"
+                                >
+                                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-[#6680ff]">
+                                        <FileText size={15} />
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                        <b className="block truncate text-xs">
+                                            {item.title}
+                                        </b>
+                                        <small className="mt-1 block truncate text-[13px] text-muted-foreground">
+                                            {item.reference}
+                                            {item.is_demo
+                                                ? ' · Demo'
+                                                : ' · ' + item.assignee}
+                                        </small>
+                                    </span>
+                                    <span className="hidden text-[13px] text-muted-foreground sm:block">
+                                        {item.department}
+                                    </span>
+                                    <span className="rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
+                                        {labels[item.status] ?? item.status}
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="py-8 text-center text-xs text-muted-foreground">
+                            Belum ada aktivitas pada cakupan akses Anda.
+                        </p>
+                    )}
                 </section>
             </div>
-            <section>
-                <h2 className="section-title mb-4">Status AI Departemen</h2>
-                <Agents departments={departments} />
-            </section>
-            <section className="panel p-5">
-                <h2 className="section-title mb-4">Daftar pekerjaan</h2>
-                <form
-                    className="mb-4 flex flex-wrap gap-3"
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        router.get(
-                            '/dashboard',
-                            { search, status },
-                            { preserveState: true, preserveScroll: true },
-                        );
-                    }}
-                >
-                    <input
-                        aria-label="Cari pekerjaan"
-                        className="field min-w-0 flex-1"
-                        placeholder="Cari pekerjaan atau referensi…"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                    />
-                    <select
-                        aria-label="Filter status"
-                        className="field w-auto"
-                        value={status}
-                        onChange={(e) => setStatus(e.target.value)}
-                    >
-                        <option value="">Semua status</option>
-                        {Object.entries(labels).map(([value, label]) => (
-                            <option key={value} value={value}>
-                                {label}
-                            </option>
-                        ))}
-                    </select>
-                    <button className="rounded-lg bg-primary px-4 py-2 text-primary-foreground">
-                        Terapkan
-                    </button>
-                </form>
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left text-sm">
-                        <thead>
-                            <tr className="border-b border-border">
-                                {[
-                                    'Pekerjaan',
-                                    'Departemen',
-                                    'Penanggung jawab',
-                                    'Status',
-                                    'Tenggat',
-                                ].map((x) => (
-                                    <th key={x} className="p-3">
-                                        {x}
-                                    </th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {items.data.map((item) => (
-                                <tr
-                                    key={item.id}
-                                    className="border-b border-border"
-                                >
-                                    <td className="p-3">
-                                        <b>{item.title}</b>
-                                        <p className="text-xs text-muted-foreground">
-                                            {item.reference}
-                                            {item.is_demo ? ' · Demo' : ''}
-                                        </p>
-                                    </td>
-                                    <td className="p-3">{item.department}</td>
-                                    <td className="p-3">{item.assignee}</td>
-                                    <td className="p-3">
-                                        {labels[item.status] ?? item.status}
-                                    </td>
-                                    <td className="p-3 whitespace-nowrap">
-                                        {new Date(
-                                            item.due_at.replace(' ', 'T') + 'Z',
-                                        ).toLocaleDateString('id-ID', {
-                                            timeZone: 'Asia/Jakarta',
-                                        })}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-                {!items.data.length && (
-                    <p className="py-8 text-center text-muted-foreground">
-                        Belum ada pekerjaan yang sesuai. Modul transaksi belum
-                        terintegrasi.
-                    </p>
-                )}
-                <Pagination page={items} />
-            </section>
         </div>
     );
 }

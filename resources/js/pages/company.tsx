@@ -45,7 +45,7 @@ export default function Company({
                 title="Profil Perusahaan"
                 description="Identitas resmi PT Trustindo Abadi Makmur."
             />
-            <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+            <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
                 <aside className="panel h-fit p-6">
                     <img
                         src="/brand/trustindo-logo-v2.jpeg"

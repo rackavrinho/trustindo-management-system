@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -132,5 +133,25 @@ class User extends Authenticatable implements MustVerifyEmail
         }
 
         $this->notify(new ResetPasswordNotification($token));
+    }
+
+    /**
+     * Customers assigned to this user.
+     *
+     * @return HasMany<Customer, $this>
+     */
+    public function responsibleCustomers(): HasMany
+    {
+        return $this->hasMany(Customer::class, 'responsible_user_id');
+    }
+
+    /**
+     * Customers created by this user.
+     *
+     * @return HasMany<Customer, $this>
+     */
+    public function createdCustomers(): HasMany
+    {
+        return $this->hasMany(Customer::class, 'created_by');
     }
 }

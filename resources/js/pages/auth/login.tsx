@@ -18,7 +18,7 @@ type Props = {
 export default function Login({ status, canResetPassword }: Props) {
     return (
         <>
-            <Head title="Masuk" />
+            <Head title="Login" />
 
             {status && (
                 <div
@@ -33,19 +33,24 @@ export default function Login({ status, canResetPassword }: Props) {
                 {...store.form()}
                 resetOnSuccess={['password']}
                 onError={() => document.getElementById('email')?.focus()}
-                className="flex flex-col gap-6"
+                className="flex flex-col gap-5 sm:gap-6"
             >
                 {({ processing, errors }) => (
                     <>
                         <fieldset
                             aria-busy={processing}
-                            className="grid min-w-0 gap-6"
+                            className="grid min-w-0 gap-5 sm:gap-6"
                         >
                             <legend className="sr-only">
                                 Kredensial akun perusahaan
                             </legend>
                             <div className="grid gap-2">
-                                <Label htmlFor="email">Alamat email</Label>
+                                <Label
+                                    htmlFor="email"
+                                    className="text-[15px] font-medium text-[#172238] sm:text-base"
+                                >
+                                    Alamat Email
+                                </Label>
                                 <Input
                                     id="email"
                                     type="email"
@@ -59,8 +64,8 @@ export default function Login({ status, canResetPassword }: Props) {
                                     aria-describedby={
                                         errors.email ? 'email-error' : undefined
                                     }
-                                    className="h-12 bg-background"
-                                    placeholder="nama@perusahaan.com"
+                                    className="h-14 rounded-lg border-[#dce3ed] bg-[#f0f1f3] px-4 text-[15px] shadow-none placeholder:text-[#7b8798] focus-visible:border-[#0b3b68] focus-visible:ring-[#0b3b68]/15 sm:text-base"
+                                    placeholder="Masukkan alamat email"
                                 />
                                 <InputError
                                     id="email-error"
@@ -71,11 +76,17 @@ export default function Login({ status, canResetPassword }: Props) {
 
                             <div className="grid gap-2">
                                 <div className="flex items-center">
-                                    <Label htmlFor="password">Kata sandi</Label>
+                                    <Label
+                                        htmlFor="password"
+                                        className="text-[15px] font-medium text-[#172238] sm:text-base"
+                                    >
+                                        Kata Sandi
+                                    </Label>
                                 </div>
                                 <PasswordInput
                                     id="password"
                                     name="password"
+                                    showLeadingIcon={false}
                                     required
                                     autoComplete="current-password"
                                     aria-invalid={Boolean(errors.password)}
@@ -84,7 +95,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                             ? 'password-error'
                                             : undefined
                                     }
-                                    className="h-12 bg-background"
+                                    className="h-14 rounded-lg border-[#dce3ed] bg-[#f0f1f3] px-4 pr-12 text-[15px] shadow-none placeholder:text-[#7b8798] focus-visible:border-[#0b3b68] focus-visible:ring-[#0b3b68]/15 sm:text-base"
                                     placeholder="Masukkan kata sandi"
                                 />
                                 <InputError
@@ -96,31 +107,44 @@ export default function Login({ status, canResetPassword }: Props) {
 
                             <div className="flex flex-wrap items-center justify-between gap-4">
                                 <div className="flex items-center gap-3">
-                                    <Checkbox id="remember" name="remember" />
-                                    <Label htmlFor="remember">Ingat saya</Label>
-                                </div>
-                                {canResetPassword && (
-                                    <TextLink
-                                        href={request()}
-                                        className="text-sm dark:text-[#e8ecff]"
+                                    <Checkbox
+                                        id="remember"
+                                        name="remember"
+                                        className="size-5 border-[#aab8d0]"
+                                    />
+                                    <Label
+                                        htmlFor="remember"
+                                        className="text-sm text-[#3d4b69]"
                                     >
-                                        Lupa kata sandi?
-                                    </TextLink>
-                                )}
+                                        Ingat saya
+                                    </Label>
+                                </div>
                             </div>
 
                             <Button
                                 type="submit"
-                                className="h-12 w-full dark:text-[#101529]"
+                                className="h-14 w-full rounded-lg bg-[#0b3b68] text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#084574]"
                                 disabled={processing}
                                 data-test="login-button"
                             >
                                 {processing && <Spinner />}
                                 <span aria-live="polite">
-                                    {processing ? 'Sedang masuk…' : 'Masuk'}
+                                    {processing
+                                        ? 'Sedang masuk…'
+                                        : 'Masuk Sekarang'}
                                 </span>
                             </Button>
                         </fieldset>
+                        {canResetPassword && (
+                            <div className="flex justify-center">
+                                <TextLink
+                                    href={request()}
+                                    className="text-[15px] font-semibold text-[#0755a0] hover:text-[#0b3b68]"
+                                >
+                                    Lupa Password?
+                                </TextLink>
+                            </div>
+                        )}
                     </>
                 )}
             </Form>

@@ -16,16 +16,16 @@ export default function Users({
 }) {
     const [search, setSearch] = useState(filters.search);
     return (
-        <div className="space-y-6">
-            <Head title="Manajemen Pengguna" />
+        <div className="min-w-0 space-y-6">
+            <Head title="Pengguna & Hak Akses" />
             <PageTitle
                 title="Manajemen Pengguna"
                 description="Kelola akun karyawan, jabatan, dan hak akses."
             />
             {canCreate && <EmployeeForm {...options} />}
-            <section className="panel p-5">
+            <section className="panel min-w-0 p-4 sm:p-5">
                 <form
-                    className="mb-4 flex gap-3"
+                    className="mb-4 flex min-w-0 flex-col gap-3 sm:flex-row"
                     onSubmit={(e) => {
                         e.preventDefault();
                         router.get(
@@ -37,7 +37,7 @@ export default function Users({
                 >
                     <input
                         aria-label="Cari pengguna"
-                        className="field"
+                        className="field min-w-0 flex-1"
                         value={search}
                         placeholder="Cari nama atau email"
                         onChange={(e) => setSearch(e.target.value)}
@@ -46,7 +46,7 @@ export default function Users({
                         Cari
                     </button>
                 </form>
-                <div className="overflow-x-auto">
+                <div className="min-w-0 overflow-x-auto">
                     <table className="w-full text-left text-sm">
                         <thead>
                             <tr>
@@ -65,13 +65,14 @@ export default function Users({
                         <tbody>
                             {users.data.map((u) => (
                                 <tr
-                                    className="border-t border-border"
+                                    className="border-t border-divider"
                                     key={u.id}
                                 >
                                     <td className="p-3">
                                         <Link
                                             className="font-semibold text-primary"
                                             href={`/settings/users/${u.id}`}
+                                            prefetch="hover"
                                         >
                                             {u.name}
                                         </Link>
