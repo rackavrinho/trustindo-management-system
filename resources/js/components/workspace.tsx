@@ -1,5 +1,7 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { Bot } from 'lucide-react';
+import { useEffect } from 'react';
+import { cloneElement, isValidElement, useId } from 'react';
 import type { ReactNode } from 'react';
 
 export type Department = { id: number; name: string };
@@ -40,14 +42,29 @@ export function Errors({ errors }: { errors: Record<string, string> }) {
 export function Field({
     label,
     children,
+    error,
 }: {
     label: string;
     children: ReactNode;
+    error?: string;
 }) {
+    const errorId = useId();
+    const control = isValidElement(children)
+        ? cloneElement(children, {
+              'aria-invalid': error ? true : undefined,
+              'aria-describedby': error ? errorId : undefined,
+          } as Record<string, unknown>)
+        : children;
+
     return (
         <label className="block">
             <span className="label">{label}</span>
-            {children}
+            {control}
+            {error && (
+                <span id={errorId} className="mt-1 block text-sm text-destructive" role="alert">
+                    {error}
+                </span>
+            )}
         </label>
     );
 }
@@ -56,11 +73,35 @@ export function Pagination({
 }: {
     page: Omit<Paginated<unknown>, 'data'>;
 }) {
+    const lastPage = Math.max(page.last_page, 1);
+    const pageIsOutOfRange = page.current_page > lastPage;
+
+    useEffect(() => {
+        if (!pageIsOutOfRange) {
+            return;
+        }
+
+        const url = new URL(window.location.href);
+        url.searchParams.set('page', String(lastPage));
+        router.get(`${url.pathname}${url.search}`, {}, {
+            preserveScroll: true,
+            preserveState: true,
+            replace: true,
+        });
+    }, [lastPage, pageIsOutOfRange]);
+
+    if (pageIsOutOfRange) {
+        return (
+            <div className="mt-4 text-sm text-muted-foreground" role="status">
+                Membuka halaman terakhir ({lastPage})…
+            </div>
+        );
+    }
+
     return (
         <div className="mt-4 flex items-center justify-between gap-3 text-sm">
             <span>
-                {page.total} data · Halaman {page.current_page} /{' '}
-                {page.last_page}
+                {page.total} data · Halaman {page.current_page} / {lastPage}
             </span>
             <div className="flex gap-4">
                 {page.prev_page_url && (

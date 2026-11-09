@@ -11,7 +11,7 @@ import customersRoutes from '@/routes/sales/customers';
 
 type CustomerRow = {
     id: number;
-    customer_code: string;
+    customer_code: string | null;
     name: string;
     responsible_user: { id: number; name: string } | null;
     created_at: string | null;
@@ -158,7 +158,8 @@ export default function CustomerIndex({
                                             className="border-t border-divider"
                                         >
                                             <td className="px-3 py-3 font-medium">
-                                                {customer.customer_code}
+                                                {customer.customer_code ||
+                                                    'Belum tersedia'}
                                             </td>
                                             <td className="px-3 py-3">
                                                 <Link
@@ -196,7 +197,8 @@ export default function CustomerIndex({
                                     <div className="mb-3 flex items-start justify-between gap-3">
                                         <div className="min-w-0">
                                             <p className="text-xs text-muted-foreground">
-                                                {customer.customer_code}
+                                                {customer.customer_code ||
+                                                    'Belum tersedia'}
                                             </p>
                                             <Link
                                                 className="mt-1 block font-semibold text-primary hover:underline"

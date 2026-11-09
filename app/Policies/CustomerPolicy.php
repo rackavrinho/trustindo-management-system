@@ -4,15 +4,21 @@ namespace App\Policies;
 
 use App\Models\Customer;
 use App\Models\User;
+use App\Services\CustomerAuthorization;
 
 class CustomerPolicy
 {
+    public function __construct(private readonly CustomerAuthorization $authorization)
+    {
+        //
+    }
+
     /**
      * Determine whether the user can view any models.
      */
     public function viewAny(User $user): bool
     {
-        return $user->is_active && $user->hasPermission('customers.view');
+        return $this->authorization->canViewAny($user);
     }
 
     /**
@@ -20,7 +26,7 @@ class CustomerPolicy
      */
     public function view(User $user, Customer $customer): bool
     {
-        return $this->viewAny($user);
+        return $this->authorization->canView($user, $customer);
     }
 
     /**
@@ -28,7 +34,7 @@ class CustomerPolicy
      */
     public function create(User $user): bool
     {
-        return $user->is_active && $user->hasPermission('customers.create');
+        return $this->authorization->canCreate($user);
     }
 
     /**
@@ -36,7 +42,7 @@ class CustomerPolicy
      */
     public function update(User $user, Customer $customer): bool
     {
-        return $user->is_active && $user->hasPermission('customers.update');
+        return $this->authorization->canUpdate($user, $customer);
     }
 
     /**

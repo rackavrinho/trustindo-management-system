@@ -63,6 +63,10 @@ it('allows super admin to create an employee', function () {
             'department_id' => $this->department->id,
             'position_id' => $this->position->id,
             'role_ids' => [$this->staffRole->id],
+            'is_active' => false,
+            'created_by' => 999,
+            'email_verified_at' => now()->toISOString(),
+            'session_version' => 99,
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
@@ -72,7 +76,30 @@ it('allows super admin to create an employee', function () {
     expect($employee->is_active)->toBeTrue()
         ->and($employee->position_id)->toBe($this->position->id)
         ->and($employee->created_by)->toBe($this->admin->id)
+        ->and($employee->email_verified_at)->toBeNull()
+        ->and($employee->session_version)->toBe(0)
         ->and($employee->hasRole('sales_staff'))->toBeTrue();
+});
+
+it('rejects duplicate employee email addresses', function () {
+    Notification::fake();
+
+    User::factory()->create([
+        'email' => 'duplicate@example.com',
+    ]);
+
+    $this->actingAs($this->admin)
+        ->post(route('settings.users.store'), [
+            'name' => 'Duplicate Employee',
+            'email' => 'duplicate@example.com',
+            'department_id' => $this->department->id,
+            'position_id' => $this->position->id,
+            'role_ids' => [$this->staffRole->id],
+        ])
+        ->assertSessionHasErrors('email');
+
+    $this->assertDatabaseCount('users', 2);
+    Notification::assertNothingSent();
 });
 
 it('prevents regular users from creating employees', function () {
@@ -116,6 +143,28 @@ it('prevents assigning a system role through employee creation', function () {
     $this->assertDatabaseMissing('users', [
         'email' => 'newadmin@example.com',
     ]);
+});
+
+it('prevents assigning the super admin role even if it is not marked as a system role', function () {
+    Notification::fake();
+
+    $this->adminRole->forceFill(['is_system' => false])->save();
+
+    $this->actingAs($this->admin)
+        ->post(route('settings.users.store'), [
+            'name' => 'Escalated Employee',
+            'email' => 'escalated.employee@example.com',
+            'department_id' => $this->department->id,
+            'position_id' => $this->position->id,
+            'role_ids' => [$this->adminRole->id],
+        ])
+        ->assertSessionHasErrors('role_ids.0');
+
+    $this->assertDatabaseMissing('users', [
+        'email' => 'escalated.employee@example.com',
+    ]);
+
+    Notification::assertNothingSent();
 });
 
 it('rejects positions from another department', function () {

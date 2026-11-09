@@ -3,9 +3,21 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\BankMovementReference;
+use App\Models\CompanyBankAccount;
 use App\Models\Customer;
+use App\Models\CustomerInvoice;
+use App\Models\CustomerPurchaseOrder;
+use App\Models\DeliveryNote;
+use App\Models\PaymentRequest;
+use App\Models\PurchaseRequest;
+use App\Models\Quotation;
+use App\Models\ServiceCompletionRecord;
 use App\Models\SystemSetting;
+use App\Models\TradingCalculation;
+use App\Models\TruckingCalculation;
 use App\Models\User;
+use App\Models\VendorInvoice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -175,6 +187,296 @@ class AuditLogService
                     500
                 )
                 : null,
+        ]);
+    }
+
+    /** Record creation or recalculation of an immutable trucking calculation snapshot. */
+    public function recordTruckingCalculation(TruckingCalculation $subject, User $actor, string $action, ?Request $request = null): AuditLog
+    {
+        if (! in_array($action, ['trucking_calculation.created', 'trucking_calculation.recalculated'], true)) {
+            throw new InvalidArgumentException('Unsupported trucking calculation audit action.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => $action,
+            'new_values' => [
+                'calculation_uuid' => $subject->calculation_uuid,
+                'customer_id' => $subject->customer_id,
+                'recalculated_from_id' => $subject->recalculated_from_id,
+                'total_capital' => $subject->total_capital,
+                'markup_percent' => $subject->markup_percent,
+                'selling_price' => $subject->selling_price,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record creation or recalculation of an immutable trading calculation snapshot. */
+    public function recordTradingCalculation(TradingCalculation $subject, User $actor, string $action, ?Request $request = null): AuditLog
+    {
+        if (! in_array($action, ['trading_calculation.created', 'trading_calculation.recalculated'], true)) {
+            throw new InvalidArgumentException('Unsupported trading calculation audit action.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => $action,
+            'new_values' => [
+                'calculation_uuid' => $subject->calculation_uuid,
+                'customer_id' => $subject->customer_id,
+                'transaction_name' => $subject->transaction_name,
+                'status' => $subject->status,
+                'recalculated_from_id' => $subject->recalculated_from_id,
+                'total_capital' => $subject->total_capital,
+                'markup_percent' => $subject->markup_percent,
+                'selling_price' => $subject->selling_price,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record creation of a draft quotation. */
+    public function recordQuotationCreated(Quotation $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'quotation.created',
+            'new_values' => [
+                'quotation_uuid' => $subject->quotation_uuid,
+                'customer_id' => $subject->customer_id,
+                'trucking_calculation_id' => $subject->trucking_calculation_id,
+                'trading_calculation_id' => $subject->trading_calculation_id,
+                'status' => $subject->status,
+                'total_amount' => $subject->total_amount,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record a customer PO receipt entry without treating it as business-verified. */
+    public function recordCustomerPurchaseOrderCreated(CustomerPurchaseOrder $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'customer_po.recorded',
+            'new_values' => [
+                'customer_id' => $subject->customer_id,
+                'external_po_number' => $subject->external_po_number,
+                'po_date' => $subject->getRawOriginal('po_date'),
+                'received_at' => $subject->getRawOriginal('received_at'),
+                'currency' => $subject->currency,
+                'order_amount' => $subject->order_amount,
+                'status' => $subject->status,
+                'quotation_ids' => $subject->quotations()->pluck('quotations.id')->all(),
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record creation of a goods delivery note without asserting customer acceptance. */
+    public function recordDeliveryNoteCreated(DeliveryNote $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'delivery_note.recorded',
+            'new_values' => [
+                'delivery_uuid' => $subject->delivery_uuid,
+                'customer_purchase_order_id' => $subject->customer_purchase_order_id,
+                'customer_id' => $subject->customer_id,
+                'delivery_date' => $subject->getRawOriginal('delivery_date'),
+                'status' => $subject->status,
+                'item_count' => $subject->items()->count(),
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record creation of a service completion entry without asserting customer acceptance. */
+    public function recordServiceCompletionCreated(ServiceCompletionRecord $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'service_completion.recorded',
+            'new_values' => [
+                'completion_uuid' => $subject->completion_uuid,
+                'customer_purchase_order_id' => $subject->customer_purchase_order_id,
+                'customer_id' => $subject->customer_id,
+                'completion_date' => $subject->getRawOriginal('completion_date'),
+                'status' => $subject->status,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record creation of an unissued customer invoice draft. */
+    public function recordCustomerInvoiceDraftCreated(CustomerInvoice $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'customer_invoice.draft_created',
+            'new_values' => [
+                'invoice_uuid' => $subject->invoice_uuid,
+                'customer_id' => $subject->customer_id,
+                'purchase_order_id' => $subject->purchaseOrders->first()?->getKey(),
+                'draft_date' => $subject->getRawOriginal('draft_date'),
+                'currency' => $subject->currency,
+                'total_amount' => $subject->total_amount,
+                'status' => $subject->status,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record creation of a Purchase Request draft without implying approval. */
+    public function recordPurchaseRequestDraftCreated(PurchaseRequest $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'purchase_request.draft_created',
+            'new_values' => [
+                'request_uuid' => $subject->request_uuid,
+                'department_id' => $subject->department_id,
+                'status' => $subject->status,
+                'total_estimated' => $subject->total_estimated,
+                'item_count' => $subject->items()->count(),
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record a Payment Request draft without storing its financial or recipient details in the audit payload. */
+    public function recordPaymentRequestDraftCreated(PaymentRequest $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'payment_request.draft_created',
+            'new_values' => [
+                'request_uuid' => $subject->request_uuid,
+                'department_id' => $subject->department_id,
+                'status' => $subject->status,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record a Vendor Invoice draft without recording its amount or invoice number in audit values. */
+    public function recordVendorInvoiceDraftCreated(VendorInvoice $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'vendor_invoice.draft_created',
+            'new_values' => [
+                'invoice_uuid' => $subject->invoice_uuid,
+                'department_id' => $subject->department_id,
+                'status' => $subject->status,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record a manual movement reference without exposing account or movement details. */
+    public function recordBankMovementReferenceCreated(BankMovementReference $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'bank_movement_reference.created',
+            'new_values' => [
+                'movement_uuid' => $subject->movement_uuid,
+                'verification_status' => $subject->verification_status,
+                'matching_status' => $subject->matching_status,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record a company bank-account entry without account-number or holder details. */
+    public function recordCompanyBankAccountCreated(CompanyBankAccount $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'accounting_account.created',
+            'new_values' => [
+                'account_uuid' => $subject->account_uuid,
+                'status' => $subject->status,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);
     }
 }

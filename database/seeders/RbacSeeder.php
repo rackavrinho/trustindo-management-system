@@ -100,9 +100,194 @@ class RbacSeeder extends Seeder
                     'module' => 'customers',
                     'description' => 'Memperbarui data customer',
                 ],
+                [
+                    'name' => 'View Trucking Calculations',
+                    'slug' => 'trucking_calculations.view',
+                    'module' => 'trucking_calculations',
+                    'description' => 'Melihat kalkulasi trucking sesuai cakupan akses',
+                ],
+                [
+                    'name' => 'Create Trucking Calculations',
+                    'slug' => 'trucking_calculations.create',
+                    'module' => 'trucking_calculations',
+                    'description' => 'Membuat dan menghitung ulang snapshot trucking',
+                ],
+                [
+                    'name' => 'View Trading Calculations',
+                    'slug' => 'trading_calculations.view',
+                    'module' => 'trading_calculations',
+                    'description' => 'Melihat kalkulasi trading sesuai cakupan akses',
+                ],
+                [
+                    'name' => 'Create Trading Calculations',
+                    'slug' => 'trading_calculations.create',
+                    'module' => 'trading_calculations',
+                    'description' => 'Membuat dan menghitung ulang snapshot trading',
+                ],
+                [
+                    'name' => 'View Quotations',
+                    'slug' => 'quotations.view',
+                    'module' => 'quotations',
+                    'description' => 'Melihat quotation sesuai cakupan akses',
+                ],
+                [
+                    'name' => 'Create Quotations',
+                    'slug' => 'quotations.create',
+                    'module' => 'quotations',
+                    'description' => 'Membuat draft quotation dari kalkulasi yang dapat diakses',
+                ],
+                [
+                    'name' => 'View Customer POs',
+                    'slug' => 'customer_pos.view',
+                    'module' => 'customer_pos',
+                    'description' => 'Melihat catatan PO Customer sesuai cakupan akses',
+                ],
+                [
+                    'name' => 'Record Customer POs',
+                    'slug' => 'customer_pos.create',
+                    'module' => 'customer_pos',
+                    'description' => 'Mencatat PO yang diterima dari Customer',
+                ],
+                [
+                    'name' => 'View Customer Invoices',
+                    'slug' => 'customer_invoices.view',
+                    'module' => 'customer_invoices',
+                    'description' => 'Melihat draft invoice sesuai cakupan akses',
+                ],
+                [
+                    'name' => 'Read Customer Invoices in Accounting',
+                    'slug' => 'customer_invoices.accounting_view',
+                    'module' => 'accounting',
+                    'description' => 'Membaca draft Invoice Customer lintas pembuat melalui ruang Accounting',
+                ],
+                [
+                    'name' => 'View Own Purchase Requests',
+                    'slug' => 'purchase_requests.view',
+                    'module' => 'purchase_requests',
+                    'description' => 'Melihat Purchase Request draft milik sendiri',
+                ],
+                [
+                    'name' => 'Create Purchase Request Drafts',
+                    'slug' => 'purchase_requests.create',
+                    'module' => 'purchase_requests',
+                    'description' => 'Membuat draft Purchase Request pada departemen pengguna',
+                ],
+                [
+                    'name' => 'View Own Payment Requests',
+                    'slug' => 'payment_requests.view',
+                    'module' => 'payment_requests',
+                    'description' => 'Melihat Payment Request draft milik sendiri',
+                ],
+                [
+                    'name' => 'Create Payment Request Drafts',
+                    'slug' => 'payment_requests.create',
+                    'module' => 'payment_requests',
+                    'description' => 'Membuat draft Payment Request pada departemen pengguna',
+                ],
+                [
+                    'name' => 'View Company Bank Accounts',
+                    'slug' => 'accounting_accounts.view',
+                    'module' => 'accounting_accounts',
+                    'description' => 'Melihat master rekening perusahaan sesuai akses Accounting',
+                ],
+                [
+                    'name' => 'Create Company Bank Accounts',
+                    'slug' => 'accounting_accounts.create',
+                    'module' => 'accounting_accounts',
+                    'description' => 'Mencatat rekening perusahaan dengan nomor terenkripsi',
+                ],
+                [
+                    'name' => 'View Vendor Invoice Drafts',
+                    'slug' => 'vendor_invoices.view',
+                    'module' => 'vendor_invoices',
+                    'description' => 'Melihat draft Invoice Vendor sesuai scope pencatat',
+                ],
+                [
+                    'name' => 'Create Vendor Invoice Drafts',
+                    'slug' => 'vendor_invoices.create',
+                    'module' => 'vendor_invoices',
+                    'description' => 'Mencatat draft Invoice Vendor pada departemen Accounting',
+                ],
+                [
+                    'name' => 'View Manual Bank Movement References',
+                    'slug' => 'reconciliation.view',
+                    'module' => 'reconciliation',
+                    'description' => 'Melihat referensi mutasi manual sesuai scope pencatat',
+                ],
+                [
+                    'name' => 'Create Manual Bank Movement References',
+                    'slug' => 'reconciliation.create',
+                    'module' => 'reconciliation',
+                    'description' => 'Mencatat referensi mutasi manual yang belum diverifikasi',
+                ],
+                [
+                    'name' => 'Create Customer Invoice Drafts',
+                    'slug' => 'customer_invoices.create',
+                    'module' => 'customer_invoices',
+                    'description' => 'Membuat draft invoice dari PO yang dapat diakses',
+                ],
+                [
+                    'name' => 'View Customer PO for Invoicing',
+                    'slug' => 'customer_pos.view_for_invoicing',
+                    'module' => 'customer_pos',
+                    'description' => 'Permission eksplisit bagi Accounting untuk mengakses PO saat menyiapkan invoice',
+                ],
+                [
+                    'name' => 'View Delivery Notes',
+                    'slug' => 'delivery_notes.view',
+                    'module' => 'delivery_notes',
+                    'description' => 'Melihat catatan pengiriman sesuai scope PO',
+                ],
+                [
+                    'name' => 'Create Delivery Notes',
+                    'slug' => 'delivery_notes.create',
+                    'module' => 'delivery_notes',
+                    'description' => 'Mencatat pengiriman barang pada PO yang dapat diakses',
+                ],
+                [
+                    'name' => 'View Service Completion Records',
+                    'slug' => 'service_completions.view',
+                    'module' => 'service_completions',
+                    'description' => 'Melihat catatan penyelesaian jasa sesuai scope PO',
+                ],
+                [
+                    'name' => 'Create Service Completion Records',
+                    'slug' => 'service_completions.create',
+                    'module' => 'service_completions',
+                    'description' => 'Mencatat penyelesaian jasa pada PO yang dapat diakses',
+                ],
             ];
 
-            $permissionIds = [];
+            $superAdminDefaultPermissionIds = [];
+            $superAdminSalesPermissionSlugs = [
+                'trucking_calculations.view',
+                'trucking_calculations.create',
+                'trading_calculations.view',
+                'trading_calculations.create',
+                'quotations.view',
+                'quotations.create',
+                'customer_pos.view',
+                'customer_pos.create',
+                'delivery_notes.view',
+                'delivery_notes.create',
+                'service_completions.view',
+                'service_completions.create',
+                'customer_invoices.view',
+                'customer_invoices.create',
+            ];
+            $superAdminAccountingPermissionSlugs = [
+                'purchase_requests.view',
+                'purchase_requests.create',
+                'payment_requests.view',
+                'payment_requests.create',
+                'accounting_accounts.view',
+                'accounting_accounts.create',
+                'customer_invoices.accounting_view',
+                'vendor_invoices.view',
+                'vendor_invoices.create',
+                'reconciliation.view',
+                'reconciliation.create',
+            ];
 
             foreach ($permissions as $data) {
                 $permission = Permission::updateOrCreate(
@@ -110,10 +295,14 @@ class RbacSeeder extends Seeder
                     $data
                 );
 
-                $permissionIds[] = $permission->id;
+                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation'], true)
+                    || in_array($data['slug'], $superAdminSalesPermissionSlugs, true)
+                    || in_array($data['slug'], $superAdminAccountingPermissionSlugs, true)) {
+                    $superAdminDefaultPermissionIds[] = $permission->id;
+                }
             }
 
-            $role->permissions()->syncWithoutDetaching($permissionIds);
+            $role->permissions()->syncWithoutDetaching($superAdminDefaultPermissionIds);
         });
     }
 }

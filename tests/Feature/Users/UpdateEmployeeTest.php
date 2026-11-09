@@ -109,6 +109,60 @@ it('allows super admin to update employee and roles', function () {
         ->and($employee->hasVerifiedEmail())->toBeTrue();
 });
 
+it('rejects duplicate emails and protected account fields in employee updates', function () {
+    $originalPassword = $this->employee->password;
+
+    $this->actingAs($this->admin)
+        ->put(
+            route('settings.users.update', $this->employee),
+            array_replace($this->payload, [
+                'email' => $this->admin->email,
+                'password' => 'AttackerPassword123!',
+                'is_active' => false,
+                'created_by' => $this->admin->id,
+                'email_verified_at' => now()->toISOString(),
+            ])
+        )
+        ->assertSessionHasErrors([
+            'email',
+            'password',
+            'is_active',
+            'created_by',
+            'email_verified_at',
+        ]);
+
+    $employee = $this->employee->fresh();
+
+    expect($employee->email)->toBe('budi@example.com')
+        ->and($employee->password)->toBe($originalPassword)
+        ->and($employee->is_active)->toBeTrue()
+        ->and($employee->created_by)->toBeNull()
+        ->and($employee->hasVerifiedEmail())->toBeTrue()
+        ->and($employee->hasRole('sales_staff'))->toBeTrue();
+
+    $this->assertDatabaseCount('audit_logs', 0);
+});
+
+it('ignores unvalidated session and two factor fields in employee updates', function () {
+    $this->actingAs($this->admin)
+        ->put(
+            route('settings.users.update', $this->employee),
+            array_replace($this->payload, [
+                'session_version' => 999,
+                'two_factor_secret' => 'attacker-controlled-secret',
+                'two_factor_recovery_codes' => 'attacker-controlled-codes',
+            ])
+        )
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $employee = $this->employee->fresh();
+
+    expect($employee->session_version)->toBe(0)
+        ->and($employee->two_factor_secret)->toBeNull()
+        ->and($employee->two_factor_recovery_codes)->toBeNull();
+});
+
 it('requires email reverification when email changes', function () {
     Notification::fake();
 

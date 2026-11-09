@@ -18,7 +18,7 @@ export type CustomerUserOption = {
 
 export type CustomerFormRecord = {
     id: number;
-    customer_code: string;
+    customer_code: string | null;
     name: string;
     notes: string | null;
     responsible_user: CustomerUserOption | null;

@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+#[Fillable([
+    'request_uuid', 'requester_id', 'department_id', 'requester_name_snapshot',
+    'department_name_snapshot', 'department_code_snapshot', 'payment_purpose',
+    'recipient', 'amount', 'currency', 'requested_at', 'notes', 'status',
+])]
+class PaymentRequest extends Model
+{
+    protected function casts(): array
+    {
+        return [
+            'amount' => 'decimal:2',
+            'requested_at' => 'date',
+        ];
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function requester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'requester_id');
+    }
+
+    /** @return BelongsTo<Department, $this> */
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+}

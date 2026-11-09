@@ -6,6 +6,7 @@ use App\Http\Requests\Customers\StoreCustomerRequest;
 use App\Http\Requests\Customers\UpdateCustomerRequest;
 use App\Models\Customer;
 use App\Models\User;
+use App\Services\CustomerAuthorization;
 use App\Services\CustomerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,8 +19,14 @@ class CustomerController extends Controller
     /**
      * Display a paginated list of customers.
      */
-    public function index(Request $request): Response
+    public function index(Request $request, CustomerAuthorization $authorization): Response
     {
+        $actor = $request->user();
+
+        if (! $actor instanceof User) {
+            abort(401);
+        }
+
         Gate::authorize('viewAny', Customer::class);
 
         $validated = $request->validate([
@@ -28,7 +35,7 @@ class CustomerController extends Controller
 
         $search = trim((string) ($validated['search'] ?? ''));
 
-        $query = Customer::query()
+        $query = $authorization->visibleQuery($actor)
             ->select([
                 'id',
                 'customer_code',

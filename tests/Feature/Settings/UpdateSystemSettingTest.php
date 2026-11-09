@@ -76,8 +76,15 @@ test('super admin can update a setting with audit history', function () {
         ->where('action', 'setting.updated')
         ->firstOrFail();
 
-    expect($log->old_values['value'])->toBe('Old Company')
-        ->and($log->new_values['value'])->toBe('New Company');
+    expect($log->actor_id)->toBe($this->actor->getKey())
+        ->and($log->action)->toBe('setting.updated')
+        ->and($log->subject_type)->toBe($setting->getMorphClass())
+        ->and($log->subject_id)->toBe($setting->getKey())
+        ->and($log->old_values['key'])->toBe('app.company_name')
+        ->and($log->old_values['value'])->toBe('Old Company')
+        ->and($log->new_values['key'])->toBe('app.company_name')
+        ->and($log->new_values['value'])->toBe('New Company')
+        ->and($log->created_at)->not->toBeNull();
 });
 
 test('unchanged settings do not generate duplicate audit logs', function () {
@@ -147,6 +154,31 @@ test('setting creation is rolled back when audit logging fails', function () {
     ))->toThrow(RuntimeException::class);
 
     expect(SystemSetting::query()->count())->toBe(0);
+});
+
+test('setting updates are rolled back when audit logging fails', function () {
+    $existing = $this->service->set(
+        'app.company_name',
+        'Original Company',
+        $this->actor
+    );
+
+    $auditService = Mockery::mock(AuditLogService::class);
+    $auditService->shouldReceive('recordSettingChange')
+        ->once()
+        ->andThrow(new RuntimeException('Simulated audit failure'));
+
+    app()->instance(AuditLogService::class, $auditService);
+
+    expect(fn () => $this->service->set(
+        'app.company_name',
+        'Changed Company',
+        $this->actor
+    ))->toThrow(RuntimeException::class);
+
+    expect($existing->fresh()->value)->toBe('Original Company')
+        ->and(SystemSetting::query()->count())->toBe(1)
+        ->and(AuditLog::query()->count())->toBe(1);
 });
 
 test('inactive super admin cannot update system settings', function () {

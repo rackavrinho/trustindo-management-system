@@ -80,14 +80,14 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
         const isExpanded = expanded.has(node.id);
         const isDepartment = depth === 0;
         const baseClass =
-            'flex min-w-0 items-center gap-2.5 rounded-lg transition-colors';
+            'flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg transition-colors';
         const indentClass = collapsed
             ? 'lg:mx-auto lg:size-10 lg:justify-center lg:gap-0 lg:px-0'
             : depth === 0
               ? 'w-full px-3 py-[10px]'
               : depth === 1
-                ? 'ml-3 w-[calc(100%-0.75rem)] px-2.5 py-2'
-                : 'ml-6 w-[calc(100%-1.5rem)] px-2.5 py-2';
+                ? 'ml-2 w-[calc(100%-0.5rem)] px-2.5 py-2'
+                : 'ml-4 w-[calc(100%-1rem)] px-2.5 py-2';
         const title = collapsed ? node.label : undefined;
 
         if (hasChildren) {
@@ -109,7 +109,7 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
                             strokeWidth={1.8}
                         />
                         <span
-                            className={`min-w-0 flex-1 truncate ${collapsed ? 'lg:hidden' : ''}`}
+                            className={`min-w-0 flex-1 ${collapsed ? 'lg:hidden' : ''}`}
                         >
                             {node.label}
                         </span>
@@ -143,7 +143,7 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
                     strokeWidth={1.8}
                 />
                 <span
-                    className={`min-w-0 flex-1 truncate ${collapsed ? 'lg:hidden' : ''}`}
+                    className={`min-w-0 flex-1 whitespace-normal leading-snug ${collapsed ? 'lg:hidden' : ''}`}
                 >
                     {node.label}
                 </span>
