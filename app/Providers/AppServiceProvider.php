@@ -2,9 +2,34 @@
 
 namespace App\Providers;
 
+use App\Models\BankMovementReference;
+use App\Models\CompanyBankAccount;
+use App\Models\CustomerInvoice;
+use App\Models\CustomerPurchaseOrder;
+use App\Models\DeliveryNote;
+use App\Models\PaymentRequest;
+use App\Models\PurchaseRequest;
+use App\Models\Quotation;
+use App\Models\ServiceCompletionRecord;
+use App\Models\TradingCalculation;
+use App\Models\TruckingCalculation;
+use App\Models\VendorInvoice;
+use App\Policies\BankMovementReferencePolicy;
+use App\Policies\CompanyBankAccountPolicy;
+use App\Policies\CustomerInvoicePolicy;
+use App\Policies\CustomerPurchaseOrderPolicy;
+use App\Policies\DeliveryNotePolicy;
+use App\Policies\PaymentRequestPolicy;
+use App\Policies\PurchaseRequestPolicy;
+use App\Policies\QuotationPolicy;
+use App\Policies\ServiceCompletionRecordPolicy;
+use App\Policies\TradingCalculationPolicy;
+use App\Policies\TruckingCalculationPolicy;
+use App\Policies\VendorInvoicePolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -24,6 +49,18 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        Gate::policy(TruckingCalculation::class, TruckingCalculationPolicy::class);
+        Gate::policy(TradingCalculation::class, TradingCalculationPolicy::class);
+        Gate::policy(Quotation::class, QuotationPolicy::class);
+        Gate::policy(CustomerPurchaseOrder::class, CustomerPurchaseOrderPolicy::class);
+        Gate::policy(CustomerInvoice::class, CustomerInvoicePolicy::class);
+        Gate::policy(PurchaseRequest::class, PurchaseRequestPolicy::class);
+        Gate::policy(PaymentRequest::class, PaymentRequestPolicy::class);
+        Gate::policy(CompanyBankAccount::class, CompanyBankAccountPolicy::class);
+        Gate::policy(BankMovementReference::class, BankMovementReferencePolicy::class);
+        Gate::policy(DeliveryNote::class, DeliveryNotePolicy::class);
+        Gate::policy(ServiceCompletionRecord::class, ServiceCompletionRecordPolicy::class);
+        Gate::policy(VendorInvoice::class, VendorInvoicePolicy::class);
     }
 
     /**

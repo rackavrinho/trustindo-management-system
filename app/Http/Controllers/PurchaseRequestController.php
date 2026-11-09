@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\PurchaseRequests\StorePurchaseRequestRequest;
+use App\Models\PurchaseRequest;
+use App\Models\User;
+use App\Services\PurchaseRequestAuthorization;
+use App\Services\PurchaseRequestService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class PurchaseRequestController extends Controller
+{
+    public function index(Request $request, PurchaseRequestAuthorization $authorization): Response
+    {
+        Gate::authorize('viewAny', PurchaseRequest::class);
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $purchaseRequests = $authorization->visibleQuery($request->user())
+            ->where('status', 'draft')
+            ->with(['requester:id,name', 'department:id,name,code', 'items'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
+                    $query->where('request_uuid', 'ilike', "%{$search}%")
+                        ->orWhere('description', 'ilike', "%{$search}%")
+                        ->orWhere('department_name_snapshot', 'ilike', "%{$search}%")
+                        ->orWhereHas('items', fn ($items) => $items->where('description', 'ilike', "%{$search}%"));
+                });
+            })
+            ->latest('id')->paginate(15)->withQueryString()
+            ->through(fn (PurchaseRequest $purchaseRequest) => $this->summary($purchaseRequest));
+
+        return Inertia::render('accounting/purchase-requests/index', [
+            'purchaseRequests' => $purchaseRequests,
+            'filters' => ['search' => $search],
+            'canCreate' => $request->user()?->can('create', PurchaseRequest::class) ?? false,
+        ]);
+    }
+
+    public function create(): Response
+    {
+        Gate::authorize('create', PurchaseRequest::class);
+
+        return Inertia::render('accounting/purchase-requests/create');
+    }
+
+    public function show(PurchaseRequest $purchaseRequest): Response
+    {
+        Gate::authorize('view', $purchaseRequest);
+        $purchaseRequest->load(['requester:id,name', 'department:id,name,code', 'items']);
+
+        return Inertia::render('accounting/purchase-requests/show', [
+            'purchaseRequest' => $this->summary($purchaseRequest) + [
+                'requester_id' => $purchaseRequest->requester_id,
+                'department_id' => $purchaseRequest->department_id,
+                'description' => $purchaseRequest->description,
+                'requester_name_snapshot' => $purchaseRequest->requester_name_snapshot,
+                'department_name_snapshot' => $purchaseRequest->department_name_snapshot,
+                'department_code_snapshot' => $purchaseRequest->department_code_snapshot,
+                'items' => $purchaseRequest->items->map(fn ($item) => [
+                    'id' => $item->id,
+                    'description' => $item->description,
+                    'quantity' => $item->quantity,
+                    'unit' => $item->unit,
+                    'estimated_unit_price' => $item->estimated_unit_price,
+                    'estimated_total' => $item->estimated_total,
+                ])->values(),
+                'created_at' => $purchaseRequest->created_at,
+            ],
+        ]);
+    }
+
+    public function store(StorePurchaseRequestRequest $request, PurchaseRequestService $service): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $purchaseRequest = $service->createDraft($request->validated(), $actor, $request);
+
+        return to_route('accounting.purchase-requests.show', $purchaseRequest)
+            ->with('status', 'Draft Purchase Request berhasil disimpan.');
+    }
+
+    /** @return array<string, mixed> */
+    private function summary(PurchaseRequest $purchaseRequest): array
+    {
+        return [
+            'id' => $purchaseRequest->id,
+            'request_uuid' => $purchaseRequest->request_uuid,
+            'requester' => $purchaseRequest->requester_name_snapshot,
+            'department' => $purchaseRequest->department_name_snapshot,
+            'department_code' => $purchaseRequest->department_code_snapshot,
+            'description' => $purchaseRequest->description,
+            'item_count' => $purchaseRequest->items->count(),
+            'total_estimated' => $purchaseRequest->total_estimated,
+            'status' => $purchaseRequest->status,
+            'created_at' => $purchaseRequest->created_at,
+        ];
+    }
+}

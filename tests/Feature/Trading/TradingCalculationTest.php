@@ -1,0 +1,132 @@
+<?php
+
+use App\Models\AuditLog;
+use App\Models\Department;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\TradingCalculation;
+use App\Models\User;
+use Database\Seeders\RbacSeeder;
+use Illuminate\Database\QueryException;
+
+beforeEach(function () {
+    $this->seed(RbacSeeder::class);
+});
+
+function tradingAdmin(): User
+{
+    $user = User::factory()->create(['is_active' => true]);
+    $roleId = Role::query()->where('slug', 'super_admin')->value('id');
+    $user->roles()->attach($roleId);
+    $user->roles()->where('slug', 'super_admin')->firstOrFail()->permissions()->syncWithoutDetaching(
+        Permission::query()->whereIn('slug', ['trading_calculations.view', 'trading_calculations.create'])->pluck('id')
+    );
+
+    return $user;
+}
+
+function tradingInput(array $overrides = []): array
+{
+    return array_replace_recursive([
+        'transaction_name' => 'Pengadaan bahan kantor',
+        'items' => [
+            ['name' => 'Kertas A4', 'description' => '80 gsm', 'quantity' => '2', 'unit' => 'rim', 'capital_price' => '100000.00'],
+            ['name' => 'Tinta Printer', 'quantity' => '1.5', 'unit' => 'unit', 'capital_price' => '50000.00'],
+        ],
+        'additional_costs' => [
+            ['code' => 'shipping', 'label' => 'Pengiriman', 'amount' => '10000.00'],
+        ],
+    ], $overrides);
+}
+
+it('calculates precise capital and default markup once and stores snapshots with audit', function () {
+    $actor = tradingAdmin();
+    $this->actingAs($actor)->post(route('sales.trading.store'), tradingInput())
+        ->assertRedirect(route('sales.trading.show', TradingCalculation::query()->firstOrFail()));
+
+    $calculation = TradingCalculation::query()->firstOrFail();
+    expect($calculation->total_capital)->toBe('285000.00')
+        ->and($calculation->markup_percent)->toBe('25.0000')
+        ->and($calculation->markup_amount)->toBe('71250.00')
+        ->and($calculation->selling_price)->toBe('356250.00')
+        ->and($calculation->items_snapshot['items'])->toHaveCount(2)
+        ->and($calculation->costs_snapshot['additional_costs'])->toHaveCount(1)
+        ->and($calculation->status)->toBe('draft')
+        ->and(AuditLog::query()->where('action', 'trading_calculation.created')->count())->toBe(1);
+});
+
+it('creates a new immutable snapshot when recalculating', function () {
+    $actor = tradingAdmin();
+    $this->actingAs($actor)->post(route('sales.trading.store'), tradingInput());
+    $original = TradingCalculation::query()->firstOrFail();
+    $payload = tradingInput(['transaction_name' => 'Harga diperbarui']);
+    $payload['items'] = [['name' => 'Kertas A4', 'quantity' => '1', 'unit' => 'rim', 'capital_price' => '200000.00']];
+    $payload['additional_costs'] = [];
+
+    $this->post(route('sales.trading.recalculate', $original), $payload)->assertRedirect();
+    $original->refresh();
+    $recalculation = TradingCalculation::query()->where('id', '!=', $original->id)->firstOrFail();
+    expect($original->transaction_name)->toBe('Pengadaan bahan kantor')
+        ->and($original->selling_price)->toBe('356250.00')
+        ->and($recalculation->selling_price)->toBe('250000.00')
+        ->and($recalculation->recalculated_from_id)->toBe($original->id)
+        ->and(AuditLog::query()->where('action', 'trading_calculation.recalculated')->count())->toBe(1);
+});
+
+it('blocks updates and deletes of stored snapshots at the database level', function () {
+    $actor = tradingAdmin();
+    $this->actingAs($actor)->post(route('sales.trading.store'), tradingInput());
+    $calculation = TradingCalculation::query()->firstOrFail();
+
+    expect(fn () => $calculation->update(['transaction_name' => 'Changed']))->toThrow(QueryException::class);
+    expect(fn () => $calculation->delete())->toThrow(QueryException::class);
+});
+
+it('supports search and pagination within the creator scope', function () {
+    $actor = tradingAdmin();
+    $this->actingAs($actor)->post(route('sales.trading.store'), tradingInput());
+    $this->actingAs($actor)->get(route('sales.trading.index', ['search' => 'bahan']))
+        ->assertOk()->assertInertia(fn ($page) => $page->has('calculations.data', 1)->where('filters.search', 'bahan'));
+    $this->actingAs($actor)->get(route('sales.trading.index', ['search' => 'not found']))
+        ->assertOk()->assertInertia(fn ($page) => $page->has('calculations.data', 0));
+});
+
+it('makes Trading visible to Super Admin through its explicit role permission', function () {
+    $user = User::factory()->create(['is_active' => true]);
+    $user->roles()->attach(Role::query()->where('slug', 'super_admin')->value('id'));
+
+    $this->actingAs($user)->get(route('sales.trading.index'))->assertOk();
+});
+
+it('scopes sales access and provides status labels without approval transitions', function () {
+    $department = Department::query()->create(['name' => 'Sales & Marketing', 'code' => 'SALES', 'is_active' => true]);
+    $position = $department->positions()->create(['name' => 'Sales Staff', 'code' => 'SALES-STAFF', 'is_active' => true]);
+    $role = Role::query()->create(['name' => 'Trading Sales', 'slug' => 'trading_sales']);
+    $role->permissions()->sync(Permission::query()->whereIn('slug', ['trading_calculations.view', 'trading_calculations.create'])->pluck('id'));
+    $first = User::factory()->create(['is_active' => true, 'position_id' => $position->id]);
+    $second = User::factory()->create(['is_active' => true, 'position_id' => $position->id]);
+    $first->roles()->attach($role->id);
+    $second->roles()->attach($role->id);
+    $this->actingAs($first)->post(route('sales.trading.store'), tradingInput());
+    $calculation = TradingCalculation::query()->firstOrFail();
+
+    $this->actingAs($second)->get(route('sales.trading.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('calculations.data', 0)
+            ->where('statuses.draft', 'Draft')
+            ->where('statuses.ready_for_review', 'Siap Ditinjau')
+            ->where('statuses.approved', 'Disetujui')
+            ->where('statuses.revision_required', 'Perlu Revisi'));
+    $this->actingAs($second)->get(route('sales.trading.show', $calculation))->assertForbidden();
+    expect(collect(app('router')->getRoutes()->getRoutes())->pluck('uri')->contains(fn (string $uri): bool => str_contains($uri, 'approve')))->toBeFalse();
+});
+
+it('rejects malformed money and does not accept client supplied status', function () {
+    $actor = tradingAdmin();
+    $payload = tradingInput();
+    $payload['items'][0]['capital_price'] = '1e6';
+    $payload['status'] = 'approved';
+
+    $this->actingAs($actor)->from('/sales/trading')->post(route('sales.trading.store'), $payload)
+        ->assertSessionHasErrors('items.0.capital_price');
+    expect(TradingCalculation::query()->count())->toBe(0);
+});

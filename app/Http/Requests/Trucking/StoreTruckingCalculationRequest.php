@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Http\Requests\Trucking;
+
+use App\Models\TruckingCalculation;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreTruckingCalculationRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->can('create', TruckingCalculation::class) ?? false;
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function rules(): array
+    {
+        return [
+            'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')],
+            'vehicle_unit' => ['required', 'string', 'max:80'],
+            'pickup' => ['required', 'array'],
+            'pickup.name' => ['required', 'string', 'max:200'],
+            'pickup.address' => ['nullable', 'string', 'max:1000'],
+            'destinations' => ['required', 'array', 'min:1', 'max:30'],
+            'destinations.*.name' => ['required', 'string', 'max:200'],
+            'destinations.*.address' => ['nullable', 'string', 'max:1000'],
+            'destinations.*.distance_km' => ['required', 'numeric', 'min:0', 'max:100000'],
+            'distance_km' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'toll_cost' => ['nullable', 'string', 'regex:/^\d{1,18}(\.\d{1,2})?$/'],
+            'operational_parameters' => ['sometimes', 'array'],
+            'operational_parameters.*' => ['nullable', 'numeric', 'min:0', 'max:100000000'],
+            'costs' => ['required', 'array', 'min:1'],
+            'costs.*.code' => ['required', 'string', 'max:80'],
+            'costs.*.label' => ['required', 'string', 'max:160'],
+            'costs.*.amount' => ['required', 'string', 'regex:/^\d{1,14}(\.\d{1,2})?$/'],
+            'costs.*.quantity' => ['sometimes', 'numeric', 'min:0', 'max:100000000'],
+            'costs.*.unit' => ['sometimes', 'string', 'max:40'],
+            'currency' => ['sometimes', Rule::in(['IDR'])],
+        ];
+    }
+}

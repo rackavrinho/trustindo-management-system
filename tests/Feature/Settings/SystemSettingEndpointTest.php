@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\AuditLog;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SystemSetting;
 use App\Models\User;
@@ -64,6 +65,89 @@ test('regular employee cannot update system settings', function () {
     expect(SystemSetting::count())->toBe(0);
 });
 
+test('staff with both settings permissions still cannot access super admin settings', function () {
+    $role = Role::create([
+        'name' => 'Settings Staff',
+        'slug' => 'settings_staff',
+    ]);
+    $role->permissions()->attach(
+        Permission::query()->whereIn('slug', ['settings.view', 'settings.update'])->pluck('id')
+    );
+
+    $staff = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
+    $staff->roles()->attach($role->id);
+
+    $this->actingAs($staff)
+        ->get(route('settings.system.index'))
+        ->assertForbidden();
+
+    $this->patch(route('settings.system.update'), [
+        'key' => 'app.company_name',
+        'value' => 'Unauthorized',
+    ])->assertForbidden();
+
+    expect(SystemSetting::query()->count())->toBe(0)
+        ->and(AuditLog::query()->count())->toBe(0);
+});
+
+test('super admin without view permission cannot read system settings', function () {
+    Role::query()->where('slug', 'super_admin')->firstOrFail()
+        ->permissions()->detach(Permission::query()->where('slug', 'settings.view')->value('id'));
+
+    $this->actingAs($this->admin)
+        ->get(route('settings.system.index'))
+        ->assertForbidden();
+});
+
+test('super admin without update permission sees read only settings and cannot post changes', function () {
+    Role::query()->where('slug', 'super_admin')->firstOrFail()
+        ->permissions()->detach(Permission::query()->where('slug', 'settings.update')->value('id'));
+
+    $this->actingAs($this->admin)
+        ->get(route('settings.system.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('settings/system/index', false)
+            ->where('canEdit', false)
+        );
+
+    $this->patch(route('settings.system.update'), [
+        'key' => 'app.company_name',
+        'value' => 'Unauthorized',
+    ])->assertForbidden();
+
+    expect(SystemSetting::query()->count())->toBe(0);
+});
+
+test('inactive and revoked sessions cannot access system settings', function () {
+    $inactiveAdmin = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
+    $inactiveAdmin->roles()->attach(Role::query()->where('slug', 'super_admin')->value('id'));
+
+    $this->actingAs($inactiveAdmin);
+    $inactiveAdmin->forceFill(['is_active' => false])->save();
+
+    $this->get(route('settings.system.index'))
+        ->assertRedirect(route('login'));
+    $this->assertGuest();
+
+    $this->post(route('login'), [
+        'email' => $this->admin->email,
+        'password' => 'password',
+    ])->assertRedirect();
+
+    $this->admin->increment('session_version');
+
+    $this->get(route('settings.system.index'))
+        ->assertRedirect(route('login'));
+    $this->assertGuest();
+});
+
 test('super admin can view system settings using inertia', function () {
     app(SystemSettingService::class)->set(
         'app.company_name',
@@ -79,6 +163,37 @@ test('super admin can view system settings using inertia', function () {
             ->has('settings', 1)
             ->where('settings.0.key', 'app.company_name')
             ->where('settings.0.value', 'PT Trustindo Abadi Makmur')
+            ->where('canEdit', true)
+        );
+});
+
+test('settings marked private are not exposed through inertia props', function () {
+    $definitions = config('system_settings.definitions');
+    $definitions['integration.private_token'] = [
+        'type' => 'string',
+        'group' => 'integration',
+        'description' => 'Private integration token',
+        'audit_values' => false,
+        'expose_value' => false,
+        'rules' => ['required', 'string', 'max:150'],
+    ];
+    config()->set('system_settings.definitions', $definitions);
+
+    SystemSetting::query()->create([
+        'key' => 'integration.private_token',
+        'value' => 'test-secret-value',
+        'type' => 'string',
+        'group' => 'integration',
+        'description' => 'Private integration token',
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get(route('settings.system.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('settings.1.key', 'integration.private_token')
+            ->where('settings.1.value', null)
+            ->where('settings.1.is_masked', true)
         );
 });
 
@@ -101,8 +216,34 @@ test('super admin can update settings through HTTP endpoint', function () {
         ->firstOrFail();
 
     expect($log->actor_id)->toBe($this->admin->getKey())
+        ->and($log->new_values['key'])->toBe('app.company_name')
         ->and($log->new_values['value'])
-        ->toBe('PT Trustindo Abadi Makmur');
+        ->toBe('PT Trustindo Abadi Makmur')
+        ->and($log->created_at)->not->toBeNull();
+});
+
+test('unexpected metadata fields cannot be mass assigned through the HTTP endpoint', function () {
+    $this->actingAs($this->admin)
+        ->patch(route('settings.system.update'), [
+            'key' => 'app.company_name',
+            'value' => 'PT Trustindo Abadi Makmur',
+            'id' => 900,
+            'type' => 'boolean',
+            'group' => 'security',
+            'description' => 'Compromised metadata',
+            'updated_by' => 900,
+            'created_at' => '2000-01-01 00:00:00',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $setting = SystemSetting::query()->sole();
+
+    expect($setting->key)->toBe('app.company_name')
+        ->and($setting->type)->toBe('string')
+        ->and($setting->group)->toBe('general')
+        ->and($setting->description)->toBe('Nama perusahaan yang ditampilkan pada aplikasi')
+        ->and($setting->updated_by)->toBe($this->admin->id);
 });
 
 test('unknown setting key is rejected by HTTP validation', function () {
@@ -129,4 +270,25 @@ test('empty setting value is rejected', function () {
         ->assertSessionHasErrors('value');
 
     expect(SystemSetting::count())->toBe(0);
+});
+
+test('invalid HTTP update preserves the stored value and audit history', function () {
+    app(SystemSettingService::class)->set(
+        'app.company_name',
+        'Existing Company',
+        $this->admin
+    );
+
+    $this->actingAs($this->admin)
+        ->from(route('settings.system.index'))
+        ->patch(route('settings.system.update'), [
+            'key' => 'app.company_name',
+            'value' => str_repeat('x', 151),
+        ])
+        ->assertRedirect(route('settings.system.index'))
+        ->assertSessionHasErrors('value');
+
+    expect(SystemSetting::query()->where('key', 'app.company_name')->value('value'))
+        ->toBe('Existing Company')
+        ->and(AuditLog::query()->count())->toBe(1);
 });

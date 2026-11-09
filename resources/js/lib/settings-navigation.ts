@@ -29,9 +29,9 @@ const settingsCategories = [
     {
         id: 'integrations',
         title: 'Integrasi & API',
-        description: 'Konfigurasi aplikasi yang tersedia di Pengaturan Sistem.',
+        description: 'Kelola koneksi layanan eksternal dan konfigurasi API.',
         icon: Settings2,
-        href: '/settings/system',
+        href: '/settings/integrations',
         permission: 'canViewSettings',
     },
     {

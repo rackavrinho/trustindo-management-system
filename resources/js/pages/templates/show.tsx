@@ -243,14 +243,14 @@ function TemplateEditor({ template, versions, canEdit }: Props) {
                             ? `Menampilkan versi ${selectedVersion.version}. Editor draft tidak berubah.`
                             : 'Pratinjau mengikuti isi kolom di samping.'}
                     </p>
-                    <article className="mt-5 space-y-7 rounded-lg border bg-white p-5 text-[#1c2549] shadow-sm sm:p-8">
-                        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-5">
+                    <article className="mt-5 space-y-7 rounded-lg border border-border bg-card p-5 text-card-foreground shadow-sm sm:p-8">
+                        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-divider pb-5">
                             <img
                                 src="/brand/trustindo-logo-v2.jpeg"
                                 alt="Trustindo Abadi Makmur"
                                 className="h-auto w-56 max-w-full"
                             />
-                            <span className="text-xs font-semibold tracking-widest text-slate-500">
+                            <span className="text-xs font-semibold tracking-widest text-muted-foreground">
                                 DRAFT
                             </span>
                         </div>
@@ -260,14 +260,14 @@ function TemplateEditor({ template, versions, canEdit }: Props) {
                         <p className="text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
                             {preview.introduction || 'Pembuka belum diisi.'}
                         </p>
-                        <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-sm text-slate-500">
+                        <div className="rounded-lg border border-dashed border-border bg-muted p-5 text-center text-sm text-muted-foreground">
                             Area data transaksi
                             <br />
                             <span className="text-xs">
                                 Belum terhubung ke transaksi perusahaan
                             </span>
                         </div>
-                        <p className="border-t border-slate-200 pt-5 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
+                        <p className="border-t border-divider pt-5 text-sm leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
                             {preview.footer || 'Catatan penutup belum diisi.'}
                         </p>
                     </article>

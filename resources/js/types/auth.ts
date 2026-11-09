@@ -5,8 +5,8 @@ export type User = {
     avatar?: string;
     email_verified_at: string | null;
     two_factor_enabled?: boolean;
-    created_at: string;
-    updated_at: string;
+    created_at?: string;
+    updated_at?: string;
     [key: string]: unknown;
 };
 
@@ -15,6 +15,20 @@ export type Auth = {
     canManageUsers: boolean;
     canViewAudit: boolean;
     canViewSettings: boolean;
+    canViewCustomers: boolean;
+    canViewTrucking: boolean;
+    canViewTrading: boolean;
+    canViewQuotations: boolean;
+    canViewCustomerPos: boolean;
+    canViewDeliveryNotes: boolean;
+    canViewServiceCompletions: boolean;
+    canViewCustomerInvoices: boolean;
+    canViewAccountingCustomerInvoices: boolean;
+    canViewPurchaseRequests: boolean;
+    canViewPaymentRequests: boolean;
+    canViewAccountingAccounts: boolean;
+    canViewVendorInvoices: boolean;
+    canViewReconciliation: boolean;
     roleLabel: string;
     scope: string;
 };

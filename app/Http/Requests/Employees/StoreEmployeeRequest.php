@@ -65,7 +65,9 @@ class StoreEmployeeRequest extends FormRequest
                 'integer',
                 'distinct',
                 Rule::exists('roles', 'id')
-                    ->where('is_system', false),
+                    ->where(fn ($query) => $query
+                        ->where('is_system', false)
+                        ->where('slug', '!=', 'super_admin')),
             ],
         ];
     }

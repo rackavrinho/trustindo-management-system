@@ -1,8 +1,21 @@
 <?php
 
+use App\Http\Controllers\AccountingCustomerInvoiceController;
 use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BankMovementReferenceController;
+use App\Http\Controllers\CompanyBankAccountController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\CustomerInvoiceController;
+use App\Http\Controllers\CustomerPurchaseOrderController;
+use App\Http\Controllers\DeliveryNoteController;
+use App\Http\Controllers\PaymentRequestController;
+use App\Http\Controllers\PurchaseRequestController;
+use App\Http\Controllers\QuotationController;
+use App\Http\Controllers\ServiceCompletionController;
+use App\Http\Controllers\TradingCalculationController;
+use App\Http\Controllers\TruckingCalculationController;
 use App\Http\Controllers\UserManagementController;
+use App\Http\Controllers\VendorInvoiceController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -43,6 +56,84 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::patch('sales/customers/{customer}', [CustomerController::class, 'update'])
         ->middleware('throttle:10,1')
         ->name('sales.customers.update');
+    Route::prefix('sales/trucking')->name('sales.trucking.')->group(function () {
+        Route::get('/', [TruckingCalculationController::class, 'index'])->name('index');
+        Route::get('/create', [TruckingCalculationController::class, 'create'])->name('create');
+        Route::post('/', [TruckingCalculationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{truckingCalculation}', [TruckingCalculationController::class, 'show'])->whereNumber('truckingCalculation')->name('show');
+        Route::post('/{truckingCalculation}/recalculate', [TruckingCalculationController::class, 'recalculate'])->whereNumber('truckingCalculation')->middleware('throttle:10,1')->name('recalculate');
+    });
+    Route::prefix('sales/trading')->name('sales.trading.')->group(function () {
+        Route::get('/', [TradingCalculationController::class, 'index'])->name('index');
+        Route::get('/create', [TradingCalculationController::class, 'create'])->name('create');
+        Route::post('/', [TradingCalculationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{tradingCalculation}', [TradingCalculationController::class, 'show'])->whereNumber('tradingCalculation')->name('show');
+        Route::post('/{tradingCalculation}/recalculate', [TradingCalculationController::class, 'recalculate'])->whereNumber('tradingCalculation')->middleware('throttle:10,1')->name('recalculate');
+    });
+    Route::prefix('sales/quotations')->name('sales.quotations.')->group(function () {
+        Route::get('/', [QuotationController::class, 'index'])->name('index');
+        Route::get('/create', [QuotationController::class, 'create'])->name('create');
+        Route::post('/', [QuotationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{quotation}', [QuotationController::class, 'show'])->whereNumber('quotation')->name('show');
+    });
+    Route::prefix('sales/customer-pos')->name('sales.customer-pos.')->group(function () {
+        Route::get('/', [CustomerPurchaseOrderController::class, 'index'])->name('index');
+        Route::get('/create', [CustomerPurchaseOrderController::class, 'create'])->name('create');
+        Route::post('/', [CustomerPurchaseOrderController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{customerPurchaseOrder}', [CustomerPurchaseOrderController::class, 'show'])->whereNumber('customerPurchaseOrder')->name('show');
+    });
+    Route::prefix('sales/customer-invoices')->name('sales.customer-invoices.')->group(function () {
+        Route::get('/', [CustomerInvoiceController::class, 'index'])->name('index');
+        Route::get('/create', [CustomerInvoiceController::class, 'create'])->name('create');
+        Route::post('/', [CustomerInvoiceController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{customerInvoice}', [CustomerInvoiceController::class, 'show'])->whereNumber('customerInvoice')->name('show');
+    });
+    Route::prefix('accounting/customer-invoices')->name('accounting.customer-invoices.')->group(function () {
+        Route::get('/', [AccountingCustomerInvoiceController::class, 'index'])->name('index');
+        Route::get('/{customerInvoice}', [AccountingCustomerInvoiceController::class, 'show'])->whereNumber('customerInvoice')->name('show');
+    });
+    Route::prefix('accounting/purchase-requests')->name('accounting.purchase-requests.')->group(function () {
+        Route::get('/', [PurchaseRequestController::class, 'index'])->name('index');
+        Route::get('/create', [PurchaseRequestController::class, 'create'])->name('create');
+        Route::post('/', [PurchaseRequestController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{purchaseRequest}', [PurchaseRequestController::class, 'show'])->whereNumber('purchaseRequest')->name('show');
+    });
+    Route::prefix('accounting/payment-requests')->name('accounting.payment-requests.')->group(function () {
+        Route::get('/', [PaymentRequestController::class, 'index'])->name('index');
+        Route::get('/create', [PaymentRequestController::class, 'create'])->name('create');
+        Route::post('/', [PaymentRequestController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{paymentRequest}', [PaymentRequestController::class, 'show'])->whereNumber('paymentRequest')->name('show');
+    });
+    Route::prefix('accounting/accounts')->name('accounting.accounts.')->group(function () {
+        Route::get('/', [CompanyBankAccountController::class, 'index'])->name('index');
+        Route::get('/create', [CompanyBankAccountController::class, 'create'])->name('create');
+        Route::post('/', [CompanyBankAccountController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{account}', [CompanyBankAccountController::class, 'show'])->whereNumber('account')->name('show');
+    });
+    Route::prefix('accounting/vendor-invoices')->name('accounting.vendor-invoices.')->group(function () {
+        Route::get('/', [VendorInvoiceController::class, 'index'])->name('index');
+        Route::get('/create', [VendorInvoiceController::class, 'create'])->name('create');
+        Route::post('/', [VendorInvoiceController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{vendorInvoice}', [VendorInvoiceController::class, 'show'])->whereNumber('vendorInvoice')->name('show');
+    });
+    Route::prefix('accounting/reconciliation')->name('accounting.reconciliation.')->group(function () {
+        Route::get('/', [BankMovementReferenceController::class, 'index'])->name('index');
+        Route::get('/create', [BankMovementReferenceController::class, 'create'])->name('create');
+        Route::post('/', [BankMovementReferenceController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{movement}', [BankMovementReferenceController::class, 'show'])->whereNumber('movement')->name('show');
+    });
+    Route::prefix('sales/delivery-notes')->name('sales.delivery-notes.')->group(function () {
+        Route::get('/', [DeliveryNoteController::class, 'index'])->name('index');
+        Route::get('/create', [DeliveryNoteController::class, 'create'])->name('create');
+        Route::post('/', [DeliveryNoteController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{deliveryNote}', [DeliveryNoteController::class, 'show'])->whereNumber('deliveryNote')->name('show');
+    });
+    Route::prefix('sales/service-completions')->name('sales.service-completions.')->group(function () {
+        Route::get('/', [ServiceCompletionController::class, 'index'])->name('index');
+        Route::get('/create', [ServiceCompletionController::class, 'create'])->name('create');
+        Route::post('/', [ServiceCompletionController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{serviceCompletion}', [ServiceCompletionController::class, 'show'])->whereNumber('serviceCompletion')->name('show');
+    });
 });
 
 require __DIR__.'/settings.php';

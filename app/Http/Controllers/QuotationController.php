@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\Quotations\StoreQuotationRequest;
+use App\Models\Quotation;
+use App\Models\TradingCalculation;
+use App\Models\TruckingCalculation;
+use App\Models\User;
+use App\Services\QuotationAuthorization;
+use App\Services\QuotationService;
+use App\Services\TradingCalculationAuthorization;
+use App\Services\TruckingCalculationAuthorization;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class QuotationController extends Controller
+{
+    public function index(Request $request, QuotationAuthorization $authorization): Response
+    {
+        Gate::authorize('viewAny', Quotation::class);
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $quotations = $authorization->visibleQuery($request->user())
+            ->with(['customer:id,name', 'creator:id,name'])
+            ->when($search !== '', function ($query) use ($search): void {
+                $query->where(function ($query) use ($search): void {
+                    $query->where('quotation_uuid', 'ilike', "%{$search}%")
+                        ->orWhere('title', 'ilike', "%{$search}%")
+                        ->orWhereRaw("source_snapshot->>'calculation_uuid' ILIKE ?", ["%{$search}%"])
+                        ->orWhereHas('customer', fn ($customerQuery) => $customerQuery->whereLike('name', "%{$search}%"))
+                        ->orWhereHas('tradingCalculation', fn ($sourceQuery) => $sourceQuery->whereLike('transaction_name', "%{$search}%"));
+                });
+            })
+            ->latest('id')->paginate(15)->withQueryString()
+            ->through(fn (Quotation $quotation) => $this->summary($quotation));
+
+        return Inertia::render('sales/quotations/index', [
+            'quotations' => $quotations,
+            'canCreate' => $request->user()?->can('create', Quotation::class) ?? false,
+            'filters' => ['search' => $search],
+            'status' => ['draft' => 'Draft'],
+            'quotation_contract' => [
+                'quotation_uuid' => 'stable quotation identifier',
+                'source_type' => ['trucking', 'trading'],
+                'source_calculation_uuid' => 'immutable source snapshot identifier',
+                'customer_purchase_order_id' => 'reserved nullable link for future Customer PO module',
+            ],
+        ]);
+    }
+
+    public function create(Request $request, TruckingCalculationAuthorization $trucking, TradingCalculationAuthorization $trading): Response
+    {
+        Gate::authorize('create', Quotation::class);
+        $actor = $request->user();
+
+        return Inertia::render('sales/quotations/create', [
+            'truckingSources' => $actor instanceof User ? $trucking->visibleQuery($actor)->whereNotNull('customer_id')->with('customer:id,name')->latest('id')->get()->map(fn (TruckingCalculation $item) => [
+                'id' => $item->id, 'calculation_uuid' => $item->calculation_uuid, 'customer_id' => $item->customer_id,
+                'customer' => $item->customer?->name, 'currency' => $item->currency, 'total_amount' => $item->selling_price,
+            ]) : [],
+            'tradingSources' => $actor instanceof User ? $trading->visibleQuery($actor)->whereNotNull('customer_id')->with('customer:id,name')->latest('id')->get()->map(fn (TradingCalculation $item) => [
+                'id' => $item->id, 'calculation_uuid' => $item->calculation_uuid, 'transaction_name' => $item->transaction_name,
+                'customer_id' => $item->customer_id, 'customer' => $item->customer?->name, 'currency' => $item->currency, 'total_amount' => $item->selling_price,
+            ]) : [],
+        ]);
+    }
+
+    public function show(Quotation $quotation): Response
+    {
+        Gate::authorize('view', $quotation);
+
+        return Inertia::render('sales/quotations/show', [
+            'quotation' => $this->details($quotation->load([
+                'customer:id,name,customer_code',
+                'creator:id,name',
+                'truckingCalculation',
+                'tradingCalculation',
+            ])),
+        ]);
+    }
+
+    public function store(StoreQuotationRequest $request, QuotationService $service): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $quotation = $service->createDraft($request->validated(), $actor, $request);
+
+        return to_route('sales.quotations.show', $quotation)->with('status', 'Draft quotation berhasil dibuat.');
+    }
+
+    /** @return array<string, mixed> */
+    private function summary(Quotation $quotation): array
+    {
+        $source = json_decode(json_encode($quotation->source_snapshot, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
+        $source = is_array($source) ? $source : [];
+
+        return [
+            'id' => $quotation->id,
+            'quotation_uuid' => $quotation->quotation_uuid,
+            'title' => $quotation->title,
+            'customer' => $quotation->customer?->name,
+            'source_type' => $source['type'] ?? null,
+            'source_calculation_uuid' => $source['calculation_uuid'] ?? null,
+            'status' => $quotation->status,
+            'currency' => $quotation->currency,
+            'total_amount' => $quotation->total_amount,
+            'created_by' => $quotation->creator?->name,
+            'created_at' => $quotation->created_at,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function details(Quotation $quotation): array
+    {
+        return $this->summary($quotation) + [
+            'customer_id' => $quotation->customer_id,
+            'customer_snapshot' => $quotation->customer_snapshot,
+            'source_snapshot' => $quotation->source_snapshot,
+            'price_snapshot' => $quotation->price_snapshot,
+            'customer_purchase_order_id' => $quotation->customer_purchase_order_id,
+            'created_by_id' => $quotation->created_by,
+            'updated_at' => $quotation->updated_at,
+        ];
+    }
+}

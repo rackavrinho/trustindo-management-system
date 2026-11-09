@@ -15,12 +15,17 @@ export default function ConfirmPassword() {
                 {({ processing, errors }) => (
                     <div className="space-y-6">
                         <div className="grid gap-2">
-                            <Label htmlFor="password">Kata sandi</Label>
+                            <Label
+                                htmlFor="password"
+                                className="text-sm font-medium text-[#172238] dark:text-[#edf3ff]"
+                            >
+                                Kata sandi
+                            </Label>
                             <PasswordInput
                                 id="password"
                                 name="password"
                                 placeholder="Masukkan kata sandi Anda"
-                                className="h-12 bg-background"
+                                className="h-12 rounded-lg border-[#dce3ed] bg-[#f8fafc] pl-11 text-sm shadow-none placeholder:text-[#7b8798] focus-visible:border-[#0b3b68] focus-visible:ring-[#0b3b68]/15 dark:border-[#33415f] dark:bg-[#111a2f] dark:placeholder:text-[#94a3b8]"
                                 required
                                 aria-invalid={Boolean(errors.password)}
                                 aria-describedby={
@@ -42,7 +47,7 @@ export default function ConfirmPassword() {
                         <div className="flex items-center">
                             <Button
                                 type="submit"
-                                className="h-12 w-full dark:text-[#101529]"
+                                className="h-12 w-full rounded-lg bg-[#0b3b68] text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#084574] dark:text-white"
                                 disabled={processing}
                                 data-test="confirm-password-button"
                             >

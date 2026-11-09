@@ -2,7 +2,9 @@
 <?php
 
 use App\Models\Customer;
+use App\Models\Department;
 use App\Models\Permission;
+use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
@@ -125,6 +127,31 @@ test('super admin can view customer detail', function () {
         );
 });
 
+test('customer list and detail preserve a nullable customer code in Inertia props', function () {
+    $admin = createCustomerViewAdmin();
+    $customer = Customer::query()->create([
+        'customer_code' => null,
+        'name' => 'PT Customer Tanpa Kode',
+        'created_by' => $admin->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('sales.customers.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('sales/customers/index', false)
+            ->where('customers.data.0.customer_code', null)
+        );
+
+    $this->actingAs($admin)
+        ->get(route('sales.customers.show', $customer))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('sales/customers/show', false)
+            ->where('customer.customer_code', null)
+        );
+});
+
 test('customer viewers without update permission do not receive edit options', function () {
     $permission = Permission::query()
         ->where('slug', 'customers.view')
@@ -139,9 +166,27 @@ test('customer viewers without update permission do not receive edit options', f
         'email_verified_at' => now(),
     ]);
     $viewer->roles()->attach($role->id);
+    $picRole = Role::query()->create([
+        'name' => 'PIC Customer',
+        'slug' => 'pic',
+    ]);
+    $viewer->roles()->attach($picRole->id);
+    $department = Department::query()->create([
+        'code' => 'OPS',
+        'name' => 'Operasional',
+        'is_active' => true,
+    ]);
+    $position = Position::query()->create([
+        'department_id' => $department->id,
+        'code' => 'OPS-PIC',
+        'name' => 'PIC Operasional',
+        'is_active' => true,
+    ]);
+    $viewer->forceFill(['position_id' => $position->id])->save();
     $customer = Customer::query()->create([
         'customer_code' => 'CUST-VIEWER-001',
         'name' => 'PT Viewer Customer',
+        'responsible_user_id' => $viewer->id,
     ]);
 
     $this->actingAs($viewer)
@@ -149,6 +194,7 @@ test('customer viewers without update permission do not receive edit options', f
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('sales/customers/show', false)
+            ->where('auth.canViewCustomers', true)
             ->where('canUpdate', false)
             ->where('responsibleUsers', [])
         );

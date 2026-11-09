@@ -51,6 +51,16 @@ class SystemSettingController extends Controller
         ]);
     }
 
+    /** Display the available third-party integration settings. */
+    public function integrations(): Response
+    {
+        Gate::authorize('viewAny', SystemSetting::class);
+
+        return Inertia::render('settings/integrations', [
+            'canEdit' => Gate::allows('manage', SystemSetting::class),
+        ]);
+    }
+
     /**
      * Update an allowed system setting.
      */

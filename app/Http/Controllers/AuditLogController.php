@@ -28,6 +28,10 @@ class AuditLogController extends Controller
             'setting.updated',
             'company.updated',
             'template.version_created',
+            'customer_po.recorded',
+            'delivery_note.recorded',
+            'service_completion.recorded',
+            'customer_invoice.draft_created',
         ];
 
         $validated = $request->validate([
@@ -62,6 +66,7 @@ class AuditLogController extends Controller
                     'position_id',
                     'role_ids',
                     'is_active',
+                    'invoice_uuid', 'customer_id', 'purchase_order_id', 'draft_date', 'currency', 'total_amount', 'status',
                 ];
 
                 return [
@@ -106,6 +111,7 @@ class AuditLogController extends Controller
             'position_id',
             'role_ids',
             'is_active',
+            'invoice_uuid', 'customer_id', 'purchase_order_id', 'draft_date', 'currency', 'total_amount', 'status',
         ];
 
         return Inertia::render('settings/audit-logs/show', [
@@ -145,6 +151,36 @@ class AuditLogController extends Controller
 
         if (in_array($log->action, ['company.updated', 'template.version_created'], true)) {
             return Arr::only($values, ['version']);
+        }
+
+        if ($log->action === 'customer_po.recorded') {
+            return Arr::only($values, [
+                'customer_id',
+                'external_po_number',
+                'po_date',
+                'received_at',
+                'currency',
+                'order_amount',
+                'status',
+                'quotation_ids',
+            ]);
+        }
+
+        if (in_array($log->action, ['delivery_note.recorded', 'service_completion.recorded'], true)) {
+            return Arr::only($values, [
+                'delivery_uuid',
+                'completion_uuid',
+                'customer_purchase_order_id',
+                'customer_id',
+                'delivery_date',
+                'completion_date',
+                'status',
+                'item_count',
+            ]);
+        }
+
+        if ($log->action === 'customer_invoice.draft_created') {
+            return Arr::only($values, ['invoice_uuid', 'customer_id', 'purchase_order_id', 'draft_date', 'currency', 'total_amount', 'status']);
         }
 
         if (! in_array($log->action, ['setting.created', 'setting.updated'], true)) {

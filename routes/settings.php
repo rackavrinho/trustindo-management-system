@@ -28,6 +28,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('settings/system', [SystemSettingController::class, 'index'])
         ->name('settings.system.index');
 
+    Route::get('settings/integrations', [SystemSettingController::class, 'integrations'])
+        ->name('settings.integrations.index');
+
     Route::patch('settings/system', [SystemSettingController::class, 'update'])
         ->middleware('throttle:10,1')
         ->name('settings.system.update');

@@ -13,7 +13,7 @@ type UserSummary = {
 
 type Customer = {
     id: number;
-    customer_code: string;
+    customer_code: string | null;
     name: string;
     notes: string | null;
     responsible_user: UserSummary | null;
@@ -75,7 +75,9 @@ export default function CustomerShow({
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                 <PageTitle
                     title={customer.name}
-                    description={`Kode Customer: ${customer.customer_code}`}
+                    description={`Kode Customer: ${
+                        customer.customer_code || 'Belum tersedia'
+                    }`}
                 />
                 {canUpdate && (
                     <Button

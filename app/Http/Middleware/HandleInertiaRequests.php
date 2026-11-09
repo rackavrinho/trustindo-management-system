@@ -3,8 +3,21 @@
 namespace App\Http\Middleware;
 
 use App\Models\AuditLog;
+use App\Models\BankMovementReference;
+use App\Models\CompanyBankAccount;
+use App\Models\Customer;
+use App\Models\CustomerInvoice;
+use App\Models\CustomerPurchaseOrder;
+use App\Models\DeliveryNote;
+use App\Models\PaymentRequest;
+use App\Models\PurchaseRequest;
+use App\Models\Quotation;
+use App\Models\ServiceCompletionRecord;
 use App\Models\SystemSetting;
+use App\Models\TradingCalculation;
+use App\Models\TruckingCalculation;
 use App\Models\User;
+use App\Models\VendorInvoice;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -42,10 +55,29 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $request->user()?->only([
+                    'id',
+                    'name',
+                    'email',
+                    'email_verified_at',
+                ]),
                 'canManageUsers' => $request->user()?->can('viewAny', User::class) ?? false,
                 'canViewAudit' => $request->user()?->can('viewAny', AuditLog::class) ?? false,
                 'canViewSettings' => $request->user()?->can('viewAny', SystemSetting::class) ?? false,
+                'canViewCustomers' => $request->user()?->can('viewAny', Customer::class) ?? false,
+                'canViewTrucking' => $request->user()?->can('viewAny', TruckingCalculation::class) ?? false,
+                'canViewTrading' => $request->user()?->can('viewAny', TradingCalculation::class) ?? false,
+                'canViewQuotations' => $request->user()?->can('viewAny', Quotation::class) ?? false,
+                'canViewCustomerPos' => $request->user()?->can('viewAny', CustomerPurchaseOrder::class) ?? false,
+                'canViewDeliveryNotes' => $request->user()?->can('viewAny', DeliveryNote::class) ?? false,
+                'canViewServiceCompletions' => $request->user()?->can('viewAny', ServiceCompletionRecord::class) ?? false,
+                'canViewCustomerInvoices' => $request->user()?->can('viewAny', CustomerInvoice::class) ?? false,
+                'canViewAccountingCustomerInvoices' => $request->user()?->can('viewAnyForAccounting', CustomerInvoice::class) ?? false,
+                'canViewPurchaseRequests' => $request->user()?->can('viewAny', PurchaseRequest::class) ?? false,
+                'canViewPaymentRequests' => $request->user()?->can('viewAny', PaymentRequest::class) ?? false,
+                'canViewAccountingAccounts' => $request->user()?->can('viewAny', CompanyBankAccount::class) ?? false,
+                'canViewVendorInvoices' => $request->user()?->can('viewAny', VendorInvoice::class) ?? false,
+                'canViewReconciliation' => $request->user()?->can('viewAny', BankMovementReference::class) ?? false,
                 'roleLabel' => $request->user()?->roles()->pluck('name')->join(', ') ?? '',
                 'scope' => $request->user()?->hasRole('super_admin') ? 'Seluruh perusahaan' : ($request->user()?->position?->department->name ?? 'Belum memiliki departemen'),
             ],
