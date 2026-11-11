@@ -5,6 +5,8 @@ type BreadcrumbPageData = {
     template?: { name?: string };
     log?: { action?: string };
     customer?: { name?: string };
+    supplier?: { name?: string };
+    quotation?: { supplier_name?: string };
 };
 
 const workspace: BreadcrumbItem = {
@@ -41,6 +43,46 @@ export function getPageBreadcrumbs(
 
     if (pathname === '/ai') {
         return [workspace, page('AI Manager', '/ai')];
+    }
+
+    if (pathname === '/purchasing/suppliers') {
+        return [workspace, page('Purchasing', pathname), page('Vendor & Penawaran', pathname), page('Supplier & Vendor', pathname)];
+    }
+
+    if (/^\/purchasing\/suppliers\/\d+$/.test(pathname)) {
+        return [workspace, page('Purchasing', '/purchasing/suppliers'), page('Vendor & Penawaran', '/purchasing/suppliers'), page('Supplier & Vendor', '/purchasing/suppliers'), page(data.supplier?.name || 'Detail Supplier', pathname)];
+    }
+
+    if (pathname === '/purchasing/vendor-quotations' || pathname === '/purchasing/vendor-quotations/create') {
+        return [workspace, page('Purchasing', pathname), page('Vendor & Penawaran', pathname), page('Quotation Vendor', '/purchasing/vendor-quotations'), ...(pathname.endsWith('/create') ? [page('Catat Draft', pathname)] : [])];
+    }
+
+    if (/^\/purchasing\/vendor-quotations\/\d+$/.test(pathname)) {
+        return [workspace, page('Purchasing', '/purchasing/vendor-quotations'), page('Vendor & Penawaran', '/purchasing/vendor-quotations'), page('Quotation Vendor', '/purchasing/vendor-quotations'), page(data.quotation?.supplier_name || 'Detail Quotation Vendor', pathname)];
+    }
+
+    if (pathname === '/purchasing/approved-purchase-requests') {
+        return [workspace, page('Purchasing', pathname), page('Proses Pembelian', pathname), page('Purchase Request Disetujui', pathname)];
+    }
+
+    if (pathname === '/purchasing/vendor-invoices' || /^\/purchasing\/vendor-invoices\/\d+$/.test(pathname)) {
+        return [workspace, page('Purchasing', pathname), page('Proses Pembelian', pathname), page('Invoice Vendor', '/purchasing/vendor-invoices'), ...(pathname === '/purchasing/vendor-invoices' ? [] : [page('Detail Invoice Vendor', pathname)])];
+    }
+
+    if (pathname === '/purchasing/vendor-purchase-orders' || pathname === '/purchasing/vendor-purchase-orders/create') {
+        return [workspace, page('Purchasing', pathname), page('Proses Pembelian', pathname), page('Purchase Order (PO)', '/purchasing/vendor-purchase-orders'), ...(pathname.endsWith('/create') ? [page('Buat Draft', pathname)] : [])];
+    }
+
+    if (/^\/purchasing\/vendor-purchase-orders\/\d+$/.test(pathname)) {
+        return [workspace, page('Purchasing', '/purchasing/vendor-purchase-orders'), page('Proses Pembelian', '/purchasing/vendor-purchase-orders'), page('Purchase Order (PO)', '/purchasing/vendor-purchase-orders'), page('Detail Draft', pathname)];
+    }
+
+    if (pathname === '/purchasing/goods-receipts' || pathname === '/purchasing/goods-receipts/create') {
+        return [workspace, page('Purchasing', pathname), page('Proses Pembelian', pathname), page('Penerimaan Barang', '/purchasing/goods-receipts'), ...(pathname.endsWith('/create') ? [page('Catat Draft', pathname)] : [])];
+    }
+
+    if (/^\/purchasing\/goods-receipts\/\d+$/.test(pathname)) {
+        return [workspace, page('Purchasing', '/purchasing/goods-receipts'), page('Proses Pembelian', '/purchasing/goods-receipts'), page('Penerimaan Barang', '/purchasing/goods-receipts'), page('Detail Draft', pathname)];
     }
 
     if (pathname === '/sales/customers') {
@@ -172,7 +214,15 @@ export function getPageBreadcrumbs(
         return [workspace, settings, page('Profil Perusahaan', pathname)];
     }
 
-    if (pathname === '/settings/users') {
+    if (pathname === '/settings/users' || pathname === '/settings/users/create') {
+        if (pathname.endsWith('/create')) {
+            return [
+                workspace,
+                settings,
+                page('Pengguna & Hak Akses', '/settings/users'),
+                page('Buat Akun', pathname),
+            ];
+        }
         return [workspace, settings, page('Pengguna & Hak Akses', pathname)];
     }
 

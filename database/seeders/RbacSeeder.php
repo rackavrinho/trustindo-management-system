@@ -95,6 +95,30 @@ class RbacSeeder extends Seeder
                     'description' => 'Menambahkan customer baru',
                 ],
                 [
+                    'name' => 'View Suppliers & Vendors',
+                    'slug' => 'suppliers.view',
+                    'module' => 'suppliers',
+                    'description' => 'Melihat daftar dan detail Supplier/Vendor Purchasing',
+                ],
+                [
+                    'name' => 'Create Suppliers & Vendors',
+                    'slug' => 'suppliers.create',
+                    'module' => 'suppliers',
+                    'description' => 'Menambahkan Supplier/Vendor pada master Purchasing',
+                ],
+                [
+                    'name' => 'View Vendor Quotations',
+                    'slug' => 'vendor_quotations.view',
+                    'module' => 'vendor_quotations',
+                    'description' => 'Melihat draft Quotation Vendor sesuai scope Purchasing',
+                ],
+                [
+                    'name' => 'Create Vendor Quotations',
+                    'slug' => 'vendor_quotations.create',
+                    'module' => 'vendor_quotations',
+                    'description' => 'Mencatat draft Quotation Vendor pada Purchasing',
+                ],
+                [
                     'name' => 'Update Customers',
                     'slug' => 'customers.update',
                     'module' => 'customers',
@@ -171,6 +195,42 @@ class RbacSeeder extends Seeder
                     'slug' => 'purchase_requests.create',
                     'module' => 'purchase_requests',
                     'description' => 'Membuat draft Purchase Request pada departemen pengguna',
+                ],
+                [
+                    'name' => 'View Approved Purchase Requests in Purchasing',
+                    'slug' => 'purchasing.approved_purchase_requests.view',
+                    'module' => 'purchasing',
+                    'description' => 'Melihat Purchase Request yang kelak disetujui dengan bukti approval yang sah',
+                ],
+                [
+                    'name' => 'View Vendor Invoices in Purchasing',
+                    'slug' => 'purchasing.vendor_invoices.view',
+                    'module' => 'purchasing',
+                    'description' => 'Membuka halaman integrasi read-only Invoice Vendor Purchasing; tidak memperluas scope Accounting',
+                ],
+                [
+                    'name' => 'View Vendor Purchase Orders',
+                    'slug' => 'vendor_purchase_orders.view',
+                    'module' => 'vendor_purchase_orders',
+                    'description' => 'Melihat draft Purchase Order sesuai scope Purchasing',
+                ],
+                [
+                    'name' => 'Create Vendor Purchase Orders',
+                    'slug' => 'vendor_purchase_orders.create',
+                    'module' => 'vendor_purchase_orders',
+                    'description' => 'Membuat draft Purchase Order pada Purchasing',
+                ],
+                [
+                    'name' => 'View Goods Receipt Drafts',
+                    'slug' => 'goods_receipts.view',
+                    'module' => 'goods_receipts',
+                    'description' => 'Melihat draft catatan penerimaan sementara sesuai scope Purchasing',
+                ],
+                [
+                    'name' => 'Create Goods Receipt Drafts',
+                    'slug' => 'goods_receipts.create',
+                    'module' => 'goods_receipts',
+                    'description' => 'Mencatat draft penerimaan sementara dari PO yang dapat diakses',
                 ],
                 [
                     'name' => 'View Own Payment Requests',
@@ -288,6 +348,18 @@ class RbacSeeder extends Seeder
                 'reconciliation.view',
                 'reconciliation.create',
             ];
+            $superAdminPurchasingPermissionSlugs = [
+                'suppliers.view',
+                'suppliers.create',
+                'vendor_quotations.view',
+                'vendor_quotations.create',
+                'purchasing.approved_purchase_requests.view',
+                'vendor_purchase_orders.view',
+                'vendor_purchase_orders.create',
+                'goods_receipts.view',
+                'goods_receipts.create',
+                'purchasing.vendor_invoices.view',
+            ];
 
             foreach ($permissions as $data) {
                 $permission = Permission::updateOrCreate(
@@ -295,9 +367,10 @@ class RbacSeeder extends Seeder
                     $data
                 );
 
-                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation'], true)
+                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts'], true)
                     || in_array($data['slug'], $superAdminSalesPermissionSlugs, true)
-                    || in_array($data['slug'], $superAdminAccountingPermissionSlugs, true)) {
+                    || in_array($data['slug'], $superAdminAccountingPermissionSlugs, true)
+                    || in_array($data['slug'], $superAdminPurchasingPermissionSlugs, true)) {
                     $superAdminDefaultPermissionIds[] = $permission->id;
                 }
             }

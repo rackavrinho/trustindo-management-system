@@ -29,7 +29,7 @@ export default function VerifyEmail({ status }: { status?: string }) {
                         <Button
                             type="submit"
                             disabled={processing}
-                            className="h-12 w-full dark:text-[#101529]"
+                            className="h-12 w-full"
                         >
                             {processing && <Spinner />}
                             <span aria-live="polite">
@@ -44,7 +44,7 @@ export default function VerifyEmail({ status }: { status?: string }) {
                             as="button"
                             type="button"
                             disabled={processing}
-                            className="mx-auto block text-sm dark:text-[#e8ecff]"
+                            className="mx-auto block text-sm"
                         >
                             Keluar
                         </TextLink>

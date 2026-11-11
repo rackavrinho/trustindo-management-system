@@ -54,7 +54,7 @@ export function UserProfileDropdown({
                         className={
                             location === 'header'
                                 ? 'flex min-w-0 items-center gap-2 rounded-xl border border-transparent px-2 py-1.5 text-left text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-                                : `flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-[#cbd5e1] transition-colors hover:bg-white/[.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7e9aff] ${collapsed ? 'lg:justify-center lg:px-0' : ''}`
+                                : `flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sidebar-foreground transition-colors hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring ${collapsed ? 'lg:justify-center lg:px-0' : ''}`
                         }
                     >
                         <UserInfo
@@ -71,7 +71,7 @@ export function UserProfileDropdown({
                             }
                             avatarClassName={
                                 location === 'sidebar'
-                                    ? 'size-9 border border-white/10'
+                                    ? 'size-9 border border-sidebar-border'
                                     : 'size-8 border border-border'
                             }
                         />
@@ -99,7 +99,7 @@ export function UserProfileDropdown({
                     sideOffset={8}
                     className={
                         location === 'sidebar'
-                            ? 'z-[100] w-60 border-[#34415c] bg-[#172238] text-[#f1f5f9]'
+                            ? 'z-[100] w-60 border-sidebar-border bg-sidebar text-sidebar-foreground'
                             : 'z-[100] w-60'
                     }
                 >

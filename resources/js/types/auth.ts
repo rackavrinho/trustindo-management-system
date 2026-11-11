@@ -25,9 +25,15 @@ export type Auth = {
     canViewCustomerInvoices: boolean;
     canViewAccountingCustomerInvoices: boolean;
     canViewPurchaseRequests: boolean;
+    canViewApprovedPurchaseRequests: boolean;
     canViewPaymentRequests: boolean;
     canViewAccountingAccounts: boolean;
     canViewVendorInvoices: boolean;
+    canViewPurchasingVendorInvoices: boolean;
+    canViewSuppliers: boolean;
+    canViewVendorQuotations: boolean;
+    canViewVendorPurchaseOrders: boolean;
+    canViewGoodsReceipts: boolean;
     canViewReconciliation: boolean;
     roleLabel: string;
     scope: string;

@@ -100,7 +100,7 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
                         aria-controls={`${node.id}-submenu`}
                         title={title}
                         onClick={() => toggle(node.id)}
-                        className={`${baseClass} ${indentClass} text-left ${isDepartment ? 'type-sidebar-menu' : 'type-sidebar-submenu'} ${isDepartment && isBranchActive ? 'sidebar-parent-active font-semibold' : isDepartment ? 'sidebar-parent-inactive' : isBranchActive ? 'font-semibold text-white' : 'sidebar-subnav-inactive'}`}
+                        className={`${baseClass} ${indentClass} text-left ${isDepartment ? 'type-sidebar-menu' : 'type-sidebar-submenu'} ${isActive ? 'sidebar-parent-active' : 'sidebar-parent-inactive'}`}
                     >
                         <Icon
                             aria-hidden="true"
@@ -149,7 +149,7 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
                 </span>
                 {!node.href && (
                     <span
-                        className={`shrink-0 text-[10px] text-[#91a3bf] ${collapsed ? 'lg:hidden' : ''}`}
+                        className={`sidebar-item-status shrink-0 text-[10px] ${collapsed ? 'lg:hidden' : ''}`}
                     >
                         {node.status ?? 'Belum tersedia'}
                     </span>

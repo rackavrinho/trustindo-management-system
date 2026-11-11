@@ -26,7 +26,7 @@ export function SnapshotPanel({ title, children, data }: { title: string; childr
 }
 
 export function RecordEmpty({ title, description, createHref, createLabel }: { title: string; description: string; createHref?: string; createLabel?: string }) {
-    return <div className="py-12 text-center"><p className="font-medium">{title}</p><p className="mx-auto mt-1 max-w-lg text-sm text-muted-foreground">{description}</p>{createHref && <Link className="mt-4 inline-flex min-h-10 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" href={createHref}>{createLabel}</Link>}</div>;
+    return <div className="py-12 text-center"><p className="font-medium">{title}</p><p className="mx-auto mt-1 max-w-lg text-sm text-muted-foreground">{description}</p>{createHref && <Link className="button-primary mt-4 inline-flex min-h-10 items-center rounded-md px-4 text-sm font-medium" href={createHref}>{createLabel}</Link>}</div>;
 }
 
 export function Amount({ amount, currency }: { amount: string; currency: string }) {

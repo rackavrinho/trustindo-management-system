@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\VendorGoodsReceipts\StoreVendorGoodsReceiptRequest;
+use App\Models\User;
+use App\Models\VendorGoodsReceipt;
+use App\Models\VendorGoodsReceiptItem;
+use App\Models\VendorPurchaseOrder;
+use App\Services\VendorGoodsReceiptAuthorization;
+use App\Services\VendorGoodsReceiptService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class VendorGoodsReceiptController extends Controller
+{
+    public function index(Request $request, VendorGoodsReceiptAuthorization $authorization): Response
+    {
+        $actor = $request->user();
+        if (! $actor instanceof User) {
+            abort(401);
+        }
+        Gate::authorize('viewAny', VendorGoodsReceipt::class);
+
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $query = $authorization->visibleQuery($actor);
+        if ($search !== '') {
+            $query->where(function ($query) use ($search): void {
+                $query->whereLike('receipt_uuid', "%{$search}%")
+                    ->orWhereLike('purchase_order_uuid_snapshot', "%{$search}%")
+                    ->orWhereLike('supplier_name_snapshot', "%{$search}%");
+            });
+        }
+
+        return Inertia::render('purchasing/goods-receipts/index', [
+            'receipts' => $query->select([
+                'id', 'receipt_uuid', 'vendor_purchase_order_id', 'purchase_order_uuid_snapshot',
+                'supplier_name_snapshot', 'recorded_date', 'status', 'created_at',
+            ])->orderByDesc('recorded_date')->orderByDesc('id')->paginate(10)->withQueryString(),
+            'filters' => ['search' => $search],
+            'canCreate' => $actor->can('create', VendorGoodsReceipt::class),
+        ]);
+    }
+
+    public function create(Request $request, VendorGoodsReceiptAuthorization $authorization): Response
+    {
+        Gate::authorize('create', VendorGoodsReceipt::class);
+        $actor = $request->user();
+        if (! $actor instanceof User) {
+            abort(401);
+        }
+
+        $purchaseOrders = $authorization->selectablePurchaseOrders($actor)
+            ->with(['items:id,vendor_purchase_order_id,description,quantity,unit'])
+            ->select(['id', 'purchase_order_uuid', 'supplier_name_snapshot', 'draft_date', 'status'])
+            ->where('status', 'draft')
+            ->orderByDesc('draft_date')
+            ->get()
+            ->map(fn (VendorPurchaseOrder $purchaseOrder) => [
+                'id' => $purchaseOrder->id,
+                'purchase_order_uuid' => $purchaseOrder->purchase_order_uuid,
+                'supplier_name_snapshot' => $purchaseOrder->supplier_name_snapshot,
+                'draft_date' => $purchaseOrder->getRawOriginal('draft_date'),
+                'status' => $purchaseOrder->status,
+                'items' => $purchaseOrder->items->map(fn ($item) => [
+                    'id' => $item->id,
+                    'description' => $item->description,
+                    'quantity' => $item->quantity,
+                    'unit' => $item->unit,
+                ])->values(),
+            ])->values();
+
+        return Inertia::render('purchasing/goods-receipts/create', [
+            'purchaseOrders' => $purchaseOrders,
+            'hasPurchaseOrders' => $purchaseOrders->isNotEmpty(),
+        ]);
+    }
+
+    public function store(StoreVendorGoodsReceiptRequest $request, VendorGoodsReceiptService $service): RedirectResponse
+    {
+        $actor = $request->user();
+        if (! $actor instanceof User) {
+            abort(401);
+        }
+        $receipt = $service->createDraft($request->validated(), $actor, $request);
+
+        return to_route('purchasing.goods-receipts.show', $receipt)
+            ->with('status', 'Draft catatan penerimaan sementara berhasil disimpan. Data belum diverifikasi.');
+    }
+
+    public function show(VendorGoodsReceipt $goodsReceipt): Response
+    {
+        Gate::authorize('view', $goodsReceipt);
+        $goodsReceipt->load(['items.purchaseOrderItem', 'purchaseOrder']);
+
+        return Inertia::render('purchasing/goods-receipts/show', [
+            'receipt' => [
+                'id' => $goodsReceipt->id,
+                'receipt_uuid' => $goodsReceipt->receipt_uuid,
+                'purchase_order_uuid' => $goodsReceipt->purchase_order_uuid_snapshot,
+                'supplier_name' => $goodsReceipt->supplier_name_snapshot,
+                'recorded_date' => $goodsReceipt->getRawOriginal('recorded_date'),
+                'source_reference' => $goodsReceipt->source_reference,
+                'notes' => $goodsReceipt->notes,
+                'creator' => $goodsReceipt->creator_name_snapshot,
+                'department' => $goodsReceipt->department_name_snapshot,
+                'status' => $goodsReceipt->status,
+                'created_at' => $goodsReceipt->created_at,
+                'items' => $goodsReceipt->items->map(fn (VendorGoodsReceiptItem $item) => [
+                    'id' => $item->id,
+                    'description' => $item->description_snapshot,
+                    'unit' => $item->unit_snapshot,
+                    'ordered_quantity' => $item->purchaseOrderItem?->quantity,
+                    'recorded_quantity' => $item->quantity,
+                ])->values(),
+            ],
+        ]);
+    }
+}

@@ -1,10 +1,11 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Search, UsersRound } from 'lucide-react';
+import { Plus, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { CustomerForm } from '@/components/customer-form';
 import type { CustomerUserOption } from '@/components/customer-form';
 import { Button } from '@/components/ui/button';
+import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination } from '@/components/workspace';
 import type { Paginated } from '@/components/workspace';
 import customersRoutes from '@/routes/sales/customers';
@@ -72,21 +73,10 @@ export default function CustomerIndex({
     return (
         <div className="min-w-0 space-y-6">
             <Head title="Manajemen Customer" />
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                <PageTitle
-                    title="Manajemen Customer"
-                    description="Kelola dan temukan perusahaan pelanggan TRUSTINDO AI."
-                />
-                {canCreate && (
-                    <Button
-                        type="button"
-                        className="shrink-0"
-                        onClick={() => setIsCreateOpen(true)}
-                    >
-                        Tambah Customer
-                    </Button>
-                )}
-            </div>
+            <PageTitle
+                title="Manajemen Customer"
+                description="Kelola dan temukan perusahaan pelanggan TRUSTINDO AI."
+            />
 
             {canCreate && (
                 <CustomerForm
@@ -98,38 +88,37 @@ export default function CustomerIndex({
             )}
 
             <section className="panel min-w-0 p-4 sm:p-5">
-                <form
-                    className="mb-5 flex min-w-0 flex-col gap-3 sm:flex-row"
-                    role="search"
-                    onSubmit={submitSearch}
-                >
-                    <label className="relative min-w-0 flex-1">
-                        <span className="sr-only">Cari Customer</span>
-                        <Search
-                            aria-hidden="true"
-                            className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                        />
-                        <input
-                            aria-label="Cari berdasarkan nama atau kode Customer"
-                            className="field w-full pl-10"
-                            value={search}
-                            placeholder="Cari nama atau kode Customer..."
-                            onChange={(event) => setSearch(event.target.value)}
-                        />
-                    </label>
-                    <div className="flex gap-2 sm:shrink-0">
-                        <Button type="submit" className="flex-1 sm:flex-none">
-                            Cari
+                <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
+                    <FilterSheet
+                        title="Filter Customer"
+                        description="Cari nama atau kode Customer."
+                        onApply={submitSearch}
+                        onReset={resetSearch}
+                    >
+                        <section className="rounded-xl border border-divider p-4">
+                            <h2 className="font-medium">Filter dasar</h2>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Cari berdasarkan nama atau kode Customer.
+                            </p>
+                            <label className="mt-4 block">
+                                <span className="label">Pencarian</span>
+                                <input
+                                    aria-label="Cari berdasarkan nama atau kode Customer"
+                                    className="field"
+                                    value={search}
+                                    placeholder="Cari nama atau kode Customer..."
+                                    onChange={(event) => setSearch(event.target.value)}
+                                />
+                            </label>
+                        </section>
+                    </FilterSheet>
+                    {canCreate && (
+                        <Button type="button" onClick={() => setIsCreateOpen(true)}>
+                            <Plus aria-hidden="true" className="mr-2 size-4" />
+                            Tambah Customer
                         </Button>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={resetSearch}
-                        >
-                            Reset
-                        </Button>
-                    </div>
-                </form>
+                    )}
+                </div>
 
                 {customers.data.length ? (
                     <>

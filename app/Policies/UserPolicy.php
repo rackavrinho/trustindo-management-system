@@ -21,7 +21,8 @@ class UserPolicy
     {
         return $user->is_active
             && $user->hasRole('super_admin')
-             && $user->hasPermission('users.create');
+            && $user->hasPermission('users.create')
+            && $user->hasPermission('roles.assign');
     }
 
     /**

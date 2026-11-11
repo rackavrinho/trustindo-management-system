@@ -13,11 +13,16 @@ use App\Models\PaymentRequest;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\ServiceCompletionRecord;
+use App\Models\Supplier;
 use App\Models\SystemSetting;
 use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
+use App\Models\VendorGoodsReceipt;
 use App\Models\VendorInvoice;
+use App\Models\VendorPurchaseOrder;
+use App\Models\VendorQuotation;
+use App\Services\PurchasingVendorInvoiceAuthorization;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -74,9 +79,15 @@ class HandleInertiaRequests extends Middleware
                 'canViewCustomerInvoices' => $request->user()?->can('viewAny', CustomerInvoice::class) ?? false,
                 'canViewAccountingCustomerInvoices' => $request->user()?->can('viewAnyForAccounting', CustomerInvoice::class) ?? false,
                 'canViewPurchaseRequests' => $request->user()?->can('viewAny', PurchaseRequest::class) ?? false,
+                'canViewApprovedPurchaseRequests' => $request->user()?->can('viewApprovedAny', PurchaseRequest::class) ?? false,
                 'canViewPaymentRequests' => $request->user()?->can('viewAny', PaymentRequest::class) ?? false,
                 'canViewAccountingAccounts' => $request->user()?->can('viewAny', CompanyBankAccount::class) ?? false,
                 'canViewVendorInvoices' => $request->user()?->can('viewAny', VendorInvoice::class) ?? false,
+                'canViewPurchasingVendorInvoices' => $request->user() !== null && app(PurchasingVendorInvoiceAuthorization::class)->canOpen($request->user()),
+                'canViewSuppliers' => $request->user()?->can('viewAny', Supplier::class) ?? false,
+                'canViewVendorQuotations' => $request->user()?->can('viewAny', VendorQuotation::class) ?? false,
+                'canViewVendorPurchaseOrders' => $request->user()?->can('viewAny', VendorPurchaseOrder::class) ?? false,
+                'canViewGoodsReceipts' => $request->user()?->can('viewAny', VendorGoodsReceipt::class) ?? false,
                 'canViewReconciliation' => $request->user()?->can('viewAny', BankMovementReference::class) ?? false,
                 'roleLabel' => $request->user()?->roles()->pluck('name')->join(', ') ?? '',
                 'scope' => $request->user()?->hasRole('super_admin') ? 'Seluruh perusahaan' : ($request->user()?->position?->department->name ?? 'Belum memiliki departemen'),

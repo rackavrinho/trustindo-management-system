@@ -15,6 +15,11 @@ class PurchaseRequestPolicy
         return $this->authorization->canViewAny($user);
     }
 
+    public function viewApprovedAny(User $user): bool
+    {
+        return $this->authorization->canViewApprovedAny($user);
+    }
+
     public function view(User $user, PurchaseRequest $purchaseRequest): bool
     {
         return $this->authorization->canView($user, $purchaseRequest);

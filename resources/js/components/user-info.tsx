@@ -24,8 +24,8 @@ export function UserInfo({
                 <AvatarFallback
                     className={
                         tone === 'sidebar'
-                            ? 'rounded-full bg-white/10 text-[#cbd5e1]'
-                            : 'rounded-full bg-[#e8edf7] text-[#43516b] dark:bg-[#2b313b] dark:text-[#e2e8f0]'
+                            ? 'rounded-full bg-sidebar-accent text-sidebar-foreground'
+                            : 'rounded-full bg-muted text-muted-foreground'
                     }
                 >
                     <CircleUserRound aria-hidden="true" className="size-5" />
@@ -38,7 +38,7 @@ export function UserInfo({
                     <span className="truncate font-medium">{user.name}</span>
                     {detail && (
                         <span
-                            className={`truncate text-xs ${tone === 'sidebar' ? 'text-[#94a3c4]' : 'text-muted-foreground'}`}
+                            className="truncate text-xs text-muted-foreground"
                         >
                             {detail}
                         </span>

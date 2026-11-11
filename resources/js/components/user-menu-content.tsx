@@ -25,7 +25,7 @@ export function UserMenuContent({
     return (
         <>
             <DropdownMenuLabel
-                className={`p-0 font-normal ${tone === 'sidebar' ? 'text-[#f1f5f9]' : ''}`}
+                className={`p-0 font-normal ${tone === 'sidebar' ? 'text-sidebar-foreground' : ''}`}
             >
                 <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                     <UserInfo
@@ -37,13 +37,13 @@ export function UserMenuContent({
                 </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator
-                className={tone === 'sidebar' ? 'bg-[#34415c]' : undefined}
+                className={tone === 'sidebar' ? 'bg-sidebar-border' : undefined}
             />
             <DropdownMenuItem
                 asChild
                 className={
                     tone === 'sidebar'
-                        ? 'cursor-pointer text-[#e2e8f0] focus:bg-[#2b3c69] focus:text-white'
+                        ? 'cursor-pointer text-sidebar-foreground focus:bg-sidebar-accent focus:text-sidebar-accent-foreground'
                         : 'cursor-pointer'
                 }
             >
@@ -57,18 +57,18 @@ export function UserMenuContent({
                 </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator
-                className={tone === 'sidebar' ? 'bg-[#34415c]' : undefined}
+                className={tone === 'sidebar' ? 'bg-sidebar-border' : undefined}
             />
             <DropdownMenuItem
                 className={
                     tone === 'sidebar'
-                        ? 'cursor-pointer text-[#e2e8f0] focus:bg-[#2b3c69] focus:text-white'
-                        : 'cursor-pointer'
+                        ? 'cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive'
+                        : 'cursor-pointer text-destructive focus:bg-destructive/10 focus:text-destructive'
                 }
                 onSelect={() => onRequestLogout()}
                 data-test="logout-button"
             >
-                <LogOut className="mr-2 size-4" />
+                <LogOut className="mr-2 size-4 text-destructive" />
                 Keluar
             </DropdownMenuItem>
         </>

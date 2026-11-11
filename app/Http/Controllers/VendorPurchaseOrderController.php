@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\VendorPurchaseOrders\StoreVendorPurchaseOrderRequest;
+use App\Models\User;
+use App\Models\VendorPurchaseOrder;
+use App\Models\VendorQuotation;
+use App\Services\SupplierAuthorization;
+use App\Services\VendorPurchaseOrderAuthorization;
+use App\Services\VendorPurchaseOrderService;
+use App\Services\VendorQuotationAuthorization;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class VendorPurchaseOrderController extends Controller
+{
+    public function index(Request $request, VendorPurchaseOrderAuthorization $authorization): Response
+    {
+        $actor = $request->user();
+        if (! $actor instanceof User) {
+            abort(401);
+        }
+        Gate::authorize('viewAny', VendorPurchaseOrder::class);
+
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $query = $authorization->visibleQuery($actor);
+        if ($search !== '') {
+            $query->where(function ($query) use ($search): void {
+                $query->whereLike('purchase_order_uuid', "%{$search}%")
+                    ->orWhereLike('supplier_name_snapshot', "%{$search}%")
+                    ->orWhereLike('vendor_quotation_reference_snapshot', "%{$search}%");
+            });
+        }
+
+        return Inertia::render('purchasing/vendor-purchase-orders/index', [
+            'purchaseOrders' => $query->select([
+                'id', 'purchase_order_uuid', 'supplier_name_snapshot', 'vendor_quotation_reference_snapshot',
+                'draft_date', 'currency', 'total_amount', 'status', 'created_at',
+            ])->orderByDesc('draft_date')->orderByDesc('id')->paginate(10)->withQueryString(),
+            'filters' => ['search' => $search],
+            'canCreate' => $actor->can('create', VendorPurchaseOrder::class),
+        ]);
+    }
+
+    public function create(
+        Request $request,
+        SupplierAuthorization $supplierAuthorization,
+        VendorQuotationAuthorization $quotationAuthorization,
+    ): Response {
+        Gate::authorize('create', VendorPurchaseOrder::class);
+        $actor = $request->user();
+        if (! $actor instanceof User) {
+            abort(401);
+        }
+
+        $suppliers = $supplierAuthorization->visibleQuery($actor)->orderBy('name')->get(['id', 'name']);
+        $vendorQuotations = $actor->can('viewAny', VendorQuotation::class)
+            ? $quotationAuthorization->visibleQuery($actor)
+                ->select(['id', 'supplier_id', 'supplier_name_snapshot', 'vendor_reference_number', 'quotation_date', 'currency'])
+                ->orderByDesc('quotation_date')
+                ->get()
+            : collect();
+
+        return Inertia::render('purchasing/vendor-purchase-orders/create', [
+            'suppliers' => $suppliers,
+            'vendorQuotations' => $vendorQuotations,
+            'hasSuppliers' => $suppliers->isNotEmpty(),
+        ]);
+    }
+
+    public function store(StoreVendorPurchaseOrderRequest $request, VendorPurchaseOrderService $service): RedirectResponse
+    {
+        $actor = $request->user();
+        if (! $actor instanceof User) {
+            abort(401);
+        }
+        $purchaseOrder = $service->createDraft($request->validated(), $actor, $request);
+
+        return to_route('purchasing.vendor-purchase-orders.show', $purchaseOrder)
+            ->with('status', 'Draft Purchase Order berhasil dibuat. Draft ini belum diterbitkan.');
+    }
+
+    public function show(VendorPurchaseOrder $vendorPurchaseOrder): Response
+    {
+        Gate::authorize('view', $vendorPurchaseOrder);
+        $vendorPurchaseOrder->load('items');
+
+        return Inertia::render('purchasing/vendor-purchase-orders/show', [
+            'purchaseOrder' => [
+                'id' => $vendorPurchaseOrder->id,
+                'purchase_order_uuid' => $vendorPurchaseOrder->purchase_order_uuid,
+                'supplier_name' => $vendorPurchaseOrder->supplier_name_snapshot,
+                'vendor_quotation_reference' => $vendorPurchaseOrder->vendor_quotation_reference_snapshot,
+                'draft_date' => $vendorPurchaseOrder->getRawOriginal('draft_date'),
+                'currency' => $vendorPurchaseOrder->currency,
+                'notes' => $vendorPurchaseOrder->notes,
+                'total_amount' => $vendorPurchaseOrder->total_amount,
+                'creator' => $vendorPurchaseOrder->creator_name_snapshot,
+                'department' => $vendorPurchaseOrder->department_name_snapshot,
+                'status' => $vendorPurchaseOrder->status,
+                'created_at' => $vendorPurchaseOrder->created_at,
+                'items' => $vendorPurchaseOrder->items->map(fn ($item) => [
+                    'id' => $item->id,
+                    'description' => $item->description,
+                    'quantity' => $item->quantity,
+                    'unit' => $item->unit,
+                    'unit_price' => $item->unit_price,
+                    'line_total' => $item->line_total,
+                ])->values(),
+            ],
+        ]);
+    }
+}

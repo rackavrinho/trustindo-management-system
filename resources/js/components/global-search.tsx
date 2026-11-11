@@ -264,6 +264,7 @@ export function GlobalSearch({ auth }: { auth: Auth }) {
                         role="combobox"
                         aria-keyshortcuts="Control+K Meta+K"
                         aria-label="Cari menu, halaman, atau fitur"
+                        data-has-search-icon="true"
                         aria-expanded={isOpen}
                         aria-controls={desktopResultsId}
                         aria-autocomplete="list"
@@ -331,6 +332,7 @@ export function GlobalSearch({ auth }: { auth: Auth }) {
                             role="combobox"
                             aria-keyshortcuts="Control+K Meta+K"
                             aria-label="Cari menu, halaman, atau fitur"
+                            data-has-search-icon="true"
                             aria-expanded={isMobileOpen}
                             aria-controls={mobileResultsId}
                             aria-autocomplete="list"

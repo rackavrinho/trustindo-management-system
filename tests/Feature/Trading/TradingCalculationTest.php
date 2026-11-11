@@ -117,7 +117,7 @@ it('scopes sales access and provides status labels without approval transitions'
             ->where('statuses.approved', 'Disetujui')
             ->where('statuses.revision_required', 'Perlu Revisi'));
     $this->actingAs($second)->get(route('sales.trading.show', $calculation))->assertForbidden();
-    expect(collect(app('router')->getRoutes()->getRoutes())->pluck('uri')->contains(fn (string $uri): bool => str_contains($uri, 'approve')))->toBeFalse();
+    expect(collect(app('router')->getRoutes()->getRoutes())->pluck('uri')->contains(fn (string $uri): bool => str_starts_with($uri, 'sales/') && str_contains($uri, 'approve')))->toBeFalse();
 });
 
 it('rejects malformed money and does not accept client supplied status', function () {

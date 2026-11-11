@@ -69,6 +69,17 @@ class StoreEmployeeRequest extends FormRequest
                         ->where('is_system', false)
                         ->where('slug', '!=', 'super_admin')),
             ],
+            'module_access_action' => ['required', 'string', Rule::in(['configure'])],
+            'module_access' => ['required', 'array'],
+            'module_access.*' => [
+                'required',
+                'string',
+                'distinct',
+                Rule::in(array_keys(array_filter(
+                    config('module_access.modules', []),
+                    fn (array $module): bool => ($module['available'] ?? false) === true,
+                ))),
+            ],
         ];
     }
 }

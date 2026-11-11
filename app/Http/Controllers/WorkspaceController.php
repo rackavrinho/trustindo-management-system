@@ -8,6 +8,7 @@ use App\Services\WorkspaceService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -40,29 +41,70 @@ class WorkspaceController extends Controller
 
     public function company(Request $request, WorkspaceService $service): Response
     {
-        return Inertia::render('company', ['profile' => DB::table('company_profiles')->find(1), 'canEdit' => $service->canEdit($this->actor($request))]);
+        $profile = DB::table('company_profiles')->find(1);
+        abort_unless($profile instanceof \stdClass, 404);
+
+        return Inertia::render('company', [
+            'profile' => $profile,
+            'applicationName' => config('app.name'),
+            'mainLogoUrl' => asset('brand/trustindo-logo-v2.jpeg'),
+            'faviconUrl' => asset('favicon.svg'),
+            'documentLogoUrl' => $profile->document_logo_path !== null
+                ? Storage::disk('public')->url($profile->document_logo_path)
+                : asset('brand/trustindo-logo-v2.jpeg'),
+            'canEdit' => $service->canEdit($this->actor($request)),
+        ]);
     }
 
     public function updateCompany(Request $request, WorkspaceService $service): RedirectResponse
     {
         abort_unless($service->canEdit($this->actor($request)), 403);
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'], 'address' => ['nullable', 'string', 'max:2000'],
-            'email' => ['nullable', 'email', 'max:255'], 'phone' => ['nullable', 'string', 'max:40'],
-            'website' => ['nullable', 'url:https,http', 'max:255'], 'tax_id' => ['nullable', 'string', 'max:80'],
-            'registration_id' => ['nullable', 'string', 'max:80'], 'logo_url' => ['nullable', 'url:https', 'max:255'],
+            'name' => ['required', 'string', 'max:255'],
+            'short_name' => ['nullable', 'string', 'max:120'],
+            'address' => ['nullable', 'string', 'max:2000'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:40', 'regex:/^\\+?[0-9 ()-]+$/'],
+            'whatsapp' => ['nullable', 'string', 'max:40', 'regex:/^\\+?[0-9 ()-]+$/'],
+            'website' => ['nullable', 'url:https,http', 'max:255'],
+            'tax_id' => ['nullable', 'string', 'max:80'],
+            'registration_id' => ['nullable', 'string', 'max:80'],
+            'logo_url' => ['nullable', 'url:https', 'max:255'],
+            'app_tagline' => ['nullable', 'string', 'max:160'],
+            'document_logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048', 'dimensions:max_width=2400,max_height=1200'],
             'version' => ['required', 'integer', 'min:0'],
         ]);
-        DB::transaction(function () use ($data, $request) {
-            $old = DB::table('company_profiles')->lockForUpdate()->find(1);
-            abort_unless($old instanceof \stdClass, 404);
-            if ($old->version !== (int) $data['version']) {
-                throw ValidationException::withMessages(['version' => 'Profil telah diperbarui pengguna lain. Muat ulang halaman.']);
+
+        $newLogoPath = null;
+        if ($request->hasFile('document_logo')) {
+            $newLogoPath = $request->file('document_logo')->store('company/document-logos', 'public');
+            abort_if($newLogoPath === false, 500, 'Logo dokumen gagal disimpan.');
+        }
+
+        try {
+            DB::transaction(function () use ($data, $request, $newLogoPath) {
+                $old = DB::table('company_profiles')->lockForUpdate()->find(1);
+                abort_unless($old instanceof \stdClass, 404);
+                if ($old->version !== (int) $data['version']) {
+                    throw ValidationException::withMessages(['version' => 'Profil telah diperbarui pengguna lain. Muat ulang halaman.']);
+                }
+
+                unset($data['document_logo']);
+                $data['version']++;
+                if ($newLogoPath !== null) {
+                    $data['document_logo_path'] = $newLogoPath;
+                }
+
+                DB::table('company_profiles')->where('id', 1)->update([...$data, 'updated_at' => now()]);
+                $this->audit($request, 'company.updated', 'company_profile', 1, ['version' => $old->version], ['version' => $data['version']]);
+            });
+        } catch (\Throwable $exception) {
+            if ($newLogoPath !== null) {
+                Storage::disk('public')->delete($newLogoPath);
             }
-            $data['version']++;
-            DB::table('company_profiles')->where('id', 1)->update([...$data, 'updated_at' => now()]);
-            $this->audit($request, 'company.updated', 'company_profile', 1, ['version' => $old->version], ['version' => $data['version']]);
-        });
+
+            throw $exception;
+        }
 
         return back()->with('status', 'Profil perusahaan berhasil disimpan.');
     }

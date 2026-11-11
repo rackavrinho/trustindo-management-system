@@ -11,9 +11,13 @@ use App\Models\PaymentRequest;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\ServiceCompletionRecord;
+use App\Models\Supplier;
 use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
+use App\Models\VendorGoodsReceipt;
 use App\Models\VendorInvoice;
+use App\Models\VendorPurchaseOrder;
+use App\Models\VendorQuotation;
 use App\Policies\BankMovementReferencePolicy;
 use App\Policies\CompanyBankAccountPolicy;
 use App\Policies\CustomerInvoicePolicy;
@@ -21,11 +25,16 @@ use App\Policies\CustomerPurchaseOrderPolicy;
 use App\Policies\DeliveryNotePolicy;
 use App\Policies\PaymentRequestPolicy;
 use App\Policies\PurchaseRequestPolicy;
+use App\Policies\PurchasingVendorInvoicePolicy;
 use App\Policies\QuotationPolicy;
 use App\Policies\ServiceCompletionRecordPolicy;
+use App\Policies\SupplierPolicy;
 use App\Policies\TradingCalculationPolicy;
 use App\Policies\TruckingCalculationPolicy;
+use App\Policies\VendorGoodsReceiptPolicy;
 use App\Policies\VendorInvoicePolicy;
+use App\Policies\VendorPurchaseOrderPolicy;
+use App\Policies\VendorQuotationPolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +70,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(DeliveryNote::class, DeliveryNotePolicy::class);
         Gate::policy(ServiceCompletionRecord::class, ServiceCompletionRecordPolicy::class);
         Gate::policy(VendorInvoice::class, VendorInvoicePolicy::class);
+        Gate::define('viewAnyPurchasing', [PurchasingVendorInvoicePolicy::class, 'viewAny']);
+        Gate::define('viewPurchasing', [PurchasingVendorInvoicePolicy::class, 'view']);
+        Gate::policy(Supplier::class, SupplierPolicy::class);
+        Gate::policy(VendorQuotation::class, VendorQuotationPolicy::class);
+        Gate::policy(VendorPurchaseOrder::class, VendorPurchaseOrderPolicy::class);
+        Gate::policy(VendorGoodsReceipt::class, VendorGoodsReceiptPolicy::class);
     }
 
     /**
