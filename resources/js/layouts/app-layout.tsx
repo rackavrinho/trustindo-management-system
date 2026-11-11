@@ -125,8 +125,18 @@ const accountingNavigation: NestedSidebarItem = {
             label: 'Permintaan & Pembayaran',
             icon: HandCoins,
             children: [
-                { id: 'purchase-request', label: 'Purchase Request', icon: ClipboardList, href: '/accounting/purchase-requests' },
-                { id: 'payment-request', label: 'Payment Request', icon: HandCoins, href: '/accounting/payment-requests' },
+                {
+                    id: 'purchase-request',
+                    label: 'Purchase Request',
+                    icon: ClipboardList,
+                    href: '/accounting/purchase-requests',
+                },
+                {
+                    id: 'payment-request',
+                    label: 'Payment Request',
+                    icon: HandCoins,
+                    href: '/accounting/payment-requests',
+                },
             ],
         },
         {
@@ -134,10 +144,30 @@ const accountingNavigation: NestedSidebarItem = {
             label: 'Keuangan & Rekonsiliasi',
             icon: FolderOpen,
             children: [
-                { id: 'rekening', label: 'Rekening', icon: BriefcaseBusiness, href: '/accounting/accounts' },
-                { id: 'invoice-customer-accounting', label: 'Invoice Customer', icon: ReceiptText, href: '/accounting/customer-invoices' },
-                { id: 'invoice-vendor', label: 'Invoice Vendor', icon: FileText, href: '/accounting/vendor-invoices' },
-                { id: 'reconciliation', label: 'Rekonsiliasi', icon: ArrowLeftRight, href: '/accounting/reconciliation' },
+                {
+                    id: 'rekening',
+                    label: 'Rekening',
+                    icon: BriefcaseBusiness,
+                    href: '/accounting/accounts',
+                },
+                {
+                    id: 'invoice-customer-accounting',
+                    label: 'Invoice Customer',
+                    icon: ReceiptText,
+                    href: '/accounting/customer-invoices',
+                },
+                {
+                    id: 'invoice-vendor',
+                    label: 'Invoice Vendor',
+                    icon: FileText,
+                    href: '/accounting/vendor-invoices',
+                },
+                {
+                    id: 'reconciliation',
+                    label: 'Rekonsiliasi',
+                    icon: ArrowLeftRight,
+                    href: '/accounting/reconciliation',
+                },
             ],
         },
     ],
@@ -152,8 +182,18 @@ const purchasingNavigation: NestedSidebarItem = {
             label: 'Vendor & Penawaran',
             icon: FolderOpen,
             children: [
-                { id: 'supplier-vendor', label: 'Supplier & Vendor', icon: UsersRound, href: '/purchasing/suppliers' },
-                { id: 'quotation-vendor', label: 'Quotation Vendor', icon: FileText, href: '/purchasing/vendor-quotations' },
+                {
+                    id: 'supplier-vendor',
+                    label: 'Supplier & Vendor',
+                    icon: UsersRound,
+                    href: '/purchasing/suppliers',
+                },
+                {
+                    id: 'quotation-vendor',
+                    label: 'Quotation Vendor',
+                    icon: FileText,
+                    href: '/purchasing/vendor-quotations',
+                },
             ],
         },
         {
@@ -161,28 +201,66 @@ const purchasingNavigation: NestedSidebarItem = {
             label: 'Proses Pembelian',
             icon: ClipboardList,
             children: [
-                { id: 'approved-purchase-requests', label: 'Purchase Request Disetujui', icon: ClipboardList, href: '/purchasing/approved-purchase-requests' },
-                { id: 'purchase-order', label: 'Purchase Order (PO)', icon: ClipboardList, href: '/purchasing/vendor-purchase-orders' },
-                { id: 'goods-receipt', label: 'Penerimaan Barang', icon: ClipboardList, href: '/purchasing/goods-receipts' },
-                { id: 'purchasing-vendor-invoice', label: 'Invoice Vendor', icon: ReceiptText, href: '/purchasing/vendor-invoices' },
+                {
+                    id: 'approved-purchase-requests',
+                    label: 'Purchase Request Disetujui',
+                    icon: ClipboardList,
+                    href: '/purchasing/approved-purchase-requests',
+                },
+                {
+                    id: 'purchase-order',
+                    label: 'Purchase Order (PO)',
+                    icon: ClipboardList,
+                    href: '/purchasing/vendor-purchase-orders',
+                },
+                {
+                    id: 'goods-receipt',
+                    label: 'Penerimaan Barang',
+                    icon: ClipboardList,
+                    href: '/purchasing/goods-receipts',
+                },
+                {
+                    id: 'purchasing-vendor-invoice',
+                    label: 'Invoice Vendor',
+                    icon: ReceiptText,
+                    href: '/purchasing/vendor-invoices',
+                },
             ],
         },
     ],
 };
 
-function filterPurchasingNavigation(item: NestedSidebarItem, auth: Auth): NestedSidebarItem | null {
+function filterPurchasingNavigation(
+    item: NestedSidebarItem,
+    auth: Auth,
+): NestedSidebarItem | null {
     if (item.id === 'supplier-vendor' && !auth.canViewSuppliers) return null;
-    if (item.id === 'quotation-vendor' && !auth.canViewVendorQuotations) return null;
-    if (item.id === 'approved-purchase-requests' && !auth.canViewApprovedPurchaseRequests) return null;
-    if (item.id === 'purchase-order' && !auth.canViewVendorPurchaseOrders) return null;
+    if (item.id === 'quotation-vendor' && !auth.canViewVendorQuotations)
+        return null;
+    if (
+        item.id === 'approved-purchase-requests' &&
+        !auth.canViewApprovedPurchaseRequests
+    )
+        return null;
+    if (item.id === 'purchase-order' && !auth.canViewVendorPurchaseOrders)
+        return null;
     if (item.id === 'goods-receipt' && !auth.canViewGoodsReceipts) return null;
-    if (item.id === 'purchasing-vendor-invoice' && !auth.canViewPurchasingVendorInvoices) return null;
+    if (
+        item.id === 'purchasing-vendor-invoice' &&
+        !auth.canViewPurchasingVendorInvoices
+    )
+        return null;
     if (!item.children) return item;
-    const children = item.children.map((child) => filterPurchasingNavigation(child, auth)).filter((child): child is NestedSidebarItem => child !== null);
+    const children = item.children
+        .map((child) => filterPurchasingNavigation(child, auth))
+        .filter((child): child is NestedSidebarItem => child !== null);
     return children.length ? { ...item, children } : null;
 }
 
-function filterAccountingNavigation(item: NestedSidebarItem, auth: Auth): NestedSidebarItem | null {
+function filterAccountingNavigation(
+    item: NestedSidebarItem,
+    auth: Auth,
+): NestedSidebarItem | null {
     const access: Record<string, boolean> = {
         'purchase-request': auth.canViewPurchaseRequests,
         'payment-request': auth.canViewPaymentRequests,
@@ -193,7 +271,9 @@ function filterAccountingNavigation(item: NestedSidebarItem, auth: Auth): Nested
     };
     if (item.id in access && !access[item.id]) return null;
     if (!item.children) return item;
-    const children = item.children.map((child) => filterAccountingNavigation(child, auth)).filter((child): child is NestedSidebarItem => child !== null);
+    const children = item.children
+        .map((child) => filterAccountingNavigation(child, auth))
+        .filter((child): child is NestedSidebarItem => child !== null);
     return children.length ? { ...item, children } : null;
 }
 
@@ -278,8 +358,14 @@ export default function AppLayout({
     const settingsExpanded = expandedMenus.settings;
     const settingsLinks = getSettingsNavigation(auth, pathname);
     const visibleSalesNavigation = filterSalesNavigation(salesNavigation, auth);
-    const visibleAccountingNavigation = filterAccountingNavigation(accountingNavigation, auth);
-    const visiblePurchasingNavigation = filterPurchasingNavigation(purchasingNavigation, auth);
+    const visibleAccountingNavigation = filterAccountingNavigation(
+        accountingNavigation,
+        auth,
+    );
+    const visiblePurchasingNavigation = filterPurchasingNavigation(
+        purchasingNavigation,
+        auth,
+    );
     const breadcrumbs = getPageBreadcrumbs(pathname, query, page.props);
     return (
         <div className="min-h-svh min-w-0 bg-background text-foreground transition-colors duration-150">
@@ -376,22 +462,23 @@ export default function AppLayout({
                                     onNavigate={() => setOpen(false)}
                                 />
                             )
-                        ) : (
-                            label === 'Purchasing' && visiblePurchasingNavigation ? (
-                                <NestedSidebarNav
-                                    key={visiblePurchasingNavigation.id}
-                                    item={visiblePurchasingNavigation}
-                                    collapsed={isSidebarCollapsed}
-                                    onNavigate={() => setOpen(false)}
-                                />
-                            ) : label === 'Purchasing' ? null : label === 'Accounting' && visibleAccountingNavigation ? (
-                                <NestedSidebarNav
-                                    key={label}
-                                    item={visibleAccountingNavigation}
-                                    collapsed={isSidebarCollapsed}
-                                    onNavigate={() => setOpen(false)}
-                                />
-                            ) : label === 'Accounting' ? null : (
+                        ) : label === 'Purchasing' &&
+                          visiblePurchasingNavigation ? (
+                            <NestedSidebarNav
+                                key={visiblePurchasingNavigation.id}
+                                item={visiblePurchasingNavigation}
+                                collapsed={isSidebarCollapsed}
+                                onNavigate={() => setOpen(false)}
+                            />
+                        ) : label === 'Purchasing' ? null : label ===
+                              'Accounting' && visibleAccountingNavigation ? (
+                            <NestedSidebarNav
+                                key={label}
+                                item={visibleAccountingNavigation}
+                                collapsed={isSidebarCollapsed}
+                                onNavigate={() => setOpen(false)}
+                            />
+                        ) : label === 'Accounting' ? null : (
                             <button
                                 key={label}
                                 type="button"
@@ -425,7 +512,6 @@ export default function AppLayout({
                                     className={`sidebar-icon-muted ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
                                 />
                             </button>
-                            )
                         ),
                     )}
                     <p

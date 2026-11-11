@@ -74,9 +74,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
 
                 <div className="space-x-1 text-center text-sm text-muted-foreground">
                     <span>Kembali ke</span>
-                    <TextLink href={login()}>
-                        halaman masuk
-                    </TextLink>
+                    <TextLink href={login()}>halaman masuk</TextLink>
                 </div>
             </div>
         </>

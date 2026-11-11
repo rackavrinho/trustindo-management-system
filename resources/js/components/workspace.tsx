@@ -61,7 +61,11 @@ export function Field({
             <span className="label">{label}</span>
             {control}
             {error && (
-                <span id={errorId} className="mt-1 block text-sm text-destructive" role="alert">
+                <span
+                    id={errorId}
+                    className="mt-1 block text-sm text-destructive"
+                    role="alert"
+                >
                     {error}
                 </span>
             )}
@@ -83,11 +87,15 @@ export function Pagination({
 
         const url = new URL(window.location.href);
         url.searchParams.set('page', String(lastPage));
-        router.get(`${url.pathname}${url.search}`, {}, {
-            preserveScroll: true,
-            preserveState: true,
-            replace: true,
-        });
+        router.get(
+            `${url.pathname}${url.search}`,
+            {},
+            {
+                preserveScroll: true,
+                preserveState: true,
+                replace: true,
+            },
+        );
     }, [lastPage, pageIsOutOfRange]);
 
     if (pageIsOutOfRange) {

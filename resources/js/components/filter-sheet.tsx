@@ -46,7 +46,10 @@ export function FilterSheet({
                 </Button>
             </SheetTrigger>
             <SheetContent className="w-full gap-0 p-0 sm:max-w-md">
-                <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+                <form
+                    onSubmit={submit}
+                    className="flex min-h-0 flex-1 flex-col"
+                >
                     <SheetHeader className="border-b border-divider text-left">
                         <SheetTitle>{title}</SheetTitle>
                         <SheetDescription>{description}</SheetDescription>
@@ -56,11 +59,17 @@ export function FilterSheet({
                     </div>
                     <SheetFooter className="border-t border-divider sm:flex-col">
                         <Button type="button" variant="outline" onClick={reset}>
-                            <RotateCcw aria-hidden="true" className="mr-2 size-4" />
+                            <RotateCcw
+                                aria-hidden="true"
+                                className="mr-2 size-4"
+                            />
                             Reset
                         </Button>
                         <Button type="submit">
-                            <Search aria-hidden="true" className="mr-2 size-4" />
+                            <Search
+                                aria-hidden="true"
+                                className="mr-2 size-4"
+                            />
                             Terapkan Filter
                         </Button>
                     </SheetFooter>

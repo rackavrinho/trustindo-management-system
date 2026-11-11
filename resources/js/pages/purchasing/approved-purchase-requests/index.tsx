@@ -51,14 +51,34 @@ export default function ApprovedPurchaseRequests({
                             </thead>
                             <tbody>
                                 {purchaseRequests.data.map((request) => (
-                                    <tr key={request.id} className="border-t border-divider">
-                                        <td className="p-3 font-mono text-xs">{request.request_uuid}</td>
-                                        <td className="p-3">{request.requester_name_snapshot}</td>
-                                        <td className="p-3">{request.department_name_snapshot}</td>
-                                        <td className="max-w-sm p-3">{request.description}</td>
-                                        <td className="p-3">{request.items_count}</td>
-                                        <td className="p-3 font-semibold">{formatMoney(request.total_estimated, 'IDR')}</td>
-                                        <td className="p-3">{formatDate(request.created_at)}</td>
+                                    <tr
+                                        key={request.id}
+                                        className="border-t border-divider"
+                                    >
+                                        <td className="p-3 font-mono text-xs">
+                                            {request.request_uuid}
+                                        </td>
+                                        <td className="p-3">
+                                            {request.requester_name_snapshot}
+                                        </td>
+                                        <td className="p-3">
+                                            {request.department_name_snapshot}
+                                        </td>
+                                        <td className="max-w-sm p-3">
+                                            {request.description}
+                                        </td>
+                                        <td className="p-3">
+                                            {request.items_count}
+                                        </td>
+                                        <td className="p-3 font-semibold">
+                                            {formatMoney(
+                                                request.total_estimated,
+                                                'IDR',
+                                            )}
+                                        </td>
+                                        <td className="p-3">
+                                            {formatDate(request.created_at)}
+                                        </td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -66,7 +86,10 @@ export default function ApprovedPurchaseRequests({
                     </div>
                 ) : (
                     <div className="py-12 text-center" role="status">
-                        <ClipboardList aria-hidden="true" className="mx-auto mb-3 size-8 text-muted-foreground" />
+                        <ClipboardList
+                            aria-hidden="true"
+                            className="mx-auto mb-3 size-8 text-muted-foreground"
+                        />
                         <p className="font-medium">
                             {approvalWorkflowAvailable
                                 ? 'Belum ada Purchase Request yang disetujui'

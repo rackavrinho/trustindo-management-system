@@ -310,7 +310,9 @@
     color: #fff;
     font-weight: 600;
 }
-.sidebar-subnav-active svg { color: #fff; }
+.sidebar-subnav-active svg {
+    color: #fff;
+}
 .sidebar-subnav-active::before {
     position: absolute;
     top: 50%;
@@ -331,7 +333,9 @@
     color: #fff;
 }
 .sidebar-subnav-inactive:hover svg,
-.sidebar-subnav-inactive:focus-visible svg { color: #fff; }
+.sidebar-subnav-inactive:focus-visible svg {
+    color: #fff;
+}
 .sidebar-icon-muted {
     color: var(--muted-foreground);
 }
@@ -348,7 +352,11 @@
 }
 .brand-auth {
     background:
-        radial-gradient(ellipse at 0% 100%, rgb(107 114 128 / 8%), transparent 50%),
+        radial-gradient(
+            ellipse at 0% 100%,
+            rgb(107 114 128 / 8%),
+            transparent 50%
+        ),
         linear-gradient(145deg, var(--background), var(--muted));
 }
 .auth-page {
@@ -356,7 +364,11 @@
 }
 .auth-brand {
     background:
-        radial-gradient(ellipse at 100% 100%, rgb(107 114 128 / 8%), transparent 43%),
+        radial-gradient(
+            ellipse at 100% 100%,
+            rgb(107 114 128 / 8%),
+            transparent 43%
+        ),
         linear-gradient(145deg, var(--card), var(--muted));
 }
 .login-banner {
@@ -381,7 +393,8 @@
 .auth-orbit {
     position: absolute;
     pointer-events: none;
-    border: 1px solid color-mix(in srgb, var(--muted-foreground) 12%, transparent);
+    border: 1px solid
+        color-mix(in srgb, var(--muted-foreground) 12%, transparent);
     border-radius: 9999px;
 }
 .auth-orbit-one {

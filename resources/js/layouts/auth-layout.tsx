@@ -121,7 +121,7 @@ export default function AuthLayout({
                                         <b className="block text-sm">
                                             {itemTitle}
                                         </b>
-                                            <small className="mt-1 block text-xs text-muted-foreground">
+                                        <small className="mt-1 block text-xs text-muted-foreground">
                                             {copy}
                                         </small>
                                     </span>

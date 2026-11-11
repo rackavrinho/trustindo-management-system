@@ -37,9 +37,7 @@ export function UserInfo({
                 >
                     <span className="truncate font-medium">{user.name}</span>
                     {detail && (
-                        <span
-                            className="truncate text-xs text-muted-foreground"
-                        >
+                        <span className="truncate text-xs text-muted-foreground">
                             {detail}
                         </span>
                     )}

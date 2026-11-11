@@ -121,9 +121,7 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
             </Form>
             <p className="mt-6 text-center text-sm text-muted-foreground">
                 Tautan kedaluwarsa atau tidak valid?{' '}
-                <TextLink href={request()}>
-                    Minta tautan baru
-                </TextLink>
+                <TextLink href={request()}>Minta tautan baru</TextLink>
             </p>
         </>
     );

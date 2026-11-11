@@ -76,7 +76,6 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
         const Icon = node.icon;
         const hasChildren = Boolean(node.children?.length);
         const isActive = Boolean(node.href && matchesPath(pathname, node.href));
-        const isBranchActive = hasActiveDescendant(node, pathname);
         const isExpanded = expanded.has(node.id);
         const isDepartment = depth === 0;
         const baseClass =
@@ -143,7 +142,7 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
                     strokeWidth={1.8}
                 />
                 <span
-                    className={`min-w-0 flex-1 whitespace-normal leading-snug ${collapsed ? 'lg:hidden' : ''}`}
+                    className={`min-w-0 flex-1 leading-snug whitespace-normal ${collapsed ? 'lg:hidden' : ''}`}
                 >
                     {node.label}
                 </span>

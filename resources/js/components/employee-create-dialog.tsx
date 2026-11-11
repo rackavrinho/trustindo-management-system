@@ -1,5 +1,4 @@
 import { useForm } from '@inertiajs/react';
-import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -43,7 +42,8 @@ export function EmployeeCreateDialog({
         module_access_action: 'configure',
     });
     const availablePositions = positions.filter(
-        (position) => String(position.department_id) === form.data.department_id,
+        (position) =>
+            String(position.department_id) === form.data.department_id,
     );
 
     const handleOpenChange = (nextOpen: boolean) => {
@@ -72,7 +72,8 @@ export function EmployeeCreateDialog({
                 <DialogHeader>
                     <DialogTitle>Tambah Pengguna</DialogTitle>
                     <DialogDescription>
-                        Lengkapi informasi akun, departemen, jabatan, dan role pengguna.
+                        Lengkapi informasi akun, departemen, jabatan, dan role
+                        pengguna.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -90,11 +91,17 @@ export function EmployeeCreateDialog({
                                     aria-invalid={Boolean(form.errors.name)}
                                     onChange={(event) => {
                                         form.clearErrors('name');
-                                        form.setData('name', event.target.value);
+                                        form.setData(
+                                            'name',
+                                            event.target.value,
+                                        );
                                     }}
                                 />
                             </Field>
-                            <InputError className="mt-1" message={form.errors.name} />
+                            <InputError
+                                className="mt-1"
+                                message={form.errors.name}
+                            />
                         </div>
 
                         <div>
@@ -110,11 +117,17 @@ export function EmployeeCreateDialog({
                                     aria-invalid={Boolean(form.errors.email)}
                                     onChange={(event) => {
                                         form.clearErrors('email');
-                                        form.setData('email', event.target.value);
+                                        form.setData(
+                                            'email',
+                                            event.target.value,
+                                        );
                                     }}
                                 />
                             </Field>
-                            <InputError className="mt-1" message={form.errors.email} />
+                            <InputError
+                                className="mt-1"
+                                message={form.errors.email}
+                            />
                         </div>
 
                         <div>
@@ -124,7 +137,9 @@ export function EmployeeCreateDialog({
                                     className="field w-full"
                                     value={form.data.department_id}
                                     required
-                                    aria-invalid={Boolean(form.errors.department_id)}
+                                    aria-invalid={Boolean(
+                                        form.errors.department_id,
+                                    )}
                                     onChange={(event) => {
                                         form.clearErrors('department_id');
                                         form.clearErrors('position_id');
@@ -137,13 +152,19 @@ export function EmployeeCreateDialog({
                                 >
                                     <option value="">Pilih departemen</option>
                                     {departments.map((department) => (
-                                        <option key={department.id} value={department.id}>
+                                        <option
+                                            key={department.id}
+                                            value={department.id}
+                                        >
                                             {department.name}
                                         </option>
                                     ))}
                                 </select>
                             </Field>
-                            <InputError className="mt-1" message={form.errors.department_id} />
+                            <InputError
+                                className="mt-1"
+                                message={form.errors.department_id}
+                            />
                         </div>
 
                         <div>
@@ -154,21 +175,32 @@ export function EmployeeCreateDialog({
                                     value={form.data.position_id}
                                     required
                                     disabled={!form.data.department_id}
-                                    aria-invalid={Boolean(form.errors.position_id)}
+                                    aria-invalid={Boolean(
+                                        form.errors.position_id,
+                                    )}
                                     onChange={(event) => {
                                         form.clearErrors('position_id');
-                                        form.setData('position_id', event.target.value);
+                                        form.setData(
+                                            'position_id',
+                                            event.target.value,
+                                        );
                                     }}
                                 >
                                     <option value="">Pilih jabatan</option>
                                     {availablePositions.map((position) => (
-                                        <option key={position.id} value={position.id}>
+                                        <option
+                                            key={position.id}
+                                            value={position.id}
+                                        >
                                             {position.name}
                                         </option>
                                     ))}
                                 </select>
                             </Field>
-                            <InputError className="mt-1" message={form.errors.position_id} />
+                            <InputError
+                                className="mt-1"
+                                message={form.errors.position_id}
+                            />
                         </div>
                     </div>
 
@@ -176,17 +208,28 @@ export function EmployeeCreateDialog({
                         <legend className="label">Role *</legend>
                         <div className="mt-2 flex flex-wrap gap-x-5 gap-y-3">
                             {roles.map((role) => (
-                                <label key={role.id} className="flex items-center gap-2 text-sm">
+                                <label
+                                    key={role.id}
+                                    className="flex items-center gap-2 text-sm"
+                                >
                                     <input
                                         type="checkbox"
-                                        checked={form.data.role_ids.includes(role.id)}
+                                        checked={form.data.role_ids.includes(
+                                            role.id,
+                                        )}
                                         onChange={(event) => {
                                             form.clearErrors('role_ids');
                                             form.setData(
                                                 'role_ids',
                                                 event.target.checked
-                                                    ? [...form.data.role_ids, role.id]
-                                                    : form.data.role_ids.filter((id) => id !== role.id),
+                                                    ? [
+                                                          ...form.data.role_ids,
+                                                          role.id,
+                                                      ]
+                                                    : form.data.role_ids.filter(
+                                                          (id) =>
+                                                              id !== role.id,
+                                                      ),
                                             );
                                         }}
                                     />
@@ -194,7 +237,10 @@ export function EmployeeCreateDialog({
                                 </label>
                             ))}
                         </div>
-                        <InputError className="mt-1" message={form.errors.role_ids} />
+                        <InputError
+                            className="mt-1"
+                            message={form.errors.role_ids}
+                        />
                     </fieldset>
 
                     <ModuleAccessCheckboxes
@@ -207,14 +253,18 @@ export function EmployeeCreateDialog({
                         }}
                     />
 
-                    {(!departments.length || !positions.length || !roles.length) && (
+                    {(!departments.length ||
+                        !positions.length ||
+                        !roles.length) && (
                         <p className="status-warning text-sm">
-                            Data departemen, jabatan, dan role perlu disiapkan terlebih dahulu.
+                            Data departemen, jabatan, dan role perlu disiapkan
+                            terlebih dahulu.
                         </p>
                     )}
 
                     <p className="text-xs text-muted-foreground">
-                        Pengguna baru menerima tautan email untuk mengatur password.
+                        Pengguna baru menerima tautan email untuk mengatur
+                        password.
                     </p>
 
                     <DialogFooter>

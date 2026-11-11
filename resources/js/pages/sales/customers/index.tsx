@@ -107,13 +107,18 @@ export default function CustomerIndex({
                                     className="field"
                                     value={search}
                                     placeholder="Cari nama atau kode Customer..."
-                                    onChange={(event) => setSearch(event.target.value)}
+                                    onChange={(event) =>
+                                        setSearch(event.target.value)
+                                    }
                                 />
                             </label>
                         </section>
                     </FilterSheet>
                     {canCreate && (
-                        <Button type="button" onClick={() => setIsCreateOpen(true)}>
+                        <Button
+                            type="button"
+                            onClick={() => setIsCreateOpen(true)}
+                        >
                             <Plus aria-hidden="true" className="mr-2 size-4" />
                             Tambah Customer
                         </Button>

@@ -75,7 +75,9 @@ export default function EmployeeForm({
             [...selectedModules].sort().join('|') !==
             [...originalModules].sort().join('|');
         const configureLegacy = Boolean(
-            employee && !employee.module_access_configured && enableModuleRestriction,
+            employee &&
+            !employee.module_access_configured &&
+            enableModuleRestriction,
         );
         const updateConfigured = Boolean(
             employee?.module_access_configured && moduleAccessChanged,
@@ -100,10 +102,7 @@ export default function EmployeeForm({
     };
 
     return (
-        <form
-            className="panel space-y-4 p-5"
-            onSubmit={submit}
-        >
+        <form className="panel space-y-4 p-5" onSubmit={submit}>
             <h2 className="section-title">
                 {employee ? 'Ubah data karyawan' : 'Buat akun karyawan'}
             </h2>
@@ -212,8 +211,9 @@ export default function EmployeeForm({
                             Aktifkan pembatasan modul
                         </span>
                         <span className="mt-0.5 block text-xs text-muted-foreground">
-                            Perlu tindakan ini untuk menyimpan pilihan modul sebagai pembatas.
-                            Perubahan profil saja tetap mengikuti Role.
+                            Perlu tindakan ini untuk menyimpan pilihan modul
+                            sebagai pembatas. Perubahan profil saja tetap
+                            mengikuti Role.
                         </span>
                     </span>
                 </label>
@@ -221,11 +221,14 @@ export default function EmployeeForm({
             <ModuleAccessCheckboxes
                 modules={moduleAccessModules}
                 selected={form.data.module_access ?? []}
-                configured={employee?.module_access_configured || enableModuleRestriction}
+                configured={
+                    employee?.module_access_configured ||
+                    enableModuleRestriction
+                }
                 disabled={Boolean(
                     employee &&
-                        !employee.module_access_configured &&
-                        !enableModuleRestriction,
+                    !employee.module_access_configured &&
+                    !enableModuleRestriction,
                 )}
                 error={form.errors.module_access}
                 onChange={(modules) => {

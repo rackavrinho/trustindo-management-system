@@ -28,8 +28,8 @@ export function ModuleAccessCheckboxes({
                 <legend className="label">Hak Akses Modul</legend>
                 <p className="mt-1 text-xs text-muted-foreground">
                     Checklist hanya membatasi permission yang dimiliki melalui
-                    Role. Checklist tidak memberikan permission baru. Modul
-                    yang belum tersedia tetap mengikuti authorization existing.
+                    Role. Checklist tidak memberikan permission baru. Modul yang
+                    belum tersedia tetap mengikuti authorization existing.
                 </p>
                 {!configured && (
                     <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
@@ -40,7 +40,8 @@ export function ModuleAccessCheckboxes({
                 {configured && selected.length === 0 && (
                     <p className="mt-2 rounded-md border border-amber-500/40 bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                         Tidak ada modul yang diizinkan. Ketiga modul yang
-                        dikontrol akan ditolak, meskipun Role memiliki permission.
+                        dikontrol akan ditolak, meskipun Role memiliki
+                        permission.
                     </p>
                 )}
             </div>
