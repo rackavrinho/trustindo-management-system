@@ -1,0 +1,107 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Supplier;
+use App\Models\User;
+use App\Models\VendorPurchaseOrder;
+use App\Models\VendorPurchaseOrderItem;
+use App\Models\VendorQuotation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+
+class VendorPurchaseOrderService
+{
+    public function __construct(
+        private readonly PurchaseRequestAuthorization $departmentAuthorization,
+        private readonly AuditLogService $auditLogService,
+    ) {}
+
+    /** @param array<string, mixed> $data */
+    public function createDraft(array $data, User $actor, ?Request $request = null): VendorPurchaseOrder
+    {
+        $supplier = Supplier::query()->whereKey((int) $data['supplier_id'])->firstOrFail();
+        Gate::forUser($actor)->authorize('createForSupplier', [VendorPurchaseOrder::class, $supplier]);
+
+        $department = $this->departmentAuthorization->activeDepartment($actor);
+        abort_if($department === null, 403);
+        $items = $data['items'];
+        abort_unless(is_array($items) && $items !== [], 422);
+
+        return DB::transaction(function () use ($data, $actor, $request, $supplier, $department, $items): VendorPurchaseOrder {
+            $supplier = Supplier::query()->lockForUpdate()->whereKey($supplier->getKey())->firstOrFail();
+            Gate::forUser($actor)->authorize('createForSupplier', [VendorPurchaseOrder::class, $supplier]);
+
+            $quotation = null;
+            $quotationId = $data['vendor_quotation_id'] ?? null;
+            if ($quotationId !== null && $quotationId !== '') {
+                $quotation = VendorQuotation::query()->lockForUpdate()->findOrFail((int) $quotationId);
+                Gate::forUser($actor)->authorize('view', $quotation);
+                abort_unless($quotation->supplier_id === $supplier->getKey(), 422, 'Quotation Vendor harus berasal dari Supplier yang sama.');
+            }
+
+            $computedItems = [];
+            $lineTotals = [];
+            foreach (array_values($items) as $index => $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+
+                $quantity = (string) $item['quantity'];
+                $unitPrice = (string) $item['unit_price'];
+                $line = DB::selectOne(
+                    'select round(cast(? as numeric) * cast(? as numeric), 2) as amount',
+                    [$quantity, $unitPrice],
+                );
+                $lineTotal = (string) ($line->amount ?? '0.00');
+                $computedItems[] = [
+                    'description' => trim((string) $item['description']),
+                    'quantity' => $quantity,
+                    'unit' => trim((string) $item['unit']),
+                    'unit_price' => $unitPrice,
+                    'line_total' => $lineTotal,
+                    'sort_order' => $index,
+                ];
+                $lineTotals[] = $lineTotal;
+            }
+
+            $values = implode(', ', array_fill(0, count($lineTotals), '(cast(? as numeric))'));
+            $total = DB::selectOne(
+                "select coalesce(sum(amount), 0)::numeric(32, 2) as amount from (values {$values}) as purchase_order_lines(amount)",
+                $lineTotals,
+            );
+            $totalAmount = (string) ($total->amount ?? '0.00');
+
+            $purchaseOrder = VendorPurchaseOrder::query()->create([
+                'purchase_order_uuid' => (string) Str::uuid(),
+                'supplier_id' => $supplier->getKey(),
+                'supplier_name_snapshot' => $supplier->name,
+                'vendor_quotation_id' => $quotation?->getKey(),
+                'vendor_quotation_reference_snapshot' => $quotation?->vendor_reference_number,
+                'draft_date' => $data['draft_date'],
+                'currency' => $data['currency'],
+                'notes' => isset($data['notes']) && trim((string) $data['notes']) !== '' ? trim((string) $data['notes']) : null,
+                'total_amount' => $totalAmount,
+                'created_by' => $actor->getKey(),
+                'department_id' => $department->getKey(),
+                'creator_name_snapshot' => $actor->name,
+                'department_name_snapshot' => $department->name,
+                'department_code_snapshot' => $department->code,
+                'status' => 'draft',
+            ]);
+
+            foreach ($computedItems as $item) {
+                VendorPurchaseOrderItem::query()->create([
+                    'vendor_purchase_order_id' => $purchaseOrder->getKey(),
+                    ...$item,
+                ]);
+            }
+
+            $this->auditLogService->recordVendorPurchaseOrderDraftCreated($purchaseOrder, $actor, count($items), $request);
+
+            return $purchaseOrder->refresh()->load(['items', 'supplier', 'vendorQuotation']);
+        });
+    }
+}

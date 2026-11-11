@@ -125,8 +125,18 @@ const accountingNavigation: NestedSidebarItem = {
             label: 'Permintaan & Pembayaran',
             icon: HandCoins,
             children: [
-                { id: 'purchase-request', label: 'Purchase Request', icon: ClipboardList, href: '/accounting/purchase-requests' },
-                { id: 'payment-request', label: 'Payment Request', icon: HandCoins, href: '/accounting/payment-requests' },
+                {
+                    id: 'purchase-request',
+                    label: 'Purchase Request',
+                    icon: ClipboardList,
+                    href: '/accounting/purchase-requests',
+                },
+                {
+                    id: 'payment-request',
+                    label: 'Payment Request',
+                    icon: HandCoins,
+                    href: '/accounting/payment-requests',
+                },
             ],
         },
         {
@@ -134,16 +144,123 @@ const accountingNavigation: NestedSidebarItem = {
             label: 'Keuangan & Rekonsiliasi',
             icon: FolderOpen,
             children: [
-                { id: 'rekening', label: 'Rekening', icon: BriefcaseBusiness, href: '/accounting/accounts' },
-                { id: 'invoice-customer-accounting', label: 'Invoice Customer', icon: ReceiptText, href: '/accounting/customer-invoices' },
-                { id: 'invoice-vendor', label: 'Invoice Vendor', icon: FileText, href: '/accounting/vendor-invoices' },
-                { id: 'reconciliation', label: 'Rekonsiliasi', icon: ArrowLeftRight, href: '/accounting/reconciliation' },
+                {
+                    id: 'rekening',
+                    label: 'Rekening',
+                    icon: BriefcaseBusiness,
+                    href: '/accounting/accounts',
+                },
+                {
+                    id: 'invoice-customer-accounting',
+                    label: 'Invoice Customer',
+                    icon: ReceiptText,
+                    href: '/accounting/customer-invoices',
+                },
+                {
+                    id: 'invoice-vendor',
+                    label: 'Invoice Vendor',
+                    icon: FileText,
+                    href: '/accounting/vendor-invoices',
+                },
+                {
+                    id: 'reconciliation',
+                    label: 'Rekonsiliasi',
+                    icon: ArrowLeftRight,
+                    href: '/accounting/reconciliation',
+                },
+            ],
+        },
+    ],
+};
+const purchasingNavigation: NestedSidebarItem = {
+    id: 'purchasing',
+    label: 'Purchasing',
+    icon: Package,
+    children: [
+        {
+            id: 'vendor-penawaran',
+            label: 'Vendor & Penawaran',
+            icon: FolderOpen,
+            children: [
+                {
+                    id: 'supplier-vendor',
+                    label: 'Supplier & Vendor',
+                    icon: UsersRound,
+                    href: '/purchasing/suppliers',
+                },
+                {
+                    id: 'quotation-vendor',
+                    label: 'Quotation Vendor',
+                    icon: FileText,
+                    href: '/purchasing/vendor-quotations',
+                },
+            ],
+        },
+        {
+            id: 'proses-pembelian',
+            label: 'Proses Pembelian',
+            icon: ClipboardList,
+            children: [
+                {
+                    id: 'approved-purchase-requests',
+                    label: 'Purchase Request Disetujui',
+                    icon: ClipboardList,
+                    href: '/purchasing/approved-purchase-requests',
+                },
+                {
+                    id: 'purchase-order',
+                    label: 'Purchase Order (PO)',
+                    icon: ClipboardList,
+                    href: '/purchasing/vendor-purchase-orders',
+                },
+                {
+                    id: 'goods-receipt',
+                    label: 'Penerimaan Barang',
+                    icon: ClipboardList,
+                    href: '/purchasing/goods-receipts',
+                },
+                {
+                    id: 'purchasing-vendor-invoice',
+                    label: 'Invoice Vendor',
+                    icon: ReceiptText,
+                    href: '/purchasing/vendor-invoices',
+                },
             ],
         },
     ],
 };
 
-function filterAccountingNavigation(item: NestedSidebarItem, auth: Auth): NestedSidebarItem | null {
+function filterPurchasingNavigation(
+    item: NestedSidebarItem,
+    auth: Auth,
+): NestedSidebarItem | null {
+    if (item.id === 'supplier-vendor' && !auth.canViewSuppliers) return null;
+    if (item.id === 'quotation-vendor' && !auth.canViewVendorQuotations)
+        return null;
+    if (
+        item.id === 'approved-purchase-requests' &&
+        !auth.canViewApprovedPurchaseRequests
+    )
+        return null;
+    if (item.id === 'purchase-order' && !auth.canViewVendorPurchaseOrders)
+        return null;
+    if (item.id === 'goods-receipt' && !auth.canViewGoodsReceipts) return null;
+    if (
+        item.id === 'purchasing-vendor-invoice' &&
+        !auth.canViewPurchasingVendorInvoices
+    )
+        return null;
+    if (!item.children) return item;
+    const children = item.children
+        .map((child) => filterPurchasingNavigation(child, auth))
+        .filter((child): child is NestedSidebarItem => child !== null);
+    return children.length ? { ...item, children } : null;
+}
+
+function filterAccountingNavigation(
+    item: NestedSidebarItem,
+    auth: Auth,
+): NestedSidebarItem | null {
     const access: Record<string, boolean> = {
         'purchase-request': auth.canViewPurchaseRequests,
         'payment-request': auth.canViewPaymentRequests,
@@ -154,7 +271,9 @@ function filterAccountingNavigation(item: NestedSidebarItem, auth: Auth): Nested
     };
     if (item.id in access && !access[item.id]) return null;
     if (!item.children) return item;
-    const children = item.children.map((child) => filterAccountingNavigation(child, auth)).filter((child): child is NestedSidebarItem => child !== null);
+    const children = item.children
+        .map((child) => filterAccountingNavigation(child, auth))
+        .filter((child): child is NestedSidebarItem => child !== null);
     return children.length ? { ...item, children } : null;
 }
 
@@ -239,7 +358,14 @@ export default function AppLayout({
     const settingsExpanded = expandedMenus.settings;
     const settingsLinks = getSettingsNavigation(auth, pathname);
     const visibleSalesNavigation = filterSalesNavigation(salesNavigation, auth);
-    const visibleAccountingNavigation = filterAccountingNavigation(accountingNavigation, auth);
+    const visibleAccountingNavigation = filterAccountingNavigation(
+        accountingNavigation,
+        auth,
+    );
+    const visiblePurchasingNavigation = filterPurchasingNavigation(
+        purchasingNavigation,
+        auth,
+    );
     const breadcrumbs = getPageBreadcrumbs(pathname, query, page.props);
     return (
         <div className="min-h-svh min-w-0 bg-background text-foreground transition-colors duration-150">
@@ -251,7 +377,7 @@ export default function AppLayout({
                 />
             )}
             <aside
-                className={`brand-sidebar fixed inset-y-0 left-0 z-50 flex w-[286px] flex-col text-[#cbd5e1] transition-[width,transform] duration-200 ease-in-out lg:translate-x-0 ${isSidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[286px]'} ${open ? 'translate-x-0' : '-translate-x-full'}`}
+                className={`brand-sidebar fixed inset-y-0 left-0 z-50 flex w-[286px] flex-col transition-[width,transform] duration-200 ease-in-out lg:translate-x-0 ${isSidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[286px]'} ${open ? 'translate-x-0' : '-translate-x-full'}`}
             >
                 <Link
                     href="/perusahaan/profil"
@@ -263,7 +389,7 @@ export default function AppLayout({
                             : undefined
                     }
                     onClick={() => setOpen(false)}
-                    className={`mx-3 mt-4 mb-5 flex items-center gap-3 rounded-xl border border-white/10 bg-white/[.045] px-3 py-3 transition-colors hover:bg-white/[.075] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7e9aff] ${isSidebarCollapsed ? 'lg:justify-center lg:px-1' : ''}`}
+                    className={`mx-3 mt-4 mb-5 flex items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-accent/40 px-3 py-3 transition-colors hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring ${isSidebarCollapsed ? 'lg:justify-center lg:px-1' : ''}`}
                 >
                     <img
                         src="/brand/trustindo-icon-blue-green.png"
@@ -273,10 +399,10 @@ export default function AppLayout({
                     <span
                         className={`min-w-0 flex-1 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
                     >
-                        <b className="block truncate text-[13px] text-white">
+                        <b className="block truncate text-[13px] text-sidebar-foreground">
                             Trustindo Abadi Makmur
                         </b>
-                        <small className="text-[13px] text-[#94a3c4]">
+                        <small className="text-[13px] text-muted-foreground">
                             Internal Workspace
                         </small>
                     </span>
@@ -336,15 +462,23 @@ export default function AppLayout({
                                     onNavigate={() => setOpen(false)}
                                 />
                             )
-                        ) : (
-                            label === 'Accounting' && visibleAccountingNavigation ? (
-                                <NestedSidebarNav
-                                    key={label}
-                                    item={visibleAccountingNavigation}
-                                    collapsed={isSidebarCollapsed}
-                                    onNavigate={() => setOpen(false)}
-                                />
-                            ) : label === 'Accounting' ? null : (
+                        ) : label === 'Purchasing' &&
+                          visiblePurchasingNavigation ? (
+                            <NestedSidebarNav
+                                key={visiblePurchasingNavigation.id}
+                                item={visiblePurchasingNavigation}
+                                collapsed={isSidebarCollapsed}
+                                onNavigate={() => setOpen(false)}
+                            />
+                        ) : label === 'Purchasing' ? null : label ===
+                              'Accounting' && visibleAccountingNavigation ? (
+                            <NestedSidebarNav
+                                key={label}
+                                item={visibleAccountingNavigation}
+                                collapsed={isSidebarCollapsed}
+                                onNavigate={() => setOpen(false)}
+                            />
+                        ) : label === 'Accounting' ? null : (
                             <button
                                 key={label}
                                 type="button"
@@ -378,7 +512,6 @@ export default function AppLayout({
                                     className={`sidebar-icon-muted ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
                                 />
                             </button>
-                            )
                         ),
                     )}
                     <p
@@ -387,7 +520,7 @@ export default function AppLayout({
                         ADMINISTRASI
                     </p>
                     <div
-                        className={`type-sidebar-menu flex w-full items-center rounded-lg transition-colors ${isSidebarCollapsed ? 'lg:justify-center' : ''} ${isSettingsRoute ? 'sidebar-parent-active font-semibold' : 'sidebar-parent-inactive'}`}
+                        className={`type-sidebar-menu flex w-full items-center rounded-lg transition-colors ${isSidebarCollapsed ? 'lg:justify-center' : ''} ${isSettingsOverview ? 'sidebar-parent-active' : 'sidebar-parent-inactive'}`}
                     >
                         <Link
                             href="/dashboard?panel=settings"
@@ -424,7 +557,7 @@ export default function AppLayout({
                                     settings: !menus.settings,
                                 }));
                             }}
-                            className={`flex size-10 shrink-0 items-center justify-center rounded-r-lg transition-colors hover:bg-white/10 ${isSidebarCollapsed ? 'lg:size-6' : ''}`}
+                            className={`flex size-10 shrink-0 items-center justify-center rounded-r-lg transition-colors ${isSidebarCollapsed ? 'lg:size-6' : ''}`}
                         >
                             <ChevronDown
                                 size={14}
@@ -454,7 +587,7 @@ export default function AppLayout({
                                         </span>
                                         {!item.href && (
                                             <span
-                                                className={`shrink-0 text-[10px] text-[#91a3bf] ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                                                className={`sidebar-item-status shrink-0 text-[10px] ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
                                             >
                                                 {item.status?.startsWith(
                                                     'Belum tersedia',
@@ -504,19 +637,11 @@ export default function AppLayout({
                         </div>
                     )}
                 </nav>
-                <div className="sidebar-divider mt-auto border-t px-3 py-3">
-                    <UserProfileDropdown
-                        location="sidebar"
-                        user={auth.user}
-                        roleLabel={auth.roleLabel}
-                        collapsed={isSidebarCollapsed}
-                    />
-                </div>
             </aside>
             <div
                 className={`min-w-0 transition-[margin] duration-200 ease-in-out ${isSidebarCollapsed ? 'lg:ml-[76px]' : 'lg:ml-[286px]'}`}
             >
-                <header className="sticky top-0 z-30 flex h-16 min-w-0 items-center justify-between gap-3 border-b border-border bg-card px-4 text-card-foreground sm:px-7">
+                <header className="sticky top-0 z-30 flex h-16 min-w-0 items-center justify-between gap-3 border-b border-sidebar-border bg-card px-4 text-card-foreground sm:px-7">
                     <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                         <button
                             className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:hidden"
@@ -590,11 +715,6 @@ export default function AppLayout({
                         </>
                     )}
                 </main>
-                <footer className="flex min-w-0 flex-wrap justify-between gap-x-4 gap-y-2 border-t border-divider px-4 py-4 text-xs text-muted-foreground sm:px-6 xl:px-7">
-                    <span>
-                        © {new Date().getFullYear()} PT Trustindo Abadi Makmur
-                    </span>
-                </footer>
             </div>
         </div>
     );

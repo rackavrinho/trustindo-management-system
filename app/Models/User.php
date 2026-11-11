@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
@@ -51,6 +52,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'two_factor_confirmed_at' => 'datetime',
             'is_active' => 'boolean',
             'session_version' => 'integer',
+            'module_access_configured' => 'boolean',
         ];
     }
 
@@ -100,11 +102,160 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function hasPermission(string $slug): bool
     {
-        return $this->roles()
+        $roleGrantsPermission = $this->roles()
             ->whereHas('permissions', function ($query) use ($slug) {
                 $query->where('permissions.slug', $slug);
             })
             ->exists();
+
+        if (! $roleGrantsPermission) {
+            return false;
+        }
+
+        if (! $this->module_access_configured) {
+            return true;
+        }
+
+        $permissionModules = config('module_access.permission_modules', []);
+        $module = is_array($permissionModules)
+            ? ($permissionModules[$slug] ?? null)
+            : null;
+
+        // Permissions outside the three MVP modules keep their existing rules.
+        if (! is_string($module)) {
+            return true;
+        }
+
+        return DB::table('user_module_access')
+            ->where('user_id', $this->getKey())
+            ->where('module', $module)
+            ->exists();
+    }
+
+    /** @return list<string> */
+    public function moduleAccessModules(): array
+    {
+        if (! $this->module_access_configured) {
+            return $this->rolePermissionModuleKeys();
+        }
+
+        return $this->configuredModuleAccessModules();
+    }
+
+    /**
+     * Return the module-level summary of grants and restrictions.
+     *
+     * @return array{configured: bool, role_permission_modules: list<string>, configured_modules: list<string>, effective_modules: list<string>}
+     */
+    public function moduleAccessSummary(): array
+    {
+        $rolePermissionModules = $this->rolePermissionModuleKeys();
+        $configuredModules = $this->module_access_configured
+            ? $this->configuredModuleAccessModules()
+            : [];
+        $effectiveModules = $this->module_access_configured
+            ? array_values(array_intersect($rolePermissionModules, $configuredModules))
+            : $rolePermissionModules;
+
+        return [
+            'configured' => (bool) $this->module_access_configured,
+            'role_permission_modules' => $this->moduleLabels($rolePermissionModules),
+            'configured_modules' => $this->moduleLabels($configuredModules),
+            'effective_modules' => $this->moduleLabels($effectiveModules),
+        ];
+    }
+
+    /** @return list<string> */
+    private function rolePermissionModuleKeys(): array
+    {
+        $moduleDefinitions = config('module_access.modules', []);
+        $availableModules = is_array($moduleDefinitions)
+            ? array_keys(array_filter(
+                $moduleDefinitions,
+                fn (mixed $module): bool => is_array($module) && ($module['available'] ?? false) === true,
+            ))
+            : [];
+        $permissionModules = config('module_access.permission_modules', []);
+        $roles = $this->relationLoaded('roles')
+            ? $this->roles
+            : $this->roles()->with('permissions:id,slug')->get();
+        $roles->loadMissing('permissions:id,slug');
+
+        $grantedModules = $roles
+            ->flatMap(fn (Role $role) => $role->permissions)
+            ->map(fn (Permission $permission) => is_array($permissionModules)
+                ? ($permissionModules[$permission->slug] ?? null)
+                : null)
+            ->filter(fn (mixed $module): bool => is_string($module))
+            ->unique()
+            ->values()
+            ->all();
+
+        return array_values(array_intersect($availableModules, $grantedModules));
+    }
+
+    /** @return list<string> */
+    private function configuredModuleAccessModules(): array
+    {
+        $selectedModules = DB::table('user_module_access')
+            ->where('user_id', $this->getKey())
+            ->pluck('module')
+            ->all();
+        $moduleDefinitions = config('module_access.modules', []);
+        $availableModules = is_array($moduleDefinitions)
+            ? array_keys(array_filter(
+                $moduleDefinitions,
+                fn (mixed $module): bool => is_array($module) && ($module['available'] ?? false) === true,
+            ))
+            : [];
+
+        return array_values(array_intersect($availableModules, $selectedModules));
+    }
+
+    /** @param list<string> $modules
+     * @return list<string>
+     */
+    private function moduleLabels(array $modules): array
+    {
+        $definitions = config('module_access.modules', []);
+        if (! is_array($definitions)) {
+            return [];
+        }
+
+        $labels = [];
+        foreach ($modules as $module) {
+            $definition = $definitions[$module] ?? null;
+            $label = is_array($definition) ? ($definition['label'] ?? null) : null;
+            if (is_string($label)) {
+                $labels[] = $label;
+            }
+        }
+
+        return $labels;
+    }
+
+    /** @param list<string> $modules */
+    public function configureModuleAccess(array $modules): void
+    {
+        $availableModules = array_keys(array_filter(
+            config('module_access.modules', []),
+            fn (array $module): bool => ($module['available'] ?? false) === true,
+        ));
+        $modules = array_values(array_intersect($availableModules, array_unique($modules)));
+
+        $this->forceFill(['module_access_configured' => true])->save();
+
+        DB::table('user_module_access')->where('user_id', $this->getKey())->delete();
+
+        if ($modules !== []) {
+            DB::table('user_module_access')->insert(array_map(
+                fn (string $module): array => [
+                    'user_id' => $this->getKey(),
+                    'module' => $module,
+                ],
+                $modules,
+            ));
+        }
     }
 
     /**

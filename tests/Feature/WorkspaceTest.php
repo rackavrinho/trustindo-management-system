@@ -6,7 +6,9 @@ use App\Models\Role;
 use App\Models\User;
 use Carbon\Carbon;
 use Database\Seeders\WorkspaceSeeder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -59,6 +61,92 @@ test('profile validates authorizes audits and rejects stale updates', function (
     $this->assertDatabaseHas('audit_logs', ['action' => 'company.updated', 'actor_id' => $admin->id]);
     $this->put('/perusahaan/profil', ['name' => 'Stale', 'version' => 0])->assertSessionHasErrors('version');
     $this->assertDatabaseMissing('company_profiles', ['name' => 'Stale']);
+});
+
+test('company profile saves the requested identity and document branding fields without changing current application branding', function () {
+    $admin = workspaceUser('super_admin');
+    Storage::fake('public');
+    $brandingBefore = [
+        'application_name' => config('app.name'),
+        'system_company_name' => DB::table('system_settings')->where('key', 'app.company_name')->value('value'),
+        'logo_hash' => hash_file('sha256', public_path('brand/trustindo-logo-v2.jpeg')),
+        'favicon_svg_hash' => hash_file('sha256', public_path('favicon.svg')),
+        'favicon_ico_hash' => hash_file('sha256', public_path('favicon.ico')),
+    ];
+
+    $this->actingAs($admin)->get('/perusahaan/profil')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('company')
+            ->where('profile.name', 'PT Trustindo Abadi Makmur')
+            ->where('profile.short_name', null)
+            ->where('applicationName', $brandingBefore['application_name'])
+            ->where('mainLogoUrl', asset('brand/trustindo-logo-v2.jpeg'))
+            ->where('faviconUrl', asset('favicon.svg')));
+
+    $this->actingAs($admin)->post('/perusahaan/profil', [
+        '_method' => 'PUT',
+        'name' => 'PT Trustindo Abadi Makmur',
+        'short_name' => 'TRUSTINDO',
+        'address' => 'Karawang, Jawa Barat',
+        'phone' => '+62 812-3456-7890',
+        'whatsapp' => '+62 812-3456-7890',
+        'email' => 'office@example.test',
+        'website' => 'https://example.test',
+        'tax_id' => '01.234.567.8-999.000',
+        'registration_id' => 'NIB-123',
+        'logo_url' => null,
+        'app_tagline' => 'Control Center',
+        'document_logo' => UploadedFile::fake()->image('document-logo.png', 300, 100),
+        'version' => 0,
+    ])->assertRedirect();
+
+    $profile = DB::table('company_profiles')->find(1);
+    expect($profile->name)->toBe('PT Trustindo Abadi Makmur')
+        ->and($profile->short_name)->toBe('TRUSTINDO')
+        ->and($profile->address)->toBe('Karawang, Jawa Barat')
+        ->and($profile->phone)->toBe('+62 812-3456-7890')
+        ->and($profile->whatsapp)->toBe('+62 812-3456-7890')
+        ->and($profile->email)->toBe('office@example.test')
+        ->and($profile->app_tagline)->toBe('Control Center')
+        ->and($profile->version)->toBe(1);
+    Storage::disk('public')->assertExists($profile->document_logo_path);
+
+    $this->actingAs($admin)->get('/perusahaan/profil')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('profile.short_name', 'TRUSTINDO')
+            ->where('profile.whatsapp', '+62 812-3456-7890')
+            ->where('profile.app_tagline', 'Control Center')
+            ->where('documentLogoUrl', Storage::disk('public')->url($profile->document_logo_path)));
+
+    expect(config('app.name'))->toBe($brandingBefore['application_name'])
+        ->and(DB::table('system_settings')->where('key', 'app.company_name')->value('value'))->toBe($brandingBefore['system_company_name'])
+        ->and(hash_file('sha256', public_path('brand/trustindo-logo-v2.jpeg')))->toBe($brandingBefore['logo_hash'])
+        ->and(hash_file('sha256', public_path('favicon.svg')))->toBe($brandingBefore['favicon_svg_hash'])
+        ->and(hash_file('sha256', public_path('favicon.ico')))->toBe($brandingBefore['favicon_ico_hash']);
+
+    $this->assertDatabaseHas('audit_logs', ['action' => 'company.updated', 'actor_id' => $admin->id]);
+});
+
+test('company profile rejects invalid WhatsApp and document logo uploads without changing stored values', function () {
+    $admin = workspaceUser('super_admin');
+
+    $this->actingAs($admin)->post('/perusahaan/profil', [
+        '_method' => 'PUT',
+        'name' => 'PT Trustindo Abadi Makmur',
+        'whatsapp' => 'not-a-phone',
+        'document_logo' => UploadedFile::fake()->create('document-logo.pdf', 100, 'application/pdf'),
+        'version' => 0,
+    ])->assertSessionHasErrors(['whatsapp', 'document_logo']);
+
+    $this->assertDatabaseHas('company_profiles', [
+        'id' => 1,
+        'name' => 'PT Trustindo Abadi Makmur',
+        'version' => 0,
+        'document_logo_path' => null,
+    ]);
+    $this->assertDatabaseMissing('audit_logs', ['action' => 'company.updated', 'actor_id' => $admin->id]);
 });
 
 test('template versions remain intact and stale or unauthorized writes fail', function () {

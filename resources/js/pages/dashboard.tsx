@@ -48,32 +48,32 @@ export default function Dashboard({
             value: stats.active,
             hint: 'Di seluruh departemen',
             icon: BriefcaseBusiness,
-            color: 'var(--status-info)',
-            wash: 'var(--status-info-bg)',
+            color: 'var(--kpi-icon-task)',
+            wash: 'var(--kpi-icon-task-bg)',
         },
         {
             label: 'Menunggu approval',
             value: stats.waiting,
             hint: 'Perlu persetujuan',
             icon: Clock3,
-            color: 'var(--status-warning)',
-            wash: 'var(--status-warning-bg)',
+            color: 'var(--kpi-icon-approval)',
+            wash: 'var(--kpi-icon-approval-bg)',
         },
         {
             label: 'Selesai hari ini',
             value: stats.completedToday,
             hint: 'Pekerjaan diselesaikan',
             icon: CheckCircle2,
-            color: 'var(--status-success)',
-            wash: 'var(--status-success-bg)',
+            color: 'var(--kpi-icon-completed)',
+            wash: 'var(--kpi-icon-completed-bg)',
         },
         {
             label: 'Perlu perhatian',
             value: stats.attention,
             hint: 'Prioritas untuk ditinjau',
             icon: AlertTriangle,
-            color: 'var(--status-error)',
-            wash: 'var(--status-error-bg)',
+            color: 'var(--kpi-icon-attention)',
+            wash: 'var(--kpi-icon-attention-bg)',
         },
     ];
     const pending = items.data.filter((item) => item.status === 'WAITING');
@@ -110,24 +110,24 @@ export default function Dashboard({
                     Data demo · Untuk validasi MVP
                 </p>
             )}
-            <section className="brand-hero relative flex min-h-[174px] w-full flex-col justify-center overflow-hidden rounded-2xl px-6 py-5 text-white sm:px-7">
-                <div className="pointer-events-none absolute -top-20 -right-5 size-64 rounded-full border-[1px] border-white/10 shadow-[0_0_0_30px_rgba(255,255,255,.025),0_0_0_60px_rgba(255,255,255,.025)]" />
-                <p className="relative mb-2 flex items-center gap-2 text-xs font-bold tracking-[.2em] text-blue-200">
+            <section className="brand-hero relative flex min-h-[174px] w-full flex-col justify-center overflow-hidden rounded-2xl px-6 py-5 sm:px-7">
+                <div className="pointer-events-none absolute -top-20 -right-5 size-64 rounded-full border border-border/60 shadow-[0_0_0_30px_rgba(0,0,0,.015),0_0_0_60px_rgba(0,0,0,.015)]" />
+                <p className="relative mb-2 flex items-center gap-2 text-xs font-bold tracking-[.2em] text-muted-foreground">
                     <span className="size-1.5 rounded-full bg-emerald-400" />{' '}
                     TRUSTINDO AI · COMMAND CENTER
                 </p>
                 <h2 className="relative text-2xl font-bold tracking-tight">
                     Selamat datang kembali!{' '}
-                    <Sparkles className="mb-1 inline size-5 text-blue-200" />
+                    <Sparkles className="mb-1 inline size-5 text-primary" />
                 </h2>
-                <p className="relative mt-1 max-w-lg text-[13px] leading-5 text-blue-100">
+                <p className="relative mt-1 max-w-lg text-[13px] leading-5 text-muted-foreground">
                     Satu ruang kerja untuk memonitor pekerjaan, mempercepat
                     koordinasi, dan mengeksplorasi kemampuan AI perusahaan.
                 </p>
                 <Link
                     href="/ai"
                     prefetch="hover"
-                    className="relative mt-4 inline-flex w-fit items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#213a91] hover:bg-blue-50 dark:bg-[#222c4a] dark:text-[#cbd5ff] dark:hover:bg-[#2b385c]"
+                    className="relative mt-4 inline-flex w-fit items-center gap-1.5 rounded-lg bg-muted px-3 py-2 text-xs font-semibold text-foreground hover:bg-accent"
                 >
                     Buka AI Manager <ArrowRight size={13} />
                 </Link>
@@ -185,7 +185,7 @@ export default function Dashboard({
                                     key={item.id}
                                     className="flex items-center gap-3 py-3"
                                 >
-                                    <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-[#6881ff]">
+                                    <span className="flex size-8 items-center justify-center rounded-lg bg-accent text-primary">
                                         <FileText size={15} />
                                     </span>
                                     <span className="min-w-0 flex-1">
@@ -234,7 +234,7 @@ export default function Dashboard({
                                     key={item.id}
                                     className="flex items-center gap-3 py-3"
                                 >
-                                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-[#6680ff]">
+                                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
                                         <FileText size={15} />
                                     </span>
                                     <span className="min-w-0 flex-1">

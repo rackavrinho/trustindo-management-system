@@ -76,7 +76,6 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
         const Icon = node.icon;
         const hasChildren = Boolean(node.children?.length);
         const isActive = Boolean(node.href && matchesPath(pathname, node.href));
-        const isBranchActive = hasActiveDescendant(node, pathname);
         const isExpanded = expanded.has(node.id);
         const isDepartment = depth === 0;
         const baseClass =
@@ -100,7 +99,7 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
                         aria-controls={`${node.id}-submenu`}
                         title={title}
                         onClick={() => toggle(node.id)}
-                        className={`${baseClass} ${indentClass} text-left ${isDepartment ? 'type-sidebar-menu' : 'type-sidebar-submenu'} ${isDepartment && isBranchActive ? 'sidebar-parent-active font-semibold' : isDepartment ? 'sidebar-parent-inactive' : isBranchActive ? 'font-semibold text-white' : 'sidebar-subnav-inactive'}`}
+                        className={`${baseClass} ${indentClass} text-left ${isDepartment ? 'type-sidebar-menu' : 'type-sidebar-submenu'} ${isActive ? 'sidebar-parent-active' : 'sidebar-parent-inactive'}`}
                     >
                         <Icon
                             aria-hidden="true"
@@ -143,13 +142,13 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
                     strokeWidth={1.8}
                 />
                 <span
-                    className={`min-w-0 flex-1 whitespace-normal leading-snug ${collapsed ? 'lg:hidden' : ''}`}
+                    className={`min-w-0 flex-1 leading-snug whitespace-normal ${collapsed ? 'lg:hidden' : ''}`}
                 >
                     {node.label}
                 </span>
                 {!node.href && (
                     <span
-                        className={`shrink-0 text-[10px] text-[#91a3bf] ${collapsed ? 'lg:hidden' : ''}`}
+                        className={`sidebar-item-status shrink-0 text-[10px] ${collapsed ? 'lg:hidden' : ''}`}
                     >
                         {node.status ?? 'Belum tersedia'}
                     </span>

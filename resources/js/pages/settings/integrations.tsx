@@ -27,7 +27,8 @@ const integrations: Integration[] = [
     {
         id: 'cartrack',
         title: 'Cartrack — GPS kendaraan & monitoring bahan bakar',
-        description: 'Posisi armada dan informasi bahan bakar sesuai ketersediaan API',
+        description:
+            'Posisi armada dan informasi bahan bakar sesuai ketersediaan API',
         icon: Truck,
         accent: 'green',
     },
@@ -111,7 +112,7 @@ function IntegrationRow({ integration }: { integration: Integration }) {
                         {integration.description}
                     </span>
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-1 text-[10px] font-medium text-amber-700 dark:text-amber-300 sm:text-xs">
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-1 text-[10px] font-medium text-amber-700 sm:text-xs dark:text-amber-300">
                     <span className="size-1.5 rounded-full bg-amber-500" />
                     Belum dikonfigurasi
                 </span>
@@ -129,9 +130,12 @@ function IntegrationRow({ integration }: { integration: Integration }) {
                     id={`integration-${integration.id}`}
                     className="border-t border-border bg-muted/20 px-4 py-4 sm:px-5 sm:py-5"
                 >
-                    <p className="text-sm font-medium">Konfigurasi {integration.title}</p>
+                    <p className="text-sm font-medium">
+                        Konfigurasi {integration.title}
+                    </p>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Integrasi ini belum dikonfigurasi. Pengaturan kredensial dan koneksi akan tersedia setelah provider diaktifkan.
+                        Integrasi ini belum dikonfigurasi. Pengaturan kredensial
+                        dan koneksi akan tersedia setelah provider diaktifkan.
                     </p>
                 </div>
             )}
@@ -160,7 +164,10 @@ export default function Integrations({ canEdit }: { canEdit: boolean }) {
             </div>
             <div className="space-y-2.5" aria-label="Daftar integrasi">
                 {integrations.map((integration) => (
-                    <IntegrationRow key={integration.id} integration={integration} />
+                    <IntegrationRow
+                        key={integration.id}
+                        integration={integration}
+                    />
                 ))}
             </div>
             {!canEdit && (

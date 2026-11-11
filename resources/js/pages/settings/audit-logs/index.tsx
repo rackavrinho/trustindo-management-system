@@ -59,7 +59,7 @@ export default function AuditLogs({
                             <option key={a}>{a}</option>
                         ))}
                     </select>
-                    <button className="rounded bg-primary px-4 py-2 text-primary-foreground">
+                    <button className="button-primary rounded px-4 py-2">
                         Terapkan
                     </button>
                 </form>

@@ -1,0 +1,33 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\Supplier;
+use App\Models\User;
+use App\Models\VendorPurchaseOrder;
+use App\Services\VendorPurchaseOrderAuthorization;
+
+class VendorPurchaseOrderPolicy
+{
+    public function __construct(private readonly VendorPurchaseOrderAuthorization $authorization) {}
+
+    public function viewAny(User $user): bool
+    {
+        return $this->authorization->canViewAny($user);
+    }
+
+    public function view(User $user, VendorPurchaseOrder $purchaseOrder): bool
+    {
+        return $this->authorization->canView($user, $purchaseOrder);
+    }
+
+    public function create(User $user): bool
+    {
+        return $this->authorization->canCreate($user);
+    }
+
+    public function createForSupplier(User $user, Supplier $supplier): bool
+    {
+        return $this->authorization->canCreateForSupplier($user, $supplier);
+    }
+}

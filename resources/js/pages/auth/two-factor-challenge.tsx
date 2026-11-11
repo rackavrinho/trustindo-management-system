@@ -64,8 +64,8 @@ export default function TwoFactorChallenge() {
                 >
                     {({ errors, processing, clearErrors }) => (
                         <>
-                            <div className="flex items-start gap-3 rounded-xl border border-[#dce6f4] bg-[#f5f8fd] p-4 text-left dark:border-[#33415f] dark:bg-[#18233d]">
-                                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#e4edf9] text-[#0b3b68] dark:bg-[#243453] dark:text-blue-200">
+                            <div className="flex items-start gap-3 rounded-xl border border-border bg-muted p-4 text-left">
+                                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
                                     {showRecoveryInput ? (
                                         <KeyRound className="size-4" />
                                     ) : (
@@ -73,12 +73,12 @@ export default function TwoFactorChallenge() {
                                     )}
                                 </span>
                                 <div>
-                                    <p className="text-sm font-semibold text-[#172238] dark:text-[#edf3ff]">
+                                    <p className="text-sm font-semibold text-foreground">
                                         {showRecoveryInput
                                             ? 'Akses dengan kode pemulihan'
                                             : 'Verifikasi identitas Anda'}
                                     </p>
-                                    <p className="mt-1 text-xs leading-5 text-[#657591] dark:text-[#aab8d0]">
+                                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
                                         {authConfigContent.description}
                                     </p>
                                 </div>
@@ -89,7 +89,7 @@ export default function TwoFactorChallenge() {
                                     <div className="grid gap-2">
                                         <Label
                                             htmlFor="recovery_code"
-                                            className="text-sm font-medium text-[#172238] dark:text-[#edf3ff]"
+                                            className="text-sm font-medium text-foreground"
                                         >
                                             Kode pemulihan
                                         </Label>
@@ -100,7 +100,7 @@ export default function TwoFactorChallenge() {
                                             placeholder="Masukkan kode pemulihan"
                                             autoFocus={showRecoveryInput}
                                             required
-                                            className="h-12 rounded-lg border-[#dce3ed] bg-[#f8fafc] px-4 text-sm tracking-wide shadow-none focus-visible:border-[#0b3b68] focus-visible:ring-[#0b3b68]/15 dark:border-[#33415f] dark:bg-[#111a2f]"
+                                            className="h-12 rounded-lg border-input bg-muted px-4 text-sm tracking-wide shadow-none focus-visible:border-primary focus-visible:ring-primary/15"
                                             autoComplete="off"
                                             spellCheck={false}
                                             autoCapitalize="none"
@@ -124,7 +124,7 @@ export default function TwoFactorChallenge() {
                                 <div className="flex flex-col items-center justify-center gap-4 text-center">
                                     <Label
                                         htmlFor="code"
-                                        className="text-sm font-medium text-[#172238] dark:text-[#edf3ff]"
+                                        className="text-sm font-medium text-foreground"
                                     >
                                         Kode autentikasi
                                     </Label>
@@ -156,7 +156,7 @@ export default function TwoFactorChallenge() {
                                                         <InputOTPSlot
                                                             key={index}
                                                             index={index}
-                                                            className="size-11 rounded-lg border-[#d3deed] bg-[#f8fafc] text-lg font-semibold text-[#142344] shadow-none first:rounded-lg last:rounded-lg sm:size-12 dark:border-[#33415f] dark:bg-[#111a2f] dark:text-white"
+                                                            className="size-11 rounded-lg border-input bg-muted text-lg font-semibold text-foreground shadow-none first:rounded-lg last:rounded-lg sm:size-12"
                                                         />
                                                     ),
                                                 )}
@@ -173,7 +173,7 @@ export default function TwoFactorChallenge() {
 
                             <Button
                                 type="submit"
-                                className="h-12 w-full rounded-lg bg-[#0b3b68] text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#084574] dark:text-white"
+                                className="h-12 w-full rounded-lg text-base font-semibold shadow-sm"
                                 disabled={
                                     processing ||
                                     (!showRecoveryInput &&
@@ -189,14 +189,14 @@ export default function TwoFactorChallenge() {
                             </Button>
 
                             <div className="flex flex-col items-center gap-3 text-center">
-                                <span className="text-xs text-[#7b8bab] dark:text-[#aab8d0]">
+                                <span className="text-xs text-muted-foreground">
                                     {showRecoveryInput
                                         ? 'Masih memiliki akses ke aplikasi autentikator?'
                                         : 'Tidak dapat menggunakan aplikasi autentikator?'}
                                 </span>
                                 <button
                                     type="button"
-                                    className="cursor-pointer rounded-sm text-sm font-semibold text-[#0755a0] underline decoration-[#9bb8dc] underline-offset-4 hover:text-[#0b3b68] focus-visible:ring-2 focus-visible:ring-[#0b3b68] focus-visible:outline-none disabled:cursor-wait dark:text-blue-300 dark:decoration-blue-700 dark:hover:text-blue-200"
+                                    className="cursor-pointer rounded-sm text-sm font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:text-primary/80 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-wait"
                                     disabled={processing}
                                     onClick={() =>
                                         toggleRecoveryMode(clearErrors)

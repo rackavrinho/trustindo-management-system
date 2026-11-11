@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Employees;
 
 use App\Models\User;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -89,11 +90,59 @@ class UpdateEmployeeRequest extends FormRequest
                         ->where('slug', '!=', 'super_admin')),
             ],
 
+            'module_access_action' => ['sometimes', 'required', 'string', Rule::in(['configure', 'update'])],
+            'module_access' => ['sometimes', 'array'],
+            'module_access.*' => [
+                'required',
+                'string',
+                'distinct',
+                Rule::in(array_keys(array_filter(
+                    config('module_access.modules', []),
+                    fn (array $module): bool => ($module['available'] ?? false) === true,
+                ))),
+            ],
+
             'password' => ['prohibited'],
             'password_confirmation' => ['prohibited'],
             'is_active' => ['prohibited'],
             'created_by' => ['prohibited'],
             'email_verified_at' => ['prohibited'],
         ];
+    }
+
+    /**
+     * Ensure the requested module-access operation matches the target's state.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $hasAction = $this->exists('module_access_action');
+            $hasModuleAccess = $this->exists('module_access');
+
+            if ($hasAction !== $hasModuleAccess) {
+                $missingField = $hasAction ? 'module_access' : 'module_access_action';
+                $validator->errors()->add($missingField, 'Aksi pembatas modul dan daftar modul harus dikirim bersama.');
+
+                return;
+            }
+
+            $action = $this->input('module_access_action');
+            if (! is_string($action)) {
+                return;
+            }
+
+            $employee = $this->route('user');
+            if (! $employee instanceof User) {
+                return;
+            }
+
+            if ($action === 'configure' && $employee->module_access_configured) {
+                $validator->errors()->add('module_access_action', 'Pembatas modul pengguna ini sudah dikonfigurasi.');
+            }
+
+            if ($action === 'update' && ! $employee->module_access_configured) {
+                $validator->errors()->add('module_access_action', 'Aktifkan pembatas modul melalui operasi konfigurasi terlebih dahulu.');
+            }
+        });
     }
 }

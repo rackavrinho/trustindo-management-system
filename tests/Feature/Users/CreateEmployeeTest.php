@@ -45,7 +45,13 @@ beforeEach(function () {
         'module' => 'users',
     ]);
 
-    $this->adminRole->permissions()->attach($permission->id);
+    $assignRoles = Permission::create([
+        'name' => 'Assign Roles',
+        'slug' => 'roles.assign',
+        'module' => 'roles',
+    ]);
+
+    $this->adminRole->permissions()->attach([$permission->id, $assignRoles->id]);
 
     $this->admin = User::factory()->create([
         'is_active' => true,
@@ -63,6 +69,8 @@ it('allows super admin to create an employee', function () {
             'department_id' => $this->department->id,
             'position_id' => $this->position->id,
             'role_ids' => [$this->staffRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => ['sales'],
             'is_active' => false,
             'created_by' => 999,
             'email_verified_at' => now()->toISOString(),
@@ -81,6 +89,42 @@ it('allows super admin to create an employee', function () {
         ->and($employee->hasRole('sales_staff'))->toBeTrue();
 });
 
+it('requires explicit role assignment permission before creating an employee', function () {
+    $this->adminRole->permissions()->detach(
+        Permission::query()->where('slug', 'roles.assign')->value('id')
+    );
+
+    $this->actingAs($this->admin)
+        ->post(route('settings.users.store'), [
+            'name' => 'No Role Authority',
+            'email' => 'no-role-authority@example.com',
+            'department_id' => $this->department->id,
+            'position_id' => $this->position->id,
+            'role_ids' => [$this->staffRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => [],
+        ])
+        ->assertForbidden();
+
+    $this->assertDatabaseMissing('users', ['email' => 'no-role-authority@example.com']);
+});
+
+it('rejects module keys outside the supported purchasing sales and accounting restrictions', function () {
+    $this->actingAs($this->admin)
+        ->post(route('settings.users.store'), [
+            'name' => 'Invalid Module',
+            'email' => 'invalid-module@example.com',
+            'department_id' => $this->department->id,
+            'position_id' => $this->position->id,
+            'role_ids' => [$this->staffRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => ['settings'],
+        ])
+        ->assertSessionHasErrors('module_access.0');
+
+    $this->assertDatabaseMissing('users', ['email' => 'invalid-module@example.com']);
+});
+
 it('rejects duplicate employee email addresses', function () {
     Notification::fake();
 
@@ -95,6 +139,8 @@ it('rejects duplicate employee email addresses', function () {
             'department_id' => $this->department->id,
             'position_id' => $this->position->id,
             'role_ids' => [$this->staffRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => ['sales'],
         ])
         ->assertSessionHasErrors('email');
 
@@ -119,6 +165,8 @@ it('prevents regular users from creating employees', function () {
             'department_id' => $this->department->id,
             'position_id' => $this->position->id,
             'role_ids' => [$this->staffRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => ['sales'],
         ])
         ->assertForbidden();
 
@@ -137,6 +185,8 @@ it('prevents assigning a system role through employee creation', function () {
             'department_id' => $this->department->id,
             'position_id' => $this->position->id,
             'role_ids' => [$this->adminRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => [],
         ])
         ->assertSessionHasErrors('role_ids.0');
 
@@ -157,6 +207,8 @@ it('prevents assigning the super admin role even if it is not marked as a system
             'department_id' => $this->department->id,
             'position_id' => $this->position->id,
             'role_ids' => [$this->adminRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => [],
         ])
         ->assertSessionHasErrors('role_ids.0');
 
@@ -182,6 +234,8 @@ it('rejects positions from another department', function () {
             'department_id' => $otherDepartment->id,
             'position_id' => $this->position->id,
             'role_ids' => [$this->staffRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => ['sales'],
         ])
         ->assertSessionHasErrors('position_id');
 
@@ -200,6 +254,8 @@ it('sends a password setup link to the new employee', function () {
             'department_id' => $this->department->id,
             'position_id' => $this->position->id,
             'role_ids' => [$this->staffRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => ['sales'],
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors()
@@ -230,6 +286,8 @@ it('records an audit log when super admin creates an employee', function () {
             'department_id' => $this->department->id,
             'position_id' => $this->position->id,
             'role_ids' => [$this->staffRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => ['sales'],
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors()
@@ -255,6 +313,8 @@ it('records an audit log when super admin creates an employee', function () {
             'position_id' => $this->position->id,
             'role_ids' => [$this->staffRole->id],
             'is_active' => true,
+            'module_access_configured' => true,
+            'module_access' => ['sales'],
         ])
         ->and(array_key_exists('password', $log->new_values))
         ->toBeFalse();
@@ -277,6 +337,8 @@ it('rolls back employee creation when audit logging fails', function () {
             'department_id' => $this->department->id,
             'position_id' => $this->position->id,
             'role_ids' => [$this->staffRole->id],
+            'module_access_action' => 'configure',
+            'module_access' => ['sales'],
         ])
         ->assertStatus(500);
 

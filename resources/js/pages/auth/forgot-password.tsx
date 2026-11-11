@@ -56,7 +56,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
                             <div className="my-6 flex items-center justify-start">
                                 <Button
                                     type="submit"
-                                    className="h-12 w-full dark:text-[#101529]"
+                                    className="h-12 w-full"
                                     disabled={processing}
                                     data-test="email-password-reset-link-button"
                                 >
@@ -74,9 +74,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
 
                 <div className="space-x-1 text-center text-sm text-muted-foreground">
                     <span>Kembali ke</span>
-                    <TextLink href={login()} className="dark:text-[#e8ecff]">
-                        halaman masuk
-                    </TextLink>
+                    <TextLink href={login()}>halaman masuk</TextLink>
                 </div>
             </div>
         </>

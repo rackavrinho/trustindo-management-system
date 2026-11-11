@@ -13,11 +13,15 @@ use App\Models\PaymentRequest;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\ServiceCompletionRecord;
+use App\Models\Supplier;
 use App\Models\SystemSetting;
 use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
+use App\Models\VendorGoodsReceipt;
 use App\Models\VendorInvoice;
+use App\Models\VendorPurchaseOrder;
+use App\Models\VendorQuotation;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -37,8 +41,28 @@ class AuditLogService
         'email',
         'position_id',
         'role_ids',
+        'module_access_configured',
+        'module_access',
         'is_active',
     ];
+
+    /** Record creation of a Supplier/Vendor without storing contact details in audit values. */
+    public function recordSupplierCreated(Supplier $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'supplier.created',
+            'new_values' => ['name' => $subject->name],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
 
     /**
      * Record an administrative action on a user.
@@ -430,6 +454,77 @@ class AuditLogService
             'new_values' => [
                 'invoice_uuid' => $subject->invoice_uuid,
                 'department_id' => $subject->department_id,
+                'status' => $subject->status,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record a Vendor Quotation draft without auditing its quoted amount or notes. */
+    public function recordVendorQuotationDraftCreated(VendorQuotation $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'vendor_quotation.draft_created',
+            'new_values' => [
+                'quotation_uuid' => $subject->quotation_uuid,
+                'supplier_id' => $subject->supplier_id,
+                'status' => $subject->status,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record PO draft metadata without recording financial amounts or item details. */
+    public function recordVendorPurchaseOrderDraftCreated(VendorPurchaseOrder $subject, User $actor, int $itemCount, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'vendor_purchase_order.draft_created',
+            'new_values' => [
+                'purchase_order_uuid' => $subject->purchase_order_uuid,
+                'supplier_id' => $subject->supplier_id,
+                'vendor_quotation_id' => $subject->vendor_quotation_id,
+                'department_id' => $subject->department_id,
+                'item_count' => $itemCount,
+                'status' => $subject->status,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record receipt draft metadata without recording item quantities or notes. */
+    public function recordVendorGoodsReceiptDraftCreated(VendorGoodsReceipt $subject, User $actor, int $itemCount, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'goods_receipt.draft_created',
+            'new_values' => [
+                'receipt_uuid' => $subject->receipt_uuid,
+                'vendor_purchase_order_id' => $subject->vendor_purchase_order_id,
+                'purchase_order_uuid' => $subject->purchase_order_uuid_snapshot,
+                'item_count' => $itemCount,
                 'status' => $subject->status,
             ],
             'ip_address' => $request?->ip(),

@@ -47,7 +47,7 @@ export default function Login({ status, canResetPassword }: Props) {
                             <div className="grid gap-2">
                                 <Label
                                     htmlFor="email"
-                                    className="text-[15px] font-medium text-[#172238] sm:text-base"
+                                    className="text-[15px] font-medium text-foreground sm:text-base"
                                 >
                                     Alamat Email
                                 </Label>
@@ -64,7 +64,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                     aria-describedby={
                                         errors.email ? 'email-error' : undefined
                                     }
-                                    className="h-14 rounded-lg border-[#dce3ed] bg-[#f0f1f3] px-4 text-[15px] shadow-none placeholder:text-[#7b8798] focus-visible:border-[#0b3b68] focus-visible:ring-[#0b3b68]/15 sm:text-base"
+                                    className="h-14 rounded-lg border-input bg-muted px-4 text-[15px] shadow-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/15 sm:text-base"
                                     placeholder="Masukkan alamat email"
                                 />
                                 <InputError
@@ -78,7 +78,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                 <div className="flex items-center">
                                     <Label
                                         htmlFor="password"
-                                        className="text-[15px] font-medium text-[#172238] sm:text-base"
+                                        className="text-[15px] font-medium text-foreground sm:text-base"
                                     >
                                         Kata Sandi
                                     </Label>
@@ -95,7 +95,7 @@ export default function Login({ status, canResetPassword }: Props) {
                                             ? 'password-error'
                                             : undefined
                                     }
-                                    className="h-14 rounded-lg border-[#dce3ed] bg-[#f0f1f3] px-4 pr-12 text-[15px] shadow-none placeholder:text-[#7b8798] focus-visible:border-[#0b3b68] focus-visible:ring-[#0b3b68]/15 sm:text-base"
+                                    className="h-14 rounded-lg border-input bg-muted px-4 pr-12 text-[15px] shadow-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/15 sm:text-base"
                                     placeholder="Masukkan kata sandi"
                                 />
                                 <InputError
@@ -110,11 +110,11 @@ export default function Login({ status, canResetPassword }: Props) {
                                     <Checkbox
                                         id="remember"
                                         name="remember"
-                                        className="size-5 border-[#aab8d0]"
+                                        className="size-5 border-input"
                                     />
                                     <Label
                                         htmlFor="remember"
-                                        className="text-sm text-[#3d4b69]"
+                                        className="text-sm text-muted-foreground"
                                     >
                                         Ingat saya
                                     </Label>
@@ -123,7 +123,7 @@ export default function Login({ status, canResetPassword }: Props) {
 
                             <Button
                                 type="submit"
-                                className="h-14 w-full rounded-lg bg-[#0b3b68] text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#084574]"
+                                className="h-14 w-full rounded-lg text-base font-semibold shadow-sm"
                                 disabled={processing}
                                 data-test="login-button"
                             >
@@ -139,7 +139,7 @@ export default function Login({ status, canResetPassword }: Props) {
                             <div className="flex justify-center">
                                 <TextLink
                                     href={request()}
-                                    className="text-[15px] font-semibold text-[#0755a0] hover:text-[#0b3b68]"
+                                    className="text-[15px] font-semibold text-primary hover:text-primary/80"
                                 >
                                     Lupa Password?
                                 </TextLink>

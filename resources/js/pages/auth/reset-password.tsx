@@ -105,7 +105,7 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
 
                         <Button
                             type="submit"
-                            className="h-12 w-full dark:text-[#101529]"
+                            className="h-12 w-full"
                             disabled={processing}
                             data-test="reset-password-button"
                         >
@@ -121,9 +121,7 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
             </Form>
             <p className="mt-6 text-center text-sm text-muted-foreground">
                 Tautan kedaluwarsa atau tidak valid?{' '}
-                <TextLink href={request()} className="dark:text-[#e8ecff]">
-                    Minta tautan baru
-                </TextLink>
+                <TextLink href={request()}>Minta tautan baru</TextLink>
             </p>
         </>
     );

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountingCustomerInvoiceController;
+use App\Http\Controllers\ApprovedPurchaseRequestController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BankMovementReferenceController;
 use App\Http\Controllers\CompanyBankAccountController;
@@ -10,12 +11,17 @@ use App\Http\Controllers\CustomerPurchaseOrderController;
 use App\Http\Controllers\DeliveryNoteController;
 use App\Http\Controllers\PaymentRequestController;
 use App\Http\Controllers\PurchaseRequestController;
+use App\Http\Controllers\PurchasingVendorInvoiceController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\ServiceCompletionController;
+use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\TradingCalculationController;
 use App\Http\Controllers\TruckingCalculationController;
 use App\Http\Controllers\UserManagementController;
+use App\Http\Controllers\VendorGoodsReceiptController;
 use App\Http\Controllers\VendorInvoiceController;
+use App\Http\Controllers\VendorPurchaseOrderController;
+use App\Http\Controllers\VendorQuotationController;
 use App\Http\Controllers\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -23,6 +29,36 @@ Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
+    Route::prefix('purchasing/suppliers')->name('purchasing.suppliers.')->group(function () {
+        Route::get('/', [SupplierController::class, 'index'])->name('index');
+        Route::get('/create', [SupplierController::class, 'create'])->name('create');
+        Route::post('/', [SupplierController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{supplier}', [SupplierController::class, 'show'])->whereNumber('supplier')->name('show');
+    });
+    Route::prefix('purchasing/vendor-quotations')->name('purchasing.vendor-quotations.')->group(function () {
+        Route::get('/', [VendorQuotationController::class, 'index'])->name('index');
+        Route::get('/create', [VendorQuotationController::class, 'create'])->name('create');
+        Route::post('/', [VendorQuotationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{vendorQuotation}', [VendorQuotationController::class, 'show'])->whereNumber('vendorQuotation')->name('show');
+    });
+    Route::prefix('purchasing/vendor-purchase-orders')->name('purchasing.vendor-purchase-orders.')->group(function () {
+        Route::get('/', [VendorPurchaseOrderController::class, 'index'])->name('index');
+        Route::get('/create', [VendorPurchaseOrderController::class, 'create'])->name('create');
+        Route::post('/', [VendorPurchaseOrderController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{vendorPurchaseOrder}', [VendorPurchaseOrderController::class, 'show'])->whereNumber('vendorPurchaseOrder')->name('show');
+    });
+    Route::prefix('purchasing/goods-receipts')->name('purchasing.goods-receipts.')->group(function () {
+        Route::get('/', [VendorGoodsReceiptController::class, 'index'])->name('index');
+        Route::get('/create', [VendorGoodsReceiptController::class, 'create'])->name('create');
+        Route::post('/', [VendorGoodsReceiptController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{goodsReceipt}', [VendorGoodsReceiptController::class, 'show'])->whereNumber('goodsReceipt')->name('show');
+    });
+    Route::get('purchasing/approved-purchase-requests', [ApprovedPurchaseRequestController::class, 'index'])
+        ->name('purchasing.approved-purchase-requests.index');
+    Route::prefix('purchasing/vendor-invoices')->name('purchasing.vendor-invoices.')->group(function () {
+        Route::get('/', [PurchasingVendorInvoiceController::class, 'index'])->name('index');
+        Route::get('/{vendorInvoice}', [PurchasingVendorInvoiceController::class, 'show'])->whereNumber('vendorInvoice')->name('show');
+    });
     Route::get('ai', [WorkspaceController::class, 'ai'])->name('workspace.ai');
     Route::get('perusahaan/profil', [WorkspaceController::class, 'company'])->name('workspace.company');
     Route::put('perusahaan/profil', [WorkspaceController::class, 'updateCompany'])->middleware('throttle:10,1')->name('workspace.company.update');
@@ -33,6 +69,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('settings.users.store');
     Route::get('/settings/users', [UserManagementController::class, 'index'])
         ->name('settings.users.index');
+    Route::get('/settings/users/create', [UserManagementController::class, 'create'])
+        ->name('settings.users.create');
     Route::get('/settings/users/{user}', [UserManagementController::class, 'show'])
         ->name('settings.users.show');
     Route::put('/settings/users/{user}', [UserManagementController::class, 'update'])

@@ -170,7 +170,6 @@ function TemplateEditor({ template, versions, canEdit }: Props) {
                                     form.processing ||
                                     (!form.isDirty && template.version > 0)
                                 }
-                                className="dark:text-[#101529]"
                             >
                                 {form.processing ? (
                                     <Spinner />

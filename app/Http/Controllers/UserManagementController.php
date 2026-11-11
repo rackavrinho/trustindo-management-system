@@ -22,6 +22,14 @@ use Throwable;
 
 class UserManagementController extends Controller
 {
+    /** Display the employee account creation form. */
+    public function create(): Response
+    {
+        Gate::authorize('create', User::class);
+
+        return Inertia::render('settings/users/create', $this->options());
+    }
+
     /**
      * Display a paginated list of users.
      */
@@ -31,31 +39,35 @@ class UserManagementController extends Controller
 
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
+            'department' => ['nullable', 'integer', 'exists:departments,id'],
+            'role' => ['nullable', 'integer', 'exists:roles,id'],
+            'status' => ['nullable', 'in:active,inactive'],
         ]);
 
         $search = trim((string) ($validated['search'] ?? ''));
+        $department = $validated['department'] ?? null;
+        $roleId = $validated['role'] ?? null;
+        $status = $validated['status'] ?? '';
 
         $users = User::query()
-            ->select([
-                'id',
-                'name',
-                'email',
-                'position_id',
-                'is_active',
-                'email_verified_at',
-                'created_at',
-            ])
             ->with([
                 'position:id,name,department_id',
                 'position.department:id,name',
                 'roles:id,name,slug',
+                'roles.permissions:id,name,slug',
             ])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->whereLike('name', "%{$search}%")
-                        ->orWhereLike('email', "%{$search}%");
+                        ->orWhereLike('email', "%{$search}%")
+                        ->orWhereHas('position', fn ($position) => $position->whereLike('name', "%{$search}%"))
+                        ->orWhereHas('roles', fn ($roles) => $roles->whereLike('name', "%{$search}%"))
+                        ->orWhereHas('roles.permissions', fn ($permissions) => $permissions->whereLike('name', "%{$search}%")->orWhereLike('slug', "%{$search}%"));
                 });
             })
+            ->when($department, fn ($query) => $query->whereHas('position.department', fn ($departments) => $departments->whereKey($department)))
+            ->when($roleId, fn ($query) => $query->whereHas('roles', fn ($roles) => $roles->whereKey($roleId)))
+            ->when($status !== '', fn ($query) => $query->where('is_active', $status === 'active'))
             ->orderByDesc('id')
             ->paginate(10)
             ->withQueryString()
@@ -73,16 +85,29 @@ class UserManagementController extends Controller
                     ])->values()->all(),
                     'is_active' => $user->is_active,
                     'is_email_verified' => $user->email_verified_at !== null,
+                    'access' => $user->moduleAccessSummary(),
+                    'last_active_at' => null,
+                    'can_update' => Gate::allows('update', $user) && Gate::allows('assignRoles', $user),
+                    'can_deactivate' => $user->is_active
+                        ? Gate::allows('deactivate', $user)
+                        : Gate::allows('reactivate', $user),
                     'created_at' => $user->created_at,
                 ];
             });
 
+        $canCreate = $request->user()?->can('create', User::class) ?? false;
+
         return Inertia::render('settings/users/index', [
-            ...$this->options(),
-            'canCreate' => $request->user()?->can('create', User::class) ?? false,
+            'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
+            'filterRoles' => Role::query()->orderBy('name')->get(['id', 'name']),
+            'canCreate' => $canCreate,
+            'createOptions' => $canCreate ? $this->options() : null,
             'users' => $users,
             'filters' => [
                 'search' => $search,
+                'department' => (string) ($department ?? ''),
+                'role' => (string) ($roleId ?? ''),
+                'status' => $status,
             ],
         ]);
     }
@@ -109,6 +134,7 @@ class UserManagementController extends Controller
             ])->save();
 
             $user->roles()->sync($data['role_ids']);
+            $user->configureModuleAccess($data['module_access']);
 
             $auditLogService->recordUserAction(
                 subject: $user,
@@ -125,6 +151,8 @@ class UserManagementController extends Controller
                         ->values()
                         ->all(),
                     'is_active' => $user->is_active,
+                    'module_access_configured' => true,
+                    'module_access' => $user->moduleAccessModules(),
                 ],
                 request: $request,
             );
@@ -190,6 +218,8 @@ class UserManagementController extends Controller
                     'name' => $role->name,
                     'slug' => $role->slug,
                 ])->values()->all(),
+                'module_access_configured' => (bool) $user->module_access_configured,
+                'module_access' => $user->moduleAccessModules(),
                 'is_active' => $user->is_active,
                 'is_email_verified' => $user->email_verified_at !== null,
                 'creator' => $user->creator ? [
@@ -212,6 +242,8 @@ class UserManagementController extends Controller
         $emailChanged = DB::transaction(function () use ($user, $data, $request, $auditLogService) {
             $user->refresh();
 
+            $moduleAccessAction = $data['module_access_action'] ?? null;
+
             $oldValues = [
                 'name' => $user->name,
                 'email' => $user->email,
@@ -222,6 +254,10 @@ class UserManagementController extends Controller
                     ->sort()
                     ->values()
                     ->all(),
+                'module_access_configured' => (bool) $user->module_access_configured,
+                'module_access' => $user->module_access_configured
+                    ? $user->moduleAccessModules()
+                    : null,
             ];
 
             $emailChanged = $user->email !== $data['email'];
@@ -237,6 +273,10 @@ class UserManagementController extends Controller
 
             $user->roles()->sync($data['role_ids']);
 
+            if (is_string($moduleAccessAction)) {
+                $user->configureModuleAccess($data['module_access']);
+            }
+
             $newValues = [
                 'name' => $user->name,
                 'email' => $user->email,
@@ -247,6 +287,10 @@ class UserManagementController extends Controller
                     ->sort()
                     ->values()
                     ->all(),
+                'module_access_configured' => (bool) $user->module_access_configured,
+                'module_access' => is_string($moduleAccessAction)
+                    ? $user->moduleAccessModules()
+                    : $oldValues['module_access'],
             ];
 
             $changedOldValues = [];
@@ -409,6 +453,42 @@ class UserManagementController extends Controller
             'departments' => Department::query()->where('is_active', true)->get(['id', 'name']),
             'positions' => Position::query()->where('is_active', true)->get(['id', 'name', 'department_id']),
             'roles' => Role::query()->where('is_system', false)->where('slug', '!=', 'super_admin')->get(['id', 'name']),
+            'moduleAccessModules' => $this->moduleAccessOptions(),
         ];
+    }
+
+    /** @return list<array{key: string, label: string, description: string, available: bool}> */
+    private function moduleAccessOptions(): array
+    {
+        $configuredModules = config('module_access.modules', []);
+
+        if (! is_array($configuredModules)) {
+            return [];
+        }
+
+        $options = [];
+
+        foreach ($configuredModules as $key => $module) {
+            if (! is_string($key) || ! is_array($module)) {
+                continue;
+            }
+
+            $label = $module['label'] ?? null;
+            $description = $module['description'] ?? null;
+            $available = $module['available'] ?? null;
+
+            if (! is_string($label) || ! is_string($description) || ! is_bool($available)) {
+                continue;
+            }
+
+            $options[] = [
+                'key' => $key,
+                'label' => $label,
+                'description' => $description,
+                'available' => $available,
+            ];
+        }
+
+        return $options;
     }
 }
