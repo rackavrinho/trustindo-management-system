@@ -10,7 +10,17 @@ type Item = {
     unit: string;
     estimated_unit_price: string;
 };
-type FormData = { description: string; items: Item[] };
+type CustomerPurchaseOrder = {
+    id: number;
+    external_po_number: string;
+    po_date: string;
+    customer_name: string;
+};
+type FormData = {
+    description: string;
+    items: Item[];
+    customer_purchase_order_ids: number[];
+};
 const newItem = (): Item => ({
     description: '',
     quantity: '1',
@@ -18,8 +28,16 @@ const newItem = (): Item => ({
     estimated_unit_price: '0.00',
 });
 
-export default function PurchaseRequestCreate() {
-    const form = useForm<FormData>({ description: '', items: [newItem()] });
+export default function PurchaseRequestCreate({
+    customerPurchaseOrders,
+}: {
+    customerPurchaseOrders: CustomerPurchaseOrder[];
+}) {
+    const form = useForm<FormData>({
+        description: '',
+        items: [newItem()],
+        customer_purchase_order_ids: [],
+    });
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.post('/accounting/purchase-requests', { preserveScroll: true });
@@ -65,6 +83,61 @@ export default function PurchaseRequestCreate() {
                         }
                     />
                 </Field>
+                {customerPurchaseOrders.length > 0 && (
+                    <fieldset className="space-y-2">
+                        <legend className="label">
+                            Referensi Customer PO Trading (opsional)
+                        </legend>
+                        <p className="text-xs text-muted-foreground">
+                            Pilih referensi secara manual. Dokumen dan nilai
+                            Purchase Request tidak dibuat dari Customer PO.
+                        </p>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                            {customerPurchaseOrders.map((purchaseOrder) => (
+                                <label
+                                    key={purchaseOrder.id}
+                                    className="flex items-start gap-2 rounded-lg border border-divider p-3 text-sm"
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.customer_purchase_order_ids.includes(
+                                            purchaseOrder.id,
+                                        )}
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'customer_purchase_order_ids',
+                                                event.target.checked
+                                                    ? [
+                                                          ...form.data
+                                                              .customer_purchase_order_ids,
+                                                          purchaseOrder.id,
+                                                      ]
+                                                    : form.data.customer_purchase_order_ids.filter(
+                                                          (id) =>
+                                                              id !==
+                                                              purchaseOrder.id,
+                                                      ),
+                                            )
+                                        }
+                                    />
+                                    <span>
+                                        {purchaseOrder.external_po_number} ·{' '}
+                                        {purchaseOrder.customer_name} ·{' '}
+                                        {purchaseOrder.po_date}
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
+                        {form.errors.customer_purchase_order_ids && (
+                            <p
+                                className="text-sm text-destructive"
+                                role="alert"
+                            >
+                                {form.errors.customer_purchase_order_ids}
+                            </p>
+                        )}
+                    </fieldset>
+                )}
                 <fieldset className="space-y-4">
                     <legend className="label mb-3">Item kebutuhan</legend>
                     {form.data.items.map((item, index) => (

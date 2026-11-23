@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
@@ -56,5 +57,11 @@ class VendorPurchaseOrder extends Model
     public function goodsReceipts(): HasMany
     {
         return $this->hasMany(VendorGoodsReceipt::class);
+    }
+
+    /** @return BelongsToMany<CustomerPurchaseOrder, $this> */
+    public function customerPurchaseOrders(): BelongsToMany
+    {
+        return $this->belongsToMany(CustomerPurchaseOrder::class, 'customer_purchase_order_vendor_purchase_order')->withTimestamps();
     }
 }

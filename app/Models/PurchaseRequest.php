@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
@@ -34,5 +35,11 @@ class PurchaseRequest extends Model
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseRequestItem::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /** @return BelongsToMany<CustomerPurchaseOrder, $this> */
+    public function customerPurchaseOrders(): BelongsToMany
+    {
+        return $this->belongsToMany(CustomerPurchaseOrder::class, 'customer_purchase_order_purchase_request')->withTimestamps();
     }
 }

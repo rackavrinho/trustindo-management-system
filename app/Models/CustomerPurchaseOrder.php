@@ -44,4 +44,16 @@ class CustomerPurchaseOrder extends Model
             ->withPivot(['quotation_snapshot', 'amount_difference'])
             ->withTimestamps();
     }
+
+    /** @return BelongsToMany<PurchaseRequest, $this> */
+    public function purchaseRequests(): BelongsToMany
+    {
+        return $this->belongsToMany(PurchaseRequest::class, 'customer_purchase_order_purchase_request')->withTimestamps();
+    }
+
+    /** @return BelongsToMany<VendorPurchaseOrder, $this> */
+    public function vendorPurchaseOrders(): BelongsToMany
+    {
+        return $this->belongsToMany(VendorPurchaseOrder::class, 'customer_purchase_order_vendor_purchase_order')->withTimestamps();
+    }
 }

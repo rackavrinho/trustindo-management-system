@@ -203,6 +203,12 @@ class RbacSeeder extends Seeder
                     'description' => 'Membuat draft Purchase Request pada departemen pengguna',
                 ],
                 [
+                    'name' => 'Reference Trading Customer POs in Purchase Requests',
+                    'slug' => 'purchase_requests.customer_po_reference',
+                    'module' => 'purchase_requests',
+                    'description' => 'Memilih ringkasan Customer PO Trading sebagai referensi manual Purchase Request',
+                ],
+                [
                     'name' => 'View Approved Purchase Requests in Purchasing',
                     'slug' => 'purchasing.approved_purchase_requests.view',
                     'module' => 'purchasing',
@@ -225,6 +231,12 @@ class RbacSeeder extends Seeder
                     'slug' => 'vendor_purchase_orders.create',
                     'module' => 'vendor_purchase_orders',
                     'description' => 'Membuat draft Purchase Order pada Purchasing',
+                ],
+                [
+                    'name' => 'Reference Trading Customer POs in Vendor Purchase Orders',
+                    'slug' => 'vendor_purchase_orders.customer_po_reference',
+                    'module' => 'vendor_purchase_orders',
+                    'description' => 'Memilih ringkasan Customer PO Trading sebagai referensi manual Vendor Purchase Order',
                 ],
                 [
                     'name' => 'View Goods Receipt Drafts',
@@ -375,6 +387,7 @@ class RbacSeeder extends Seeder
             $superAdminAccountingPermissionSlugs = [
                 'purchase_requests.view',
                 'purchase_requests.create',
+                'purchase_requests.customer_po_reference',
                 'payment_requests.view',
                 'payment_requests.create',
                 'accounting_accounts.view',
@@ -393,6 +406,7 @@ class RbacSeeder extends Seeder
                 'purchasing.approved_purchase_requests.view',
                 'vendor_purchase_orders.view',
                 'vendor_purchase_orders.create',
+                'vendor_purchase_orders.customer_po_reference',
                 'goods_receipts.view',
                 'goods_receipts.create',
                 'purchasing.vendor_invoices.view',

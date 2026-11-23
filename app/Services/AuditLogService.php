@@ -572,6 +572,28 @@ class AuditLogService
         ]);
     }
 
+    /**
+     * Record manual document references using identifiers only.
+     *
+     * @param  list<int>  $customerPoIds
+     */
+    public function recordCustomerPurchaseOrderReferencesLinked(PurchaseRequest|VendorPurchaseOrder $subject, string $action, array $customerPoIds, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists || ! in_array($action, ['purchase_request.customer_pos_linked', 'vendor_purchase_order.customer_pos_linked'], true)) {
+            throw new InvalidArgumentException('Unsupported Customer PO reference audit event.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => $action,
+            'new_values' => ['customer_purchase_order_ids' => array_map('intval', $customerPoIds)],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
     /** Record receipt draft metadata without recording item quantities or notes. */
     public function recordVendorGoodsReceiptDraftCreated(VendorGoodsReceipt $subject, User $actor, int $itemCount, ?Request $request = null): AuditLog
     {

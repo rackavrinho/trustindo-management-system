@@ -11,6 +11,12 @@ type Item = {
     unit_price: string;
     line_total: string;
 };
+type CustomerPurchaseOrder = {
+    id: number;
+    external_po_number: string;
+    po_date: string;
+    customer_name: string;
+};
 type PurchaseOrder = {
     id: number;
     purchase_order_uuid: string;
@@ -25,6 +31,7 @@ type PurchaseOrder = {
     status: string;
     created_at: string;
     items: Item[];
+    customer_purchase_orders: CustomerPurchaseOrder[];
 };
 export default function VendorPurchaseOrderShow({
     purchaseOrder,
@@ -82,6 +89,27 @@ export default function VendorPurchaseOrderShow({
                     </div>
                 ))}
             </section>
+            {purchaseOrder.customer_purchase_orders.length > 0 && (
+                <section className="panel space-y-3 p-5">
+                    <h2 className="font-semibold">
+                        Referensi Customer PO Trading
+                    </h2>
+                    <ul className="space-y-2 text-sm">
+                        {purchaseOrder.customer_purchase_orders.map(
+                            (customerPo) => (
+                                <li
+                                    key={customerPo.id}
+                                    className="rounded-lg border border-divider p-3"
+                                >
+                                    {customerPo.external_po_number} ·{' '}
+                                    {customerPo.customer_name} ·{' '}
+                                    {customerPo.po_date}
+                                </li>
+                            ),
+                        )}
+                    </ul>
+                </section>
+            )}
             <section className="panel p-4 sm:p-5">
                 <h2 className="mb-4 font-semibold">Rincian item</h2>
                 <div

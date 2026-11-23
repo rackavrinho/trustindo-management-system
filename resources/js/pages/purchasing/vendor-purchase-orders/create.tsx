@@ -14,6 +14,12 @@ type VendorQuotation = {
     quotation_date: string;
     currency: string;
 };
+type CustomerPurchaseOrder = {
+    id: number;
+    external_po_number: string;
+    po_date: string;
+    customer_name: string;
+};
 type Item = {
     description: string;
     quantity: string;
@@ -28,10 +34,12 @@ function localDate(): string {
 export default function VendorPurchaseOrderCreate({
     suppliers,
     vendorQuotations,
+    customerPurchaseOrders,
     hasSuppliers,
 }: {
     suppliers: Supplier[];
     vendorQuotations: VendorQuotation[];
+    customerPurchaseOrders: CustomerPurchaseOrder[];
     hasSuppliers: boolean;
 }) {
     const form = useForm({
@@ -40,6 +48,7 @@ export default function VendorPurchaseOrderCreate({
         draft_date: localDate(),
         currency: 'IDR',
         notes: '',
+        customer_purchase_order_ids: [] as number[],
         items: [
             { description: '', quantity: '1', unit: 'unit', unit_price: '' },
         ] as Item[],
@@ -185,6 +194,61 @@ export default function VendorPurchaseOrderCreate({
                             />
                         </Field>
                     </div>
+                    {customerPurchaseOrders.length > 0 && (
+                        <fieldset className="space-y-2 border-t border-divider pt-5">
+                            <legend className="label">
+                                Referensi Customer PO Trading (opsional)
+                            </legend>
+                            <p className="text-xs text-muted-foreground">
+                                Pilih referensi secara manual. Customer PO tidak
+                                membuat PO Vendor atau menyalin nilai/item.
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                                {customerPurchaseOrders.map((purchaseOrder) => (
+                                    <label
+                                        key={purchaseOrder.id}
+                                        className="flex items-start gap-2 rounded-lg border border-divider p-3 text-sm"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={form.data.customer_purchase_order_ids.includes(
+                                                purchaseOrder.id,
+                                            )}
+                                            onChange={(event) =>
+                                                form.setData(
+                                                    'customer_purchase_order_ids',
+                                                    event.target.checked
+                                                        ? [
+                                                              ...form.data
+                                                                  .customer_purchase_order_ids,
+                                                              purchaseOrder.id,
+                                                          ]
+                                                        : form.data.customer_purchase_order_ids.filter(
+                                                              (id) =>
+                                                                  id !==
+                                                                  purchaseOrder.id,
+                                                          ),
+                                                )
+                                            }
+                                        />
+                                        <span>
+                                            {purchaseOrder.external_po_number} ·{' '}
+                                            {purchaseOrder.customer_name} ·{' '}
+                                            {purchaseOrder.po_date}
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                            {form.errors.customer_purchase_order_ids && (
+                                <p
+                                    className="text-sm text-destructive"
+                                    role="alert"
+                                >
+                                    {form.errors.customer_purchase_order_ids}
+                                </p>
+                            )}
+                        </fieldset>
+                    )}
                     <section className="space-y-4 border-t border-divider pt-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
