@@ -20,6 +20,7 @@ class Quotation extends Model
             'source_snapshot' => 'array',
             'price_snapshot' => 'array',
             'total_amount' => 'decimal:2',
+            'released_at' => 'immutable_datetime',
         ];
     }
 
@@ -45,6 +46,12 @@ class Quotation extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function releaser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'released_by');
     }
 
     /** @return BelongsToMany<CustomerPurchaseOrder, $this, CustomerPurchaseOrderQuotation> */

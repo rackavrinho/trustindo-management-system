@@ -129,6 +129,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [QuotationController::class, 'index'])->name('index');
         Route::get('/create', [QuotationController::class, 'create'])->name('create');
         Route::post('/', [QuotationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::post('/{quotation}/release', [QuotationController::class, 'release'])->middleware('throttle:10,1')->name('release');
         Route::get('/{quotation}', [QuotationController::class, 'show'])->whereNumber('quotation')->name('show');
     });
     Route::prefix('sales/customer-pos')->name('sales.customer-pos.')->group(function () {

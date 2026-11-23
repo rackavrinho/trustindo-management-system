@@ -25,6 +25,11 @@ class QuotationPolicy
         return $this->authorization->canCreate($user);
     }
 
+    public function release(User $user, Quotation $quotation): bool
+    {
+        return $this->authorization->canRelease($user, $quotation);
+    }
+
     public function update(User $user, Quotation $quotation): bool
     {
         return false;

@@ -24,6 +24,7 @@ use App\Models\VendorGoodsReceipt;
 use App\Models\VendorInvoice;
 use App\Models\VendorPurchaseOrder;
 use App\Models\VendorQuotation;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -323,6 +324,31 @@ class AuditLogService
                 'trading_calculation_id' => $subject->trading_calculation_id,
                 'status' => $subject->status,
                 'total_amount' => $subject->total_amount,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record the draft-to-released transition using only required identifiers and state. */
+    public function recordQuotationReleased(Quotation $subject, User $actor, string $previousStatus, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists || $previousStatus !== 'draft' || $subject->status !== 'released') {
+            throw new InvalidArgumentException('Quotation release audit requires a persisted draft-to-released transition.');
+        }
+
+        $releasedAt = $subject->getRawOriginal('released_at');
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'quotation.released',
+            'old_values' => ['status' => $previousStatus],
+            'new_values' => [
+                'quotation_id' => $subject->getKey(),
+                'status' => $subject->status,
+                'released_at' => $releasedAt === null ? null : CarbonImmutable::parse((string) $releasedAt)->toISOString(),
             ],
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,

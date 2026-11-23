@@ -88,6 +88,11 @@ function quotationPermissions(): array
     return ['quotations.view', 'quotations.create'];
 }
 
+function quotationReleasePermissions(): array
+{
+    return ['quotations.view', 'quotations.release'];
+}
+
 function tradingSourcePermissions(): array
 {
     return ['trading_calculations.view', 'trading_calculations.create'];
@@ -138,6 +143,175 @@ it('creates a draft from a trucking snapshot and preserves its price snapshot', 
         ->and($quotation->total_amount)->toBe('150000.00')
         ->and($quotation->price_snapshot['markup_percent'])->toBe('50.0000')
         ->and($quotation->source_snapshot['cost_breakdown_snapshot']['items'][0]['line_total'])->toBe('100000.00');
+});
+
+it('releases a trading quotation once and records actor time and the exact state transition', function () {
+    $actor = quotationUser(array_merge(quotationPermissions(), tradingSourcePermissions(), ['quotations.release']), 'SALES');
+    $customer = quotationCustomer('Release Trading Customer');
+    $source = quotationTradingSource($customer, $actor);
+
+    $this->actingAs($actor)->post(route('sales.quotations.store'), [
+        'source_type' => 'trading',
+        'source_id' => $source->id,
+        'customer_id' => $customer->id,
+        'title' => 'Trading release draft',
+    ])->assertRedirect();
+
+    $quotation = Quotation::query()->firstOrFail();
+    expect($quotation->status)->toBe('draft');
+
+    $this->actingAs($actor)->get(route('sales.quotations.show', $quotation))
+        ->assertInertia(fn ($page) => $page->where('canRelease', true)
+            ->where('quotation.status', 'draft')
+            ->where('quotation.released_at', null));
+
+    $this->actingAs($actor)->post(route('sales.quotations.release', $quotation))
+        ->assertRedirect(route('sales.quotations.show', $quotation));
+
+    $quotation->refresh();
+    $this->actingAs($actor)->get(route('sales.quotations.show', $quotation))
+        ->assertInertia(fn ($page) => $page->where('canRelease', true)
+            ->where('quotation.status', 'released')
+            ->where('quotation.released_by', $actor->name));
+    $audit = AuditLog::query()->where('action', 'quotation.released')->firstOrFail();
+    expect($quotation->status)->toBe('released')
+        ->and($quotation->released_by)->toBe($actor->id)
+        ->and($quotation->released_at)->not->toBeNull()
+        ->and($audit->actor_id)->toBe($actor->id)
+        ->and($audit->subject_id)->toBe($quotation->id)
+        ->and($audit->old_values)->toBe(['status' => 'draft'])
+        ->and($audit->new_values['quotation_id'])->toBe($quotation->id)
+        ->and($audit->new_values['status'])->toBe('released')
+        ->and($audit->new_values['released_at'])->toBe($quotation->released_at->toISOString());
+
+    $countsBeforeRepeat = [
+        'release_audit' => AuditLog::query()->where('action', 'quotation.released')->count(),
+        'customer_pos' => DB::table('customer_purchase_orders')->count(),
+        'purchase_requests' => DB::table('purchase_requests')->count(),
+        'vendor_purchase_orders' => DB::table('vendor_purchase_orders')->count(),
+        'schedules' => DB::table('operational_schedules')->count(),
+        'customer_invoices' => DB::table('customer_invoices')->count(),
+    ];
+    expect($countsBeforeRepeat['customer_pos'])->toBe(0)
+        ->and($countsBeforeRepeat['purchase_requests'])->toBe(0)
+        ->and($countsBeforeRepeat['vendor_purchase_orders'])->toBe(0)
+        ->and($countsBeforeRepeat['schedules'])->toBe(0)
+        ->and($countsBeforeRepeat['customer_invoices'])->toBe(0);
+
+    $this->actingAs($actor)->post(route('sales.quotations.release', $quotation))
+        ->assertRedirect(route('sales.quotations.show', $quotation));
+
+    expect(AuditLog::query()->where('action', 'quotation.released')->count())->toBe($countsBeforeRepeat['release_audit'])
+        ->and(DB::table('customer_purchase_orders')->count())->toBe($countsBeforeRepeat['customer_pos'])
+        ->and(DB::table('purchase_requests')->count())->toBe($countsBeforeRepeat['purchase_requests'])
+        ->and(DB::table('vendor_purchase_orders')->count())->toBe($countsBeforeRepeat['vendor_purchase_orders'])
+        ->and(DB::table('operational_schedules')->count())->toBe($countsBeforeRepeat['schedules'])
+        ->and(DB::table('customer_invoices')->count())->toBe($countsBeforeRepeat['customer_invoices']);
+});
+
+it('releases a trucking quotation without changing its snapshot or creating a Customer PO', function () {
+    $actor = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions(), ['quotations.release']), 'SALES');
+    $customer = quotationCustomer('Release Trucking Customer');
+    $source = quotationTruckingSource($customer, $actor);
+
+    $this->actingAs($actor)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking',
+        'source_id' => $source->id,
+        'customer_id' => $customer->id,
+        'title' => 'Trucking release draft',
+    ])->assertRedirect();
+
+    $quotation = Quotation::query()->firstOrFail();
+    $snapshot = $quotation->price_snapshot;
+    $this->actingAs($actor)->post(route('sales.quotations.release', $quotation))->assertRedirect();
+
+    expect($quotation->refresh()->status)->toBe('released')
+        ->and($quotation->price_snapshot)->toBe($snapshot)
+        ->and(DB::table('customer_purchase_orders')->count())->toBe(0)
+        ->and(DB::table('customer_purchase_order_quotation')->count())->toBe(0);
+});
+
+it('denies release without the dedicated permission and outside the existing Sales ownership scope', function () {
+    $owner = quotationUser(array_merge(quotationPermissions(), tradingSourcePermissions(), ['quotations.release']), 'SALES');
+    $customer = quotationCustomer('Scoped Release Customer');
+    $source = quotationTradingSource($customer, $owner);
+
+    $this->actingAs($owner)->post(route('sales.quotations.store'), [
+        'source_type' => 'trading', 'source_id' => $source->id, 'customer_id' => $customer->id,
+    ])->assertRedirect();
+    $quotation = Quotation::query()->firstOrFail();
+
+    $withoutRelease = quotationUser(array_merge(quotationPermissions(), tradingSourcePermissions()), 'SALES');
+    $withoutReleaseSource = quotationTradingSource($customer, $withoutRelease);
+    $this->actingAs($withoutRelease)->post(route('sales.quotations.store'), [
+        'source_type' => 'trading',
+        'source_id' => $withoutReleaseSource->id,
+        'customer_id' => $customer->id,
+    ])->assertRedirect();
+    $withoutReleaseQuotation = Quotation::query()->where('created_by', $withoutRelease->id)->firstOrFail();
+    $this->actingAs($withoutRelease)->get(route('sales.quotations.show', $withoutReleaseQuotation))
+        ->assertInertia(fn ($page) => $page->where('canRelease', false));
+    $this->actingAs($withoutRelease)->post(route('sales.quotations.release', $withoutReleaseQuotation))->assertForbidden();
+
+    $wrongDepartment = quotationUser(quotationReleasePermissions(), 'OPS');
+    $this->actingAs($wrongDepartment)->post(route('sales.quotations.release', $quotation))->assertForbidden();
+
+    $otherSalesUser = quotationUser(quotationReleasePermissions(), 'SALES');
+    $this->actingAs($otherSalesUser)->post(route('sales.quotations.release', $quotation))->assertForbidden();
+
+    expect($quotation->refresh()->status)->toBe('draft')
+        ->and(AuditLog::query()->where('action', 'quotation.released')->count())->toBe(0);
+});
+
+it('requires an explicit release grant for Super Admin as well', function () {
+    $owner = quotationUser(array_merge(quotationPermissions(), tradingSourcePermissions(), ['quotations.release']), 'SALES');
+    $customer = quotationCustomer('Super Admin Release Scope');
+    $source = quotationTradingSource($customer, $owner);
+    $this->actingAs($owner)->post(route('sales.quotations.store'), [
+        'source_type' => 'trading', 'source_id' => $source->id, 'customer_id' => $customer->id,
+    ])->assertRedirect();
+    $quotation = Quotation::query()->firstOrFail();
+
+    $superAdmin = User::factory()->create(['is_active' => true]);
+    $role = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $superAdmin->roles()->attach($role->id);
+    $role->permissions()->detach(Permission::query()->where('slug', 'quotations.release')->value('id'));
+
+    $this->actingAs($superAdmin)
+        ->post(route('sales.quotations.release', $quotation))
+        ->assertForbidden();
+
+    expect($quotation->refresh()->status)->toBe('draft')
+        ->and(AuditLog::query()->where('action', 'quotation.released')->count())->toBe(0);
+});
+
+it('rejects release of a quotation in a state other than draft without auditing', function () {
+    $actor = quotationUser(array_merge(quotationPermissions(), ['quotations.release']), 'SALES');
+    $customer = quotationCustomer('Invalid State Customer');
+    $source = quotationTruckingSource($customer, $actor);
+    $quotation = Quotation::query()->create([
+        'quotation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'trading_calculation_id' => null,
+        'trucking_calculation_id' => $source->id,
+        'created_by' => $actor->id,
+        'status' => 'sent',
+        'currency' => 'IDR',
+        'customer_snapshot' => ['customer_id' => $customer->id, 'name' => $customer->name],
+        'source_snapshot' => ['type' => 'trucking', 'calculation_uuid' => (string) Str::uuid()],
+        'price_snapshot' => ['total_amount' => '100.00'],
+        'total_amount' => '100.00',
+    ]);
+
+    $this->actingAs($actor)
+        ->from(route('sales.quotations.show', $quotation))
+        ->post(route('sales.quotations.release', $quotation))
+        ->assertRedirect(route('sales.quotations.show', $quotation))
+        ->assertSessionHasErrors('quotation');
+
+    expect($quotation->refresh()->status)->toBe('sent')
+        ->and($quotation->released_at)->toBeNull()
+        ->and(AuditLog::query()->where('action', 'quotation.released')->count())->toBe(0);
 });
 
 it('rejects a customer that differs from the source calculation customer', function () {

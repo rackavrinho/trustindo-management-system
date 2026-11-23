@@ -161,6 +161,12 @@ class RbacSeeder extends Seeder
                     'description' => 'Membuat draft quotation dari kalkulasi yang dapat diakses',
                 ],
                 [
+                    'name' => 'Release Quotations',
+                    'slug' => 'quotations.release',
+                    'module' => 'quotations',
+                    'description' => 'Menerbitkan quotation draft untuk customer',
+                ],
+                [
                     'name' => 'View Customer POs',
                     'slug' => 'customer_pos.view',
                     'module' => 'customer_pos',
@@ -356,6 +362,7 @@ class RbacSeeder extends Seeder
                 'trading_calculations.create',
                 'quotations.view',
                 'quotations.create',
+                'quotations.release',
                 'customer_pos.view',
                 'customer_pos.create',
                 'delivery_notes.view',
