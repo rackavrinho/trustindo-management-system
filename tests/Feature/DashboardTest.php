@@ -36,6 +36,6 @@ test('dashboard shares only the authenticated user fields required by the client
             ->missing('auth.user.two_factor_secret')
             ->missing('auth.user.session_version')
             ->missing('auth.user.created_by')
-            ->missing('auth.user.is_active'),
+            ->where('auth.user.is_active', true),
         );
 });

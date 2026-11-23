@@ -9,6 +9,8 @@ use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
+use App\Models\FleetUnit;
+use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
@@ -22,6 +24,7 @@ use App\Models\VendorGoodsReceipt;
 use App\Models\VendorInvoice;
 use App\Models\VendorPurchaseOrder;
 use App\Models\VendorQuotation;
+use App\Services\OperationalMonitoringAuthorization;
 use App\Services\PurchasingVendorInvoiceAuthorization;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -65,6 +68,7 @@ class HandleInertiaRequests extends Middleware
                     'name',
                     'email',
                     'email_verified_at',
+                    'is_active',
                 ]),
                 'canManageUsers' => $request->user()?->can('viewAny', User::class) ?? false,
                 'canViewAudit' => $request->user()?->can('viewAny', AuditLog::class) ?? false,
@@ -75,6 +79,9 @@ class HandleInertiaRequests extends Middleware
                 'canViewQuotations' => $request->user()?->can('viewAny', Quotation::class) ?? false,
                 'canViewCustomerPos' => $request->user()?->can('viewAny', CustomerPurchaseOrder::class) ?? false,
                 'canViewDeliveryNotes' => $request->user()?->can('viewAny', DeliveryNote::class) ?? false,
+                'canViewFleetUnits' => $request->user()?->can('viewAny', FleetUnit::class) ?? false,
+                'canViewOperationalSchedules' => $request->user()?->can('viewAny', OperationalSchedule::class) ?? false,
+                'canViewOperationalMonitoring' => $request->user() !== null && app(OperationalMonitoringAuthorization::class)->canViewAny($request->user()),
                 'canViewServiceCompletions' => $request->user()?->can('viewAny', ServiceCompletionRecord::class) ?? false,
                 'canViewCustomerInvoices' => $request->user()?->can('viewAny', CustomerInvoice::class) ?? false,
                 'canViewAccountingCustomerInvoices' => $request->user()?->can('viewAnyForAccounting', CustomerInvoice::class) ?? false,

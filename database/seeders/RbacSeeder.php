@@ -316,6 +316,36 @@ class RbacSeeder extends Seeder
                     'module' => 'service_completions',
                     'description' => 'Mencatat penyelesaian jasa pada PO yang dapat diakses',
                 ],
+                [
+                    'name' => 'View Fleet Units',
+                    'slug' => 'fleet_units.view',
+                    'module' => 'fleet_units',
+                    'description' => 'Melihat master Unit Armada sesuai akses Operasional',
+                ],
+                [
+                    'name' => 'Create Fleet Units',
+                    'slug' => 'fleet_units.create',
+                    'module' => 'fleet_units',
+                    'description' => 'Mencatat Unit Armada pada Operasional',
+                ],
+                [
+                    'name' => 'View Operational Schedules',
+                    'slug' => 'operational_schedules.view',
+                    'module' => 'operational_schedules',
+                    'description' => 'Melihat draft Schedule sesuai akses Operasional',
+                ],
+                [
+                    'name' => 'Create Operational Schedule Drafts',
+                    'slug' => 'operational_schedules.create',
+                    'module' => 'operational_schedules',
+                    'description' => 'Mencatat draft Schedule pada Operasional',
+                ],
+                [
+                    'name' => 'View Operational Fleet Monitoring',
+                    'slug' => 'operational_monitoring.view',
+                    'module' => 'operational_monitoring',
+                    'description' => 'Melihat ringkasan Unit dan Schedule draft pada Operasional',
+                ],
             ];
 
             $superAdminDefaultPermissionIds = [];
@@ -360,6 +390,13 @@ class RbacSeeder extends Seeder
                 'goods_receipts.create',
                 'purchasing.vendor_invoices.view',
             ];
+            $superAdminOperationalPermissionSlugs = [
+                'fleet_units.view',
+                'fleet_units.create',
+                'operational_schedules.view',
+                'operational_schedules.create',
+                'operational_monitoring.view',
+            ];
 
             foreach ($permissions as $data) {
                 $permission = Permission::updateOrCreate(
@@ -367,10 +404,11 @@ class RbacSeeder extends Seeder
                     $data
                 );
 
-                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts'], true)
+                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring'], true)
                     || in_array($data['slug'], $superAdminSalesPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminAccountingPermissionSlugs, true)
-                    || in_array($data['slug'], $superAdminPurchasingPermissionSlugs, true)) {
+                    || in_array($data['slug'], $superAdminPurchasingPermissionSlugs, true)
+                    || in_array($data['slug'], $superAdminOperationalPermissionSlugs, true)) {
                     $superAdminDefaultPermissionIds[] = $permission->id;
                 }
             }

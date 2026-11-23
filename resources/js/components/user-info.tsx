@@ -1,5 +1,4 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { CircleUserRound } from 'lucide-react';
 import type { User } from '@/types';
 
 export function UserInfo({
@@ -17,6 +16,14 @@ export function UserInfo({
     tone?: 'default' | 'sidebar';
     showDetails?: boolean;
 }) {
+    const initials = user.name
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((part) => part[0])
+        .join('')
+        .toUpperCase();
+
     return (
         <>
             <Avatar className={avatarClassName}>
@@ -24,11 +31,11 @@ export function UserInfo({
                 <AvatarFallback
                     className={
                         tone === 'sidebar'
-                            ? 'rounded-full bg-sidebar-accent text-sidebar-foreground'
-                            : 'rounded-full bg-muted text-muted-foreground'
+                            ? 'rounded-full bg-sidebar-accent font-semibold text-sidebar-foreground'
+                            : 'rounded-full bg-muted font-semibold text-muted-foreground'
                     }
                 >
-                    <CircleUserRound aria-hidden="true" className="size-5" />
+                    {initials || '?'}
                 </AvatarFallback>
             </Avatar>
             {showDetails && (

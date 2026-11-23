@@ -24,11 +24,16 @@ export default function ForgotPassword({ status }: { status?: string }) {
             )}
 
             <div className="space-y-6">
-                <Form {...email.form()}>
+                <Form {...email.form()} className="flex flex-col gap-6">
                     {({ processing, errors }) => (
                         <>
-                            <div className="grid gap-2">
-                                <Label htmlFor="email">Alamat email</Label>
+                            <div className="grid gap-3">
+                                <Label
+                                    htmlFor="email"
+                                    className="text-[15px] font-medium text-foreground sm:text-base"
+                                >
+                                    Alamat email
+                                </Label>
                                 <Input
                                     id="email"
                                     type="email"
@@ -41,7 +46,7 @@ export default function ForgotPassword({ status }: { status?: string }) {
                                     aria-describedby={
                                         errors.email ? 'email-error' : undefined
                                     }
-                                    className="h-12 bg-background"
+                                    className="h-14 rounded-lg border-input bg-muted px-4 text-[15px] shadow-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/15 sm:text-base"
                                     autoFocus
                                     placeholder="nama@perusahaan.com"
                                 />
@@ -53,10 +58,10 @@ export default function ForgotPassword({ status }: { status?: string }) {
                                 />
                             </div>
 
-                            <div className="my-6 flex items-center justify-start">
+                            <div>
                                 <Button
                                     type="submit"
-                                    className="h-12 w-full"
+                                    className="h-14 w-full rounded-lg text-base font-semibold shadow-sm"
                                     disabled={processing}
                                     data-test="email-password-reset-link-button"
                                 >

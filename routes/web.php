@@ -9,6 +9,9 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerInvoiceController;
 use App\Http\Controllers\CustomerPurchaseOrderController;
 use App\Http\Controllers\DeliveryNoteController;
+use App\Http\Controllers\FleetUnitController;
+use App\Http\Controllers\OperationalMonitoringController;
+use App\Http\Controllers\OperationalScheduleController;
 use App\Http\Controllers\PaymentRequestController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\PurchasingVendorInvoiceController;
@@ -29,6 +32,20 @@ Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
+    Route::prefix('operational/fleet-units')->name('operational.fleet-units.')->group(function () {
+        Route::get('/', [FleetUnitController::class, 'index'])->name('index');
+        Route::get('/create', [FleetUnitController::class, 'create'])->name('create');
+        Route::post('/', [FleetUnitController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{fleetUnit}', [FleetUnitController::class, 'show'])->whereNumber('fleetUnit')->name('show');
+    });
+    Route::prefix('operational/schedules')->name('operational.schedules.')->group(function () {
+        Route::get('/', [OperationalScheduleController::class, 'index'])->name('index');
+        Route::get('/create', [OperationalScheduleController::class, 'create'])->name('create');
+        Route::post('/', [OperationalScheduleController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{operationalSchedule}', [OperationalScheduleController::class, 'show'])->whereNumber('operationalSchedule')->name('show');
+    });
+    Route::get('operational/fleet-monitoring', [OperationalMonitoringController::class, 'index'])
+        ->name('operational.monitoring.index');
     Route::prefix('purchasing/suppliers')->name('purchasing.suppliers.')->group(function () {
         Route::get('/', [SupplierController::class, 'index'])->name('index');
         Route::get('/create', [SupplierController::class, 'create'])->name('create');

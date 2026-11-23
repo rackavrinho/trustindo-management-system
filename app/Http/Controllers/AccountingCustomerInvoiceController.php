@@ -40,24 +40,25 @@ class AccountingCustomerInvoiceController extends Controller
         Gate::authorize('viewForAccounting', $customerInvoice);
         $customerInvoice->load(['customer:id,name', 'creator:id,name', 'purchaseOrders']);
 
-        return Inertia::render('accounting/customer-invoices/show', [
-            'invoice' => $this->summary($customerInvoice) + [
-                'customer_id' => $customerInvoice->customer_id,
-                'created_by' => $customerInvoice->created_by,
-                'customer_snapshot' => $customerInvoice->customer_snapshot,
-                'billing_snapshot' => $customerInvoice->billing_snapshot,
-                'invoice_snapshot' => $customerInvoice->invoice_snapshot,
-                'purchase_orders' => $customerInvoice->purchaseOrders->map(function ($purchaseOrder): array {
-                    $pivot = $purchaseOrder->getRelation('pivot');
+        $invoiceData = $this->summary($customerInvoice);
+        $invoiceData['customer_id'] = $customerInvoice->customer_id;
+        $invoiceData['created_by'] = $customerInvoice->created_by;
+        $invoiceData['customer_snapshot'] = $customerInvoice->customer_snapshot;
+        $invoiceData['billing_snapshot'] = $customerInvoice->billing_snapshot;
+        $invoiceData['invoice_snapshot'] = $customerInvoice->invoice_snapshot;
+        $invoiceData['purchase_orders'] = $customerInvoice->purchaseOrders->map(function ($purchaseOrder): array {
+            $pivot = $purchaseOrder->getRelation('pivot');
 
-                    return [
-                        'id' => $purchaseOrder->id,
-                        'external_po_number' => $purchaseOrder->external_po_number,
-                        'snapshot' => $pivot instanceof CustomerInvoicePurchaseOrder ? $pivot->purchase_order_snapshot : null,
-                    ];
-                })->values(),
-                'created_at' => $customerInvoice->created_at,
-            ],
+            return [
+                'id' => $purchaseOrder->id,
+                'external_po_number' => $purchaseOrder->external_po_number,
+                'snapshot' => $pivot instanceof CustomerInvoicePurchaseOrder ? $pivot->purchase_order_snapshot : null,
+            ];
+        })->values();
+        $invoiceData['created_at'] = $customerInvoice->created_at;
+
+        return Inertia::render('accounting/customer-invoices/show', [
+            'invoice' => $invoiceData,
         ]);
     }
 

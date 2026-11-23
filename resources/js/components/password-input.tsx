@@ -22,7 +22,7 @@ export default function PasswordInput({
             )}
             <Input
                 type={showPassword ? 'text' : 'password'}
-                className={cn('pr-10', className)}
+                className={cn(showLeadingIcon && 'pl-11', 'pr-10', className)}
                 ref={ref}
                 {...props}
             />

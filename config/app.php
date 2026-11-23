@@ -28,6 +28,8 @@ return [
 
     'env' => env('APP_ENV', 'production'),
 
+    'vercel' => (bool) env('VERCEL', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application Debug Mode

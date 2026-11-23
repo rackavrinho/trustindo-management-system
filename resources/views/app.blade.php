@@ -32,16 +32,20 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-        <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" type="image/x-icon">
+        <link rel="icon" href="/favicon.png?v=4" type="image/png">
+        <link rel="icon" href="/favicon.ico?v=4" sizes="16x16 32x32 48x48" type="image/x-icon">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+
+        <meta name="simtrust-application-name" content="{{ config('branding.application') }}">
+        <meta name="simtrust-company-name" content="{{ config('branding.company') }}">
 
         @fonts
 
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])
+        <script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
         <x-inertia::head>
-            <title>App</title>
+            <title>{{ config('branding.application') }} | {{ config('branding.company') }}</title>
         </x-inertia::head>
     </head>
     <body class="font-sans antialiased">

@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class TradingCalculationService
@@ -25,19 +26,20 @@ class TradingCalculationService
             }
 
             $markupScaled = $this->decimalToScaled((string) config('trading.markup_percent', '25.0000'), 4);
-            if ($markupScaled < 0 || $markupScaled > 100000000) {
+            // NUMERIC(7,4) stores at most 999.9999 percent.
+            if ($markupScaled < 0 || $markupScaled > 9999999) {
                 throw new InvalidArgumentException('Configured trading markup is out of range.');
             }
 
             $items = [];
             $itemCapitalCents = 0;
             $totalCapitalCents = 0;
-            foreach ($input['items'] as $item) {
-                $quantityScaled = $this->decimalToScaled((string) $item['quantity'], 4);
-                $unitPriceCents = $this->decimalToScaled((string) $item['capital_price'], 2);
-                $lineTotalCents = $this->multiplyScaled($unitPriceCents, $quantityScaled, 4);
-                $totalCapitalCents = $this->addScaled($totalCapitalCents, $lineTotalCents);
-                $itemCapitalCents = $this->addScaled($itemCapitalCents, $lineTotalCents);
+            foreach ($input['items'] as $index => $item) {
+                $quantityScaled = $this->decimalToScaled((string) $item['quantity'], 4, "items.{$index}.quantity");
+                $unitPriceCents = $this->decimalToScaled((string) $item['capital_price'], 2, "items.{$index}.capital_price");
+                $lineTotalCents = $this->multiplyScaled($unitPriceCents, $quantityScaled, 4, "items.{$index}.quantity");
+                $totalCapitalCents = $this->addScaled($totalCapitalCents, $lineTotalCents, 'items');
+                $itemCapitalCents = $this->addScaled($itemCapitalCents, $lineTotalCents, 'items');
                 $items[] = [
                     'name' => $item['name'],
                     'description' => $item['description'] ?? null,
@@ -50,12 +52,12 @@ class TradingCalculationService
 
             $costs = [];
             $additionalCostsCents = 0;
-            foreach ($input['additional_costs'] ?? [] as $cost) {
-                $quantityScaled = $this->decimalToScaled((string) ($cost['quantity'] ?? '1'), 4);
-                $unitAmountCents = $this->decimalToScaled((string) $cost['amount'], 2);
-                $lineTotalCents = $this->multiplyScaled($unitAmountCents, $quantityScaled, 4);
-                $totalCapitalCents = $this->addScaled($totalCapitalCents, $lineTotalCents);
-                $additionalCostsCents = $this->addScaled($additionalCostsCents, $lineTotalCents);
+            foreach ($input['additional_costs'] ?? [] as $index => $cost) {
+                $quantityScaled = $this->decimalToScaled((string) ($cost['quantity'] ?? '1'), 4, "additional_costs.{$index}.quantity");
+                $unitAmountCents = $this->decimalToScaled((string) $cost['amount'], 2, "additional_costs.{$index}.amount");
+                $lineTotalCents = $this->multiplyScaled($unitAmountCents, $quantityScaled, 4, "additional_costs.{$index}.quantity");
+                $totalCapitalCents = $this->addScaled($totalCapitalCents, $lineTotalCents, 'additional_costs');
+                $additionalCostsCents = $this->addScaled($additionalCostsCents, $lineTotalCents, 'additional_costs');
                 $costs[] = [
                     'code' => $cost['code'],
                     'label' => $cost['label'],
@@ -66,8 +68,8 @@ class TradingCalculationService
                 ];
             }
 
-            $markupAmountCents = $this->multiplyScaled($totalCapitalCents, $markupScaled, 6);
-            $sellingPriceCents = $this->addScaled($totalCapitalCents, $markupAmountCents);
+            $markupAmountCents = $this->multiplyScaled($totalCapitalCents, $markupScaled, 6, 'items');
+            $sellingPriceCents = $this->addScaled($totalCapitalCents, $markupAmountCents, 'items');
             $currency = $input['currency'] ?? 'IDR';
             $status = $source !== null ? $source->status : 'draft';
             $inputSnapshot = [
@@ -118,45 +120,64 @@ class TradingCalculationService
         });
     }
 
-    private function decimalToScaled(string $value, int $scale): int
+    private function decimalToScaled(string $value, int $scale, ?string $attribute = null): int
     {
         if (! preg_match('/^(\d+)(?:\.(\d+))?$/', $value, $matches)) {
             throw new InvalidArgumentException('Invalid decimal value.');
         }
 
-        if (strlen($matches[1]) > 14) {
-            throw new InvalidArgumentException('Trading decimal exceeds the supported precise arithmetic range.');
-        }
-
         $fraction = $matches[2] ?? '';
         $factor = 10 ** $scale;
-        $whole = (int) $matches[1] * $factor;
+        $wholeDigits = ltrim($matches[1], '0') ?: '0';
+        $maxWholeDigits = (string) intdiv(PHP_INT_MAX, $factor);
+        if (strlen($wholeDigits) > strlen($maxWholeDigits)
+            || (strlen($wholeDigits) === strlen($maxWholeDigits) && strcmp($wholeDigits, $maxWholeDigits) > 0)) {
+            $this->rejectRange($attribute, 'Nilai melebihi batas perhitungan presisi yang didukung.');
+        }
+
+        $whole = (int) $wholeDigits * $factor;
         $kept = substr(str_pad($fraction, $scale, '0'), 0, $scale);
-        $result = $whole + (int) ($kept === '' ? '0' : $kept);
+        $fractional = (int) ($kept === '' ? '0' : $kept);
+        if ($whole > PHP_INT_MAX - $fractional) {
+            $this->rejectRange($attribute, 'Nilai melebihi batas perhitungan presisi yang didukung.');
+        }
+        $result = $whole + $fractional;
         if (strlen($fraction) > $scale && isset($fraction[$scale]) && (int) $fraction[$scale] >= 5) {
+            if ($result === PHP_INT_MAX) {
+                $this->rejectRange($attribute, 'Nilai melebihi batas perhitungan presisi yang didukung.');
+            }
             $result++;
         }
 
         return $result;
     }
 
-    private function multiplyScaled(int $left, int $right, int $divisorScale): int
+    private function multiplyScaled(int $left, int $right, int $divisorScale, string $attribute): int
     {
         $rounding = intdiv(10 ** $divisorScale, 2);
         if ($right !== 0 && $left > intdiv(PHP_INT_MAX - $rounding, $right)) {
-            throw new InvalidArgumentException('Trading amount exceeds the supported precise arithmetic range.');
+            $this->rejectRange($attribute, 'Kombinasi nominal dan kuantitas melampaui batas perhitungan presisi yang didukung.');
         }
 
         return intdiv(($left * $right) + $rounding, 10 ** $divisorScale);
     }
 
-    private function addScaled(int $left, int $right): int
+    private function addScaled(int $left, int $right, string $attribute): int
     {
         if ($right > 0 && $left > PHP_INT_MAX - $right) {
-            throw new InvalidArgumentException('Trading total exceeds the supported precise arithmetic range.');
+            $this->rejectRange($attribute, 'Total melampaui batas perhitungan presisi yang didukung.');
         }
 
         return $left + $right;
+    }
+
+    private function rejectRange(?string $attribute, string $message): never
+    {
+        if ($attribute === null) {
+            throw new InvalidArgumentException($message);
+        }
+
+        throw ValidationException::withMessages([$attribute => $message]);
     }
 
     private function scaledToDecimal(int $value, int $scale): string

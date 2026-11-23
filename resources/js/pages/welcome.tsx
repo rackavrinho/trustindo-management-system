@@ -3,7 +3,7 @@ export default function Welcome() {
     const { auth } = usePage().props;
     return (
         <main className="brand-auth flex min-h-screen items-center justify-center p-6 text-foreground">
-            <Head title="TRUSTINDO AI" />
+            <Head title="SIMTRUST" />
             <section className="w-full max-w-2xl text-center">
                 <img
                     src="/brand/trustindo-logo-v2.jpeg"

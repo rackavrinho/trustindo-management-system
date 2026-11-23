@@ -100,7 +100,7 @@ export default function TwoFactorChallenge() {
                                             placeholder="Masukkan kode pemulihan"
                                             autoFocus={showRecoveryInput}
                                             required
-                                            className="h-12 rounded-lg border-input bg-muted px-4 text-sm tracking-wide shadow-none focus-visible:border-primary focus-visible:ring-primary/15"
+                                            className="h-14 rounded-lg border-input bg-muted px-4 text-[15px] tracking-wide shadow-none focus-visible:border-primary focus-visible:ring-primary/15 sm:text-base"
                                             autoComplete="off"
                                             spellCheck={false}
                                             autoCapitalize="none"
@@ -147,16 +147,16 @@ export default function TwoFactorChallenge() {
                                             disabled={processing}
                                             pattern={REGEXP_ONLY_DIGITS}
                                             autoFocus
-                                            containerClassName="gap-2 sm:gap-3"
+                                            containerClassName="w-full justify-center"
                                         >
-                                            <InputOTPGroup>
+                                            <InputOTPGroup className="gap-0">
                                                 {Array.from(
                                                     { length: OTP_MAX_LENGTH },
                                                     (_, index) => (
                                                         <InputOTPSlot
                                                             key={index}
                                                             index={index}
-                                                            className="size-11 rounded-lg border-input bg-muted text-lg font-semibold text-foreground shadow-none first:rounded-lg last:rounded-lg sm:size-12"
+                                                            className="h-12 w-12 shrink-0 rounded-none bg-muted text-lg font-semibold text-foreground shadow-none first:rounded-none last:rounded-none sm:h-[52px] sm:w-[52px]"
                                                         />
                                                     ),
                                                 )}
@@ -173,7 +173,7 @@ export default function TwoFactorChallenge() {
 
                             <Button
                                 type="submit"
-                                className="h-12 w-full rounded-lg text-base font-semibold shadow-sm"
+                                className="h-14 w-full rounded-lg text-base font-semibold shadow-sm"
                                 disabled={
                                     processing ||
                                     (!showRecoveryInput &&

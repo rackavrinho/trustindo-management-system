@@ -13,8 +13,21 @@ export default function AuthLayout({
         title === 'Kode autentikasi' ||
         title === 'Kode pemulihan' ||
         title === 'Konfirmasi kata sandi';
+    const useLoginCardLayout =
+        title === 'Masuk ke akun Anda' ||
+        title === 'Lupa kata sandi' ||
+        title === 'Atur ulang kata sandi' ||
+        isSecurityVerification;
+    const cardTitle =
+        title === 'Masuk ke akun Anda'
+            ? 'Masuk'
+            : isSecurityVerification
+              ? 'Verifikasi dua faktor'
+              : title;
+    const showCardDescription =
+        title === 'Lupa kata sandi' || title === 'Atur ulang kata sandi';
 
-    if (title === 'Masuk ke akun Anda') {
+    if (useLoginCardLayout) {
         return (
             <main className="min-h-svh bg-background pb-10 text-foreground">
                 <section className="login-banner relative isolate flex h-[240px] min-h-[220px] justify-center px-4 pt-11 sm:h-[270px] sm:min-h-[270px] sm:pt-[60px]">
@@ -37,8 +50,13 @@ export default function AuthLayout({
                 <section className="relative mx-auto -mt-[88px] w-full max-w-[680px] px-4 sm:-mt-[104px] sm:px-6">
                     <div className="rounded-xl border border-border bg-card px-6 py-8 text-card-foreground shadow-[0_16px_48px_rgba(0,0,0,.08)] sm:rounded-2xl sm:px-10 sm:py-10 md:px-14">
                         <h1 className="mb-7 text-center text-[32px] leading-tight font-semibold tracking-tight text-foreground sm:mb-9 sm:text-[34px]">
-                            Masuk
+                            {cardTitle}
                         </h1>
+                        {showCardDescription && (
+                            <p className="-mt-4 mb-7 text-center text-sm text-muted-foreground">
+                                {description}
+                            </p>
+                        )}
                         {children}
                     </div>
                 </section>

@@ -4,6 +4,7 @@ export type User = {
     email: string;
     avatar?: string;
     email_verified_at: string | null;
+    is_active: boolean;
     two_factor_enabled?: boolean;
     created_at?: string;
     updated_at?: string;
@@ -21,6 +22,9 @@ export type Auth = {
     canViewQuotations: boolean;
     canViewCustomerPos: boolean;
     canViewDeliveryNotes: boolean;
+    canViewFleetUnits: boolean;
+    canViewOperationalSchedules: boolean;
+    canViewOperationalMonitoring: boolean;
     canViewServiceCompletions: boolean;
     canViewCustomerInvoices: boolean;
     canViewAccountingCustomerInvoices: boolean;

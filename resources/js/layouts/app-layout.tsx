@@ -172,6 +172,38 @@ const accountingNavigation: NestedSidebarItem = {
         },
     ],
 };
+const operationalNavigation: NestedSidebarItem = {
+    id: 'operational',
+    label: 'Operasional',
+    icon: Truck,
+    children: [
+        {
+            id: 'armada-penjadwalan',
+            label: 'Armada & Penjadwalan',
+            icon: FolderOpen,
+            children: [
+                {
+                    id: 'fleet-units',
+                    label: 'Unit',
+                    icon: Truck,
+                    href: '/operational/fleet-units',
+                },
+                {
+                    id: 'operational-schedules',
+                    label: 'Schedule',
+                    icon: ClipboardList,
+                    href: '/operational/schedules',
+                },
+                {
+                    id: 'fleet-monitoring',
+                    label: 'Monitoring Armada',
+                    icon: Truck,
+                    href: '/operational/fleet-monitoring',
+                },
+            ],
+        },
+    ],
+};
 const purchasingNavigation: NestedSidebarItem = {
     id: 'purchasing',
     label: 'Purchasing',
@@ -277,6 +309,25 @@ function filterAccountingNavigation(
     return children.length ? { ...item, children } : null;
 }
 
+function filterOperationalNavigation(
+    item: NestedSidebarItem,
+    auth: Auth,
+): NestedSidebarItem | null {
+    if (item.id === 'fleet-units' && !auth.canViewFleetUnits) return null;
+    if (
+        item.id === 'operational-schedules' &&
+        !auth.canViewOperationalSchedules
+    )
+        return null;
+    if (item.id === 'fleet-monitoring' && !auth.canViewOperationalMonitoring)
+        return null;
+    if (!item.children) return item;
+    const children = item.children
+        .map((child) => filterOperationalNavigation(child, auth))
+        .filter((child): child is NestedSidebarItem => child !== null);
+    return children.length ? { ...item, children } : null;
+}
+
 function matchesRoute(pathname: string, route: string) {
     return pathname === route || pathname.startsWith(`${route}/`);
 }
@@ -364,6 +415,10 @@ export default function AppLayout({
     );
     const visiblePurchasingNavigation = filterPurchasingNavigation(
         purchasingNavigation,
+        auth,
+    );
+    const visibleOperationalNavigation = filterOperationalNavigation(
+        operationalNavigation,
         auth,
     );
     const breadcrumbs = getPageBreadcrumbs(pathname, query, page.props);
@@ -471,6 +526,14 @@ export default function AppLayout({
                                 onNavigate={() => setOpen(false)}
                             />
                         ) : label === 'Purchasing' ? null : label ===
+                              'Operasional' && visibleOperationalNavigation ? (
+                            <NestedSidebarNav
+                                key={label}
+                                item={visibleOperationalNavigation}
+                                collapsed={isSidebarCollapsed}
+                                onNavigate={() => setOpen(false)}
+                            />
+                        ) : label === 'Operasional' ? null : label ===
                               'Accounting' && visibleAccountingNavigation ? (
                             <NestedSidebarNav
                                 key={label}
@@ -676,14 +739,9 @@ export default function AppLayout({
                     <GlobalSearch auth={auth} />
                     <div className="flex shrink-0 items-center gap-2 sm:gap-4">
                         <ThemeToggle />
-                        <span className="type-header hidden items-center gap-2 rounded-full border border-border bg-muted px-3 py-1.5 text-muted-foreground sm:flex">
-                            <span className="size-1.5 rounded-full bg-emerald-400" />
-                            LIVE
-                        </span>
                         <UserProfileDropdown
                             location="header"
                             user={auth.user}
-                            roleLabel={auth.roleLabel}
                         />
                     </div>
                 </header>

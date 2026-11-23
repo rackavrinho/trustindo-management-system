@@ -9,6 +9,8 @@ use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
+use App\Models\FleetUnit;
+use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
@@ -59,6 +61,42 @@ class AuditLogService
             'subject_id' => $subject->getKey(),
             'action' => 'supplier.created',
             'new_values' => ['name' => $subject->name],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record creation of a fleet unit using identifiers only. */
+    public function recordFleetUnitCreated(FleetUnit $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'fleet_unit.created',
+            'new_values' => ['fleet_unit_id' => $subject->getKey()],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record schedule draft creation without implying dispatch or completion. */
+    public function recordOperationalScheduleCreated(OperationalSchedule $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'operational_schedule.created',
+            'new_values' => ['operational_schedule_id' => $subject->getKey()],
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);

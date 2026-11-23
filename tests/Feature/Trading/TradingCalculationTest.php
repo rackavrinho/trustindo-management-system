@@ -130,3 +130,40 @@ it('rejects malformed money and does not accept client supplied status', functio
         ->assertSessionHasErrors('items.0.capital_price');
     expect(TradingCalculation::query()->count())->toBe(0);
 });
+
+it('returns field validation for a valid payload whose line product exceeds precise integer range', function () {
+    $actor = tradingAdmin();
+    $payload = tradingInput();
+    $payload['items'][0]['quantity'] = '1000000';
+    $payload['items'][0]['capital_price'] = '9999999999.99';
+
+    $this->actingAs($actor)->from('/sales/trading')->post(route('sales.trading.store'), $payload)
+        ->assertSessionHasErrors('items.0.quantity');
+
+    expect(TradingCalculation::query()->count())->toBe(0);
+});
+
+it('handles zero and half-cent rounding exactly and rejects negative capital prices', function () {
+    $actor = tradingAdmin();
+    $roundedPayload = tradingInput();
+    $roundedPayload['items'] = [['name' => 'Barang kecil', 'quantity' => '2', 'unit' => 'pcs', 'capital_price' => '0.01']];
+    $roundedPayload['additional_costs'] = [];
+
+    $this->actingAs($actor)->post(route('sales.trading.store'), $roundedPayload)->assertRedirect();
+    $rounded = TradingCalculation::query()->firstOrFail();
+    expect($rounded->total_capital)->toBe('0.02')
+        ->and($rounded->markup_amount)->toBe('0.01')
+        ->and($rounded->selling_price)->toBe('0.03');
+
+    $zeroPayload = tradingInput();
+    $zeroPayload['items'] = [['name' => 'Barang nol', 'quantity' => '1', 'unit' => 'pcs', 'capital_price' => '0.00']];
+    $zeroPayload['additional_costs'] = [];
+    $this->actingAs($actor)->post(route('sales.trading.store'), $zeroPayload)->assertRedirect();
+    expect(TradingCalculation::query()->count())->toBe(2)
+        ->and(TradingCalculation::query()->latest('id')->firstOrFail()->selling_price)->toBe('0.00');
+
+    $negativePayload = tradingInput();
+    $negativePayload['items'] = [['name' => 'Invalid', 'quantity' => '1', 'unit' => 'pcs', 'capital_price' => '-0.01']];
+    $this->actingAs($actor)->from('/sales/trading')->post(route('sales.trading.store'), $negativePayload)
+        ->assertSessionHasErrors('items.0.capital_price');
+});

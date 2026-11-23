@@ -1,0 +1,125 @@
+<?php
+
+use Simtrust\NeonOps\NeonOperationalMigrationPlan;
+use Simtrust\NeonOps\OperationalRbacProvisioner;
+
+require_once dirname(__DIR__, 2).'/scripts/lib/NeonOperationalMigrationPlan.php';
+require_once dirname(__DIR__, 2).'/scripts/lib/OperationalRbacProvisioner.php';
+function operationalMigrationFiles(): array
+{
+    return [
+        '2026_11_13_150000_create_suppliers_table',
+        ...NeonOperationalMigrationPlan::MIGRATIONS,
+    ];
+}
+
+function operationalRbacPdo(): PDO
+{
+    $pdo = new PDO('sqlite::memory:', options: [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $pdo->exec('CREATE TABLE roles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, slug TEXT UNIQUE, description TEXT, is_system INTEGER, created_at TEXT, updated_at TEXT)');
+    $pdo->exec('CREATE TABLE permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, slug TEXT UNIQUE, module TEXT, description TEXT, created_at TEXT, updated_at TEXT)');
+    $pdo->exec('CREATE TABLE permission_role (role_id INTEGER, permission_id INTEGER, created_at TEXT, updated_at TEXT, PRIMARY KEY (role_id, permission_id))');
+    $pdo->exec('CREATE TABLE role_user (user_id INTEGER, role_id INTEGER, PRIMARY KEY (user_id, role_id))');
+    $pdo->exec('CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, email TEXT UNIQUE)');
+    $pdo->exec("INSERT INTO roles (name, slug, description, is_system, created_at, updated_at) VALUES ('Super Admin', 'super_admin', 'existing role', 1, 'old', 'old'), ('Staff', 'staff', 'staff role', 0, 'old', 'old')");
+    $pdo->exec("INSERT INTO permissions (name, slug, module, description, created_at, updated_at) VALUES ('Existing permission', 'users.view', 'users', 'unchanged', 'old', 'old')");
+    $pdo->exec("INSERT INTO permission_role (role_id, permission_id, created_at, updated_at) VALUES (1, 1, 'old', 'old')");
+    $pdo->exec('INSERT INTO role_user (user_id, role_id) VALUES (7, 1)');
+    $pdo->exec("INSERT INTO users (id, name, email) VALUES (7, 'Existing Demo Admin', 'demo@example.com')");
+
+    return $pdo;
+}
+
+function operationalTableSnapshot(PDO $pdo, string $table, string $orderBy): array
+{
+    return $pdo->query("SELECT * FROM {$table} ORDER BY {$orderBy}")->fetchAll(PDO::FETCH_ASSOC);
+}
+
+it('allows only the two planned Operational migrations and rejects any other pending migration', function () {
+    $pending = NeonOperationalMigrationPlan::pending(
+        operationalMigrationFiles(),
+        ['2026_11_13_150000_create_suppliers_table'],
+    );
+
+    expect($pending)->toBe(NeonOperationalMigrationPlan::MIGRATIONS);
+    expect(fn () => NeonOperationalMigrationPlan::pending(
+        operationalMigrationFiles(),
+        [],
+    ))->toThrow(RuntimeException::class, 'Unexpected migration(s) are pending');
+});
+
+it('rejects migration history and table states that could indicate partial manual changes', function () {
+    expect(fn () => NeonOperationalMigrationPlan::assertSchemaState(
+        [NeonOperationalMigrationPlan::MIGRATIONS[0]],
+        [],
+    ))->toThrow(RuntimeException::class, 'Migration/schema state differs');
+
+    expect(fn () => NeonOperationalMigrationPlan::assertSchemaState(
+        [],
+        ['fleet_units'],
+    ))->toThrow(RuntimeException::class, 'Migration/schema state differs');
+});
+
+it('keeps both Operational migration files aligned with the audited SHA-256 manifest', function () {
+    $root = dirname(__DIR__, 2);
+    $manifest = file($root.'/scripts/neon-demo-migrations.sha256', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    $hashes = [];
+    foreach ($manifest as $line) {
+        preg_match('/^([a-f0-9]{64})  (.+)$/', $line, $matches);
+        $hashes[$matches[2]] = $matches[1];
+    }
+
+    foreach (NeonOperationalMigrationPlan::MIGRATIONS as $migration) {
+        $filename = $migration.'.php';
+        expect($hashes[$filename] ?? null)->toBe(hash_file('sha256', $root.'/database/migrations/'.$filename));
+    }
+});
+
+it('adds only the operational permissions and grants while preserving existing rows and accounts', function () {
+    $pdo = operationalRbacPdo();
+    $beforeRoles = operationalTableSnapshot($pdo, 'roles', 'id');
+    $beforePermissions = operationalTableSnapshot($pdo, 'permissions', 'id');
+    $beforeGrants = operationalTableSnapshot($pdo, 'permission_role', 'role_id, permission_id');
+    $beforeRoleUsers = operationalTableSnapshot($pdo, 'role_user', 'user_id, role_id');
+    $beforeUsers = operationalTableSnapshot($pdo, 'users', 'id');
+
+    $result = OperationalRbacProvisioner::provision($pdo);
+
+    expect($result)->toBe(['permissions_added' => 5, 'grants_added' => 5])
+        ->and(operationalTableSnapshot($pdo, 'roles', 'id'))->toBe($beforeRoles)
+        ->and(operationalTableSnapshot($pdo, 'role_user', 'user_id, role_id'))->toBe($beforeRoleUsers)
+        ->and(operationalTableSnapshot($pdo, 'users', 'id'))->toBe($beforeUsers)
+        ->and(array_slice(operationalTableSnapshot($pdo, 'permissions', 'id'), 0, count($beforePermissions)))->toBe($beforePermissions)
+        ->and(array_slice(operationalTableSnapshot($pdo, 'permission_role', 'role_id, permission_id'), 0, count($beforeGrants)))->toBe($beforeGrants)
+        ->and((int) $pdo->query('SELECT COUNT(*) FROM permissions')->fetchColumn())->toBe(6)
+        ->and((int) $pdo->query('SELECT COUNT(*) FROM permission_role')->fetchColumn())->toBe(6);
+
+    expect(OperationalRbacProvisioner::provision($pdo))->toBe(['permissions_added' => 0, 'grants_added' => 0]);
+});
+
+it('rolls back all operational inserts if existing permission metadata conflicts', function () {
+    $pdo = operationalRbacPdo();
+    $lastPermission = OperationalRbacProvisioner::PERMISSIONS[4];
+    $insert = $pdo->prepare('INSERT INTO permissions (name, slug, module, description, created_at, updated_at) VALUES (:name, :slug, :module, :description, :created_at, :updated_at)');
+    $insert->execute(array_replace($lastPermission, ['description' => 'conflicting existing metadata', 'created_at' => 'old', 'updated_at' => 'old']));
+    $beforePermissions = operationalTableSnapshot($pdo, 'permissions', 'id');
+    $beforeGrants = operationalTableSnapshot($pdo, 'permission_role', 'role_id, permission_id');
+
+    expect(fn () => OperationalRbacProvisioner::provision($pdo))
+        ->toThrow(RuntimeException::class, 'Existing permission metadata conflicts');
+    expect(operationalTableSnapshot($pdo, 'permissions', 'id'))->toBe($beforePermissions)
+        ->and(operationalTableSnapshot($pdo, 'permission_role', 'role_id, permission_id'))->toBe($beforeGrants)
+        ->and($pdo->inTransaction())->toBeFalse();
+});
+
+it('fails closed if the provisioner definitions drift from RbacSeeder', function () {
+    OperationalRbacProvisioner::assertSeederMatches(dirname(__DIR__, 2).'/database/seeders/RbacSeeder.php');
+
+    expect(array_column(OperationalRbacProvisioner::PERMISSIONS, 'slug'))->toBe([
+        'fleet_units.view',
+        'fleet_units.create',
+        'operational_schedules.view',
+        'operational_schedules.create',
+        'operational_monitoring.view',
+    ]);
+});

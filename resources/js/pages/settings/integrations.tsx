@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import {
     Archive,
     BrainCircuit,
@@ -149,12 +149,6 @@ export default function Integrations({ canEdit }: { canEdit: boolean }) {
             <Head title="Integrasi & API" />
             <div className="mb-2 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <Link
-                        href="/settings"
-                        className="mb-4 inline-flex items-center gap-2 rounded text-sm text-primary focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                        ‹ Kembali ke Settings
-                    </Link>
                     <p className="text-xs text-muted-foreground">Settings</p>
                     <PageTitle
                         title="Integrasi & API"
