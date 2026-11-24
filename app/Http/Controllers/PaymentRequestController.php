@@ -7,6 +7,7 @@ use App\Models\PaymentRequest;
 use App\Models\User;
 use App\Services\PaymentRequestAuthorization;
 use App\Services\PaymentRequestService;
+use App\Services\VendorInvoiceAuthorization;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -41,17 +42,24 @@ class PaymentRequestController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request, VendorInvoiceAuthorization $invoiceAuthorization): Response
     {
         Gate::authorize('create', PaymentRequest::class);
 
-        return Inertia::render('accounting/payment-requests/create', ['today' => now()->toDateString()]);
+        $actor = $request->user();
+        $invoices = $actor instanceof User ? $invoiceAuthorization->paymentRequestSelectableQuery($actor)->orderByDesc('id')->get(['id', 'invoice_uuid', 'vendor_name', 'vendor_invoice_number', 'amount', 'currency', 'status']) : collect();
+
+        return Inertia::render('accounting/payment-requests/create', ['today' => now()->toDateString(), 'vendorInvoices' => $invoices]);
     }
 
-    public function show(PaymentRequest $paymentRequest): Response
+    public function show(Request $request, PaymentRequest $paymentRequest, VendorInvoiceAuthorization $invoiceAuthorization): Response
     {
         Gate::authorize('view', $paymentRequest);
         $paymentRequest->load(['requester:id,name', 'department:id,name,code']);
+        $actor = $request->user();
+        $authorizedInvoices = $actor instanceof User
+            ? $paymentRequest->vendorInvoices()->get()->filter(fn ($invoice) => $invoiceAuthorization->canReferenceForPaymentRequest($actor, $invoice))->values()
+            : collect();
 
         return Inertia::render('accounting/payment-requests/show', [
             'paymentRequest' => $this->summary($paymentRequest) + [
@@ -65,6 +73,7 @@ class PaymentRequestController extends Controller
                 'requested_at' => $paymentRequest->getRawOriginal('requested_at'),
                 'notes' => $paymentRequest->notes,
                 'created_at' => $paymentRequest->created_at,
+                'vendor_invoices' => $authorizedInvoices->map(fn ($invoice) => $invoice->only(['id', 'invoice_uuid', 'vendor_name', 'vendor_invoice_number', 'amount', 'currency', 'status']))->values(),
             ],
         ]);
     }

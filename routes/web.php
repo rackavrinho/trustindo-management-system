@@ -62,6 +62,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [VendorPurchaseOrderController::class, 'index'])->name('index');
         Route::get('/create', [VendorPurchaseOrderController::class, 'create'])->name('create');
         Route::post('/', [VendorPurchaseOrderController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::post('/{vendorPurchaseOrder}/release', [VendorPurchaseOrderController::class, 'release'])->whereNumber('vendorPurchaseOrder')->middleware('throttle:10,1')->name('release');
         Route::get('/{vendorPurchaseOrder}', [VendorPurchaseOrderController::class, 'show'])->whereNumber('vendorPurchaseOrder')->name('show');
     });
     Route::prefix('purchasing/goods-receipts')->name('purchasing.goods-receipts.')->group(function () {
@@ -74,6 +75,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('purchasing.approved-purchase-requests.index');
     Route::prefix('purchasing/vendor-invoices')->name('purchasing.vendor-invoices.')->group(function () {
         Route::get('/', [PurchasingVendorInvoiceController::class, 'index'])->name('index');
+        Route::get('/create', [PurchasingVendorInvoiceController::class, 'create'])->name('create');
+        Route::post('/', [PurchasingVendorInvoiceController::class, 'store'])->middleware('throttle:10,1')->name('store');
         Route::get('/{vendorInvoice}', [PurchasingVendorInvoiceController::class, 'show'])->whereNumber('vendorInvoice')->name('show');
     });
     Route::get('ai', [WorkspaceController::class, 'ai'])->name('workspace.ai');

@@ -517,9 +517,41 @@ class AuditLogService
             'action' => 'vendor_invoice.draft_created',
             'new_values' => [
                 'invoice_uuid' => $subject->invoice_uuid,
+                'supplier_id' => $subject->supplier_id,
                 'department_id' => $subject->department_id,
                 'status' => $subject->status,
             ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /**
+     * @param  list<int>  $vendorPurchaseOrderIds
+     * @param  list<int>  $goodsReceiptIds
+     */
+    public function recordVendorInvoiceReferences(VendorInvoice $subject, array $vendorPurchaseOrderIds, array $goodsReceiptIds, User $actor, ?Request $request = null): AuditLog
+    {
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'vendor_invoice.documents_referenced',
+            'new_values' => ['vendor_purchase_order_ids' => $vendorPurchaseOrderIds, 'goods_receipt_ids' => $goodsReceiptIds],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** @param list<int> $vendorInvoiceIds */
+    public function recordPaymentRequestInvoicesReferenced(PaymentRequest $subject, array $vendorInvoiceIds, User $actor, ?Request $request = null): AuditLog
+    {
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'payment_request.vendor_invoices_referenced',
+            'new_values' => ['vendor_invoice_ids' => $vendorInvoiceIds],
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);
@@ -566,6 +598,31 @@ class AuditLogService
                 'department_id' => $subject->department_id,
                 'item_count' => $itemCount,
                 'status' => $subject->status,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record the draft-to-released transition without storing financial or item details. */
+    public function recordVendorPurchaseOrderReleased(VendorPurchaseOrder $subject, User $actor, string $previousStatus, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists || $previousStatus !== 'draft' || $subject->status !== 'released') {
+            throw new InvalidArgumentException('Vendor PO release audit requires a persisted draft-to-released transition.');
+        }
+
+        $releasedAt = $subject->getRawOriginal('released_at');
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'vendor_purchase_order.released',
+            'old_values' => ['status' => $previousStatus],
+            'new_values' => [
+                'purchase_order_id' => $subject->getKey(),
+                'status' => $subject->status,
+                'released_at' => $releasedAt === null ? null : CarbonImmutable::parse((string) $releasedAt)->toISOString(),
             ],
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,

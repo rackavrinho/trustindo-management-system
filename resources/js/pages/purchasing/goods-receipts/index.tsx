@@ -39,7 +39,7 @@ export default function GoodsReceiptsIndex({
             <Head title="Penerimaan Barang" />
             <PageTitle
                 title="Penerimaan Barang"
-                description="Catatan kuantitas sementara berdasarkan PO Draft. Belum diverifikasi dan bukan bukti penerimaan resmi."
+                description="Catatan kuantitas sementara berdasarkan Vendor PO released. Receipt lama tetap dapat dibaca; catatan baru belum diverifikasi dan bukan bukti penerimaan resmi."
             />
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
@@ -93,7 +93,7 @@ export default function GoodsReceiptsIndex({
                             <thead>
                                 <tr className="text-muted-foreground">
                                     <th className="p-3">ID Catatan</th>
-                                    <th className="p-3">Referensi PO Draft</th>
+                                    <th className="p-3">Referensi Vendor PO</th>
                                     <th className="p-3">Supplier</th>
                                     <th className="p-3">Tanggal Catatan</th>
                                     <th className="p-3">Status</th>
@@ -148,7 +148,7 @@ export default function GoodsReceiptsIndex({
                         <p className="mx-auto mt-1 max-w-xl text-sm text-muted-foreground">
                             {filters.search
                                 ? 'Tidak ada catatan yang cocok dengan pencarian dalam cakupan Anda.'
-                                : 'Catatan hanya merekam kuantitas sementara. PO tetap berstatus draft; data ini tidak mengubah stok dan belum membuktikan penerimaan resmi.'}
+                                : 'Catatan hanya merekam kuantitas sementara. Status Vendor PO tidak berubah; data ini tidak mengubah stok dan belum membuktikan penerimaan resmi.'}
                         </p>
                         {canCreate && (
                             <Link

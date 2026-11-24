@@ -6,6 +6,7 @@ use App\Models\PaymentRequest;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\VendorInvoice;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Support\Str;
 
@@ -55,6 +56,34 @@ it('creates a draft with explicit currency and audit payload that omits sensitiv
         ->and($audit->new_values)->not->toHaveKey('recipient')
         ->and($audit->new_values)->not->toHaveKey('payment_purpose')
         ->and($audit->new_values)->not->toHaveKey('notes');
+});
+
+it('references an authorized Purchasing invoice without changing either document status or amount', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference']);
+    $purchasing = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $owner = User::factory()->create(['is_active' => true]);
+    $invoice = VendorInvoice::query()->create([
+        'invoice_uuid' => (string) Str::uuid(), 'vendor_name' => 'Vendor Link', 'vendor_name_normalized' => 'VENDOR LINK',
+        'vendor_invoice_number' => 'INV-LINK-1', 'vendor_invoice_number_normalized' => 'INV-LINK-1',
+        'duplicate_fingerprint' => hash('sha256', 'phase-2c-link'), 'invoice_date' => '2026-11-24', 'amount' => '80.00',
+        'currency' => 'USD', 'requester_id' => $owner->id, 'department_id' => $purchasing->id,
+        'requester_name_snapshot' => $owner->name, 'department_name_snapshot' => $purchasing->name,
+        'department_code_snapshot' => 'PURCHASING', 'status' => 'draft',
+    ]);
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['vendor_invoice_ids' => [$invoice->id]]))->assertRedirect();
+    $request = PaymentRequest::query()->firstOrFail();
+    expect($request->status)->toBe('draft')
+        ->and($request->vendorInvoices()->firstOrFail()->id)->toBe($invoice->id)
+        ->and($invoice->fresh()->status)->toBe('draft')
+        ->and($invoice->fresh()->amount)->toBe('80.00')
+        ->and($request->fresh()->amount)->toBe('123456789012345.67')
+        ->and(AuditLog::query()->where('action', 'payment_request.vendor_invoices_referenced')->firstOrFail()->new_values)->toBe(['vendor_invoice_ids' => [$invoice->id]]);
+});
+
+it('rejects unauthorized invoice references in a Payment Request', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create']);
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['vendor_invoice_ids' => [999999]]))->assertSessionHasErrors('vendor_invoice_ids');
+    expect(PaymentRequest::query()->count())->toBe(0);
 });
 
 it('validates positive decimal amount precision and explicit currency server-side', function () {

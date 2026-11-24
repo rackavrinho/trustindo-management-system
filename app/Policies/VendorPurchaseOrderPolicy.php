@@ -21,6 +21,11 @@ class VendorPurchaseOrderPolicy
         return $this->authorization->canView($user, $purchaseOrder);
     }
 
+    public function release(User $user, VendorPurchaseOrder $purchaseOrder): bool
+    {
+        return $this->authorization->canRelease($user, $purchaseOrder);
+    }
+
     public function create(User $user): bool
     {
         return $this->authorization->canCreate($user);

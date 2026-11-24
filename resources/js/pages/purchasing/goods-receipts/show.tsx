@@ -14,6 +14,7 @@ type Receipt = {
     id: number;
     receipt_uuid: string;
     purchase_order_uuid: string;
+    purchase_order_status: string;
     supplier_name: string;
     recorded_date: string;
     source_reference: string | null;
@@ -42,15 +43,15 @@ export default function GoodsReceiptShow({ receipt }: { receipt: Receipt }) {
                     Draft · sementara · belum diverifikasi
                 </p>
                 <p className="mt-1 text-muted-foreground">
-                    Referensi PO juga berstatus draft dan belum diterbitkan.
-                    Kuantitas berikut tidak menyatakan barang diterima atau PO
-                    diselesaikan.
+                    {receipt.purchase_order_status === 'released'
+                        ? 'Referensi PO telah released. Kuantitas berikut masih berupa catatan draft dan tidak menyatakan barang telah diterima atau PO diselesaikan.'
+                        : 'Referensi PO masih berstatus draft (legacy). Catatan historis ini dipertahankan; kuantitasnya tidak menyatakan barang diterima atau PO diselesaikan.'}
                 </p>
             </section>
             <section className="panel divide-y divide-divider">
                 {[
                     ['ID catatan', receipt.receipt_uuid],
-                    ['Referensi PO Draft', receipt.purchase_order_uuid],
+                    ['Referensi Vendor PO', receipt.purchase_order_uuid],
                     ['Supplier', receipt.supplier_name],
                     ['Tanggal pencatatan', formatDate(receipt.recorded_date)],
                     ['Referensi sumber', receipt.source_reference],

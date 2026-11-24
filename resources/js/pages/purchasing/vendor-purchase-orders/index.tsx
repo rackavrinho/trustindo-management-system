@@ -41,12 +41,12 @@ export default function VendorPurchaseOrdersIndex({
             <Head title="Purchase Order (PO)" />
             <PageTitle
                 title="Purchase Order (PO)"
-                description="Draft Purchase Order internal. Draft belum diterbitkan dan bukan PO resmi."
+                description="Draft PO dapat dirilis oleh Purchasing. PO released dapat menjadi referensi Goods Receipt."
             />
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
                     <FilterSheet
-                        title="Cari Draft Purchase Order"
+                        title="Cari Vendor Purchase Order"
                         description="Cari Supplier, referensi quotation, atau UUID draft."
                         onApply={submit}
                         onReset={() => {
@@ -94,11 +94,11 @@ export default function VendorPurchaseOrdersIndex({
                         <table className="w-full min-w-[850px] text-left text-sm">
                             <thead>
                                 <tr className="text-muted-foreground">
-                                    <th className="p-3">ID Draft</th>
+                                    <th className="p-3">ID Vendor PO</th>
                                     <th className="p-3">Supplier</th>
                                     <th className="p-3">Referensi Quotation</th>
-                                    <th className="p-3">Tanggal Draft</th>
-                                    <th className="p-3">Total Draft</th>
+                                    <th className="p-3">Tanggal</th>
+                                    <th className="p-3">Total</th>
                                     <th className="p-3">Status</th>
                                 </tr>
                             </thead>
@@ -134,7 +134,9 @@ export default function VendorPurchaseOrdersIndex({
                                         </td>
                                         <td className="p-3">
                                             <span className="rounded-full border border-divider px-2.5 py-1 text-xs">
-                                                Draft · belum diterbitkan
+                                                {row.status === 'released'
+                                                    ? 'Released'
+                                                    : 'Draft'}
                                             </span>
                                         </td>
                                     </tr>

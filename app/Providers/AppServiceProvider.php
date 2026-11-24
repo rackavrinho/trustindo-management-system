@@ -80,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(VendorInvoice::class, VendorInvoicePolicy::class);
         Gate::define('viewAnyPurchasing', [PurchasingVendorInvoicePolicy::class, 'viewAny']);
         Gate::define('viewPurchasing', [PurchasingVendorInvoicePolicy::class, 'view']);
+        Gate::define('createPurchasingVendorInvoice', [PurchasingVendorInvoicePolicy::class, 'create']);
         Gate::policy(Supplier::class, SupplierPolicy::class);
         Gate::policy(VendorQuotation::class, VendorQuotationPolicy::class);
         Gate::policy(VendorPurchaseOrder::class, VendorPurchaseOrderPolicy::class);

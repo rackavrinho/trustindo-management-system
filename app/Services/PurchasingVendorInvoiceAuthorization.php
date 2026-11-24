@@ -27,7 +27,7 @@ class PurchasingVendorInvoiceAuthorization
             return $this->invoiceAuthorization->canViewAny($user);
         }
 
-        return $user->hasPermission('purchasing.vendor_invoices.view')
+        return ($user->hasPermission('purchasing.vendor_invoices.view') || $user->hasPermission('purchasing.vendor_invoices.create'))
             && $this->departmentAuthorization->activeDepartment($user)?->code === 'PURCHASING';
     }
 
@@ -38,8 +38,13 @@ class PurchasingVendorInvoiceAuthorization
             return VendorInvoice::query()->whereRaw('1 = 0');
         }
 
-        // This may be an empty scope for Purchasing staff. The new permission
-        // intentionally does not grant any access that Accounting has not granted.
+        if ($user->hasRole('super_admin')) {
+            return $this->invoiceAuthorization->visibleQuery($user);
+        }
+        if ($this->departmentAuthorization->activeDepartment($user)?->code === 'PURCHASING') {
+            return VendorInvoice::query()->where('requester_id', $user->getKey());
+        }
+
         return $this->invoiceAuthorization->visibleQuery($user);
     }
 

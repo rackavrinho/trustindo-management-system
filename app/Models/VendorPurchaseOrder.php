@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'purchase_order_uuid', 'supplier_id', 'supplier_name_snapshot', 'vendor_quotation_id',
     'vendor_quotation_reference_snapshot', 'draft_date', 'currency', 'notes', 'total_amount',
-    'created_by', 'department_id', 'creator_name_snapshot', 'department_name_snapshot',
+    'created_by', 'department_id', 'creator_name_snapshot', 'department_name_snapshot', 'released_at', 'released_by',
     'department_code_snapshot', 'status',
 ])]
 #[Hidden(['creator_name_snapshot', 'department_name_snapshot', 'department_code_snapshot'])]
@@ -20,7 +20,7 @@ class VendorPurchaseOrder extends Model
 {
     protected function casts(): array
     {
-        return ['draft_date' => 'date', 'total_amount' => 'decimal:2'];
+        return ['draft_date' => 'date', 'total_amount' => 'decimal:2', 'released_at' => 'immutable_datetime'];
     }
 
     /** @return BelongsTo<Supplier, $this> */
@@ -39,6 +39,12 @@ class VendorPurchaseOrder extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function releaser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'released_by');
     }
 
     /** @return BelongsTo<Department, $this> */

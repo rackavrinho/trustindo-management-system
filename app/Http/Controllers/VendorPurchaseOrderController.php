@@ -11,6 +11,7 @@ use App\Services\SupplierAuthorization;
 use App\Services\VendorPurchaseOrderAuthorization;
 use App\Services\VendorPurchaseOrderService;
 use App\Services\VendorQuotationAuthorization;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -98,7 +99,7 @@ class VendorPurchaseOrderController extends Controller
     public function show(VendorPurchaseOrder $vendorPurchaseOrder, Request $request, CustomerPurchaseOrderReferenceAuthorization $customerPoAuthorization): Response
     {
         Gate::authorize('view', $vendorPurchaseOrder);
-        $vendorPurchaseOrder->load('items');
+        $vendorPurchaseOrder->load(['items', 'releaser:id,name']);
         $actor = $request->user();
         $canViewReferences = $actor instanceof User && $customerPoAuthorization->canReferenceForVendorPurchaseOrder($actor);
         if ($canViewReferences) {
@@ -118,6 +119,10 @@ class VendorPurchaseOrderController extends Controller
                 'creator' => $vendorPurchaseOrder->creator_name_snapshot,
                 'department' => $vendorPurchaseOrder->department_name_snapshot,
                 'status' => $vendorPurchaseOrder->status,
+                'released_at' => $vendorPurchaseOrder->getRawOriginal('released_at') === null
+                    ? null
+                    : CarbonImmutable::parse((string) $vendorPurchaseOrder->getRawOriginal('released_at'))->toISOString(),
+                'released_by' => $vendorPurchaseOrder->releaser?->name,
                 'created_at' => $vendorPurchaseOrder->created_at,
                 'items' => $vendorPurchaseOrder->items->map(fn ($item) => [
                     'id' => $item->id,
@@ -134,6 +139,22 @@ class VendorPurchaseOrderController extends Controller
                     'customer_name' => $customerPoAuthorization->customerName($purchaseOrder),
                 ])->values() : [],
             ],
+            'canRelease' => $request->user()?->can('release', $vendorPurchaseOrder) ?? false,
+            'statusMessage' => $request->session()->get('status'),
         ]);
+    }
+
+    public function release(Request $request, VendorPurchaseOrder $vendorPurchaseOrder, VendorPurchaseOrderService $service): RedirectResponse
+    {
+        Gate::authorize('release', $vendorPurchaseOrder);
+        $actor = $request->user();
+        if (! $actor instanceof User) {
+            abort(401);
+        }
+
+        $released = $service->release($vendorPurchaseOrder, $actor, $request);
+
+        return to_route('purchasing.vendor-purchase-orders.show', $vendorPurchaseOrder)
+            ->with('status', $released ? 'Vendor Purchase Order berhasil di-release.' : 'Vendor Purchase Order sudah berstatus released.');
     }
 }

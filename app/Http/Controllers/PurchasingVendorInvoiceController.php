@@ -2,8 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\VendorInvoices\StoreVendorInvoiceRequest;
+use App\Models\User;
 use App\Models\VendorInvoice;
 use App\Services\PurchasingVendorInvoiceAuthorization;
+use App\Services\SupplierAuthorization;
+use App\Services\VendorGoodsReceiptAuthorization;
+use App\Services\VendorInvoiceService;
+use App\Services\VendorPurchaseOrderAuthorization;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -36,7 +43,34 @@ class PurchasingVendorInvoiceController extends Controller
             'vendorInvoices' => $invoices,
             'filters' => ['search' => $search],
             'sharingPolicyAvailable' => $hasAccountingDataScope,
+            'canCreate' => $actor?->can('createPurchasingVendorInvoice') ?? false,
         ]);
+    }
+
+    public function create(Request $request, VendorPurchaseOrderAuthorization $purchaseOrders, VendorGoodsReceiptAuthorization $receipts, SupplierAuthorization $supplierAuthorization): Response
+    {
+        Gate::authorize('createPurchasingVendorInvoice');
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $orders = $purchaseOrders->visibleQuery($actor)->where('status', 'released')->orderByDesc('id')->get(['id', 'supplier_id', 'purchase_order_uuid', 'supplier_name_snapshot']);
+        $orderIds = $orders->modelKeys();
+        $receiptRows = $receipts->visibleQuery($actor)->whereIn('vendor_purchase_order_id', $orderIds)->with('purchaseOrder:id,purchase_order_uuid')->get(['id', 'receipt_uuid', 'vendor_purchase_order_id', 'status']);
+
+        return Inertia::render('purchasing/vendor-invoices/create', [
+            'today' => now()->toDateString(),
+            'purchaseOrders' => $orders,
+            'goodsReceipts' => $receiptRows->map(fn ($receipt) => ['id' => $receipt->id, 'receipt_uuid' => $receipt->receipt_uuid, 'purchase_order_id' => $receipt->vendor_purchase_order_id, 'status' => $receipt->status]),
+            'suppliers' => $supplierAuthorization->visibleQuery($actor)->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function store(StoreVendorInvoiceRequest $request, VendorInvoiceService $service): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $invoice = $service->createDraft($request->validated(), $actor, $request);
+
+        return to_route('purchasing.vendor-invoices.show', $invoice)->with('status', 'Draft Invoice Vendor berhasil disimpan.');
     }
 
     public function show(Request $request, VendorInvoice $vendorInvoice): Response
@@ -49,6 +83,8 @@ class PurchasingVendorInvoiceController extends Controller
                 'requester' => $vendorInvoice->requester_name_snapshot,
                 'department' => $vendorInvoice->department_name_snapshot,
                 'created_at' => $vendorInvoice->created_at,
+                'vendor_purchase_orders' => $vendorInvoice->vendorPurchaseOrders()->get(['vendor_purchase_orders.id', 'purchase_order_uuid', 'supplier_name_snapshot', 'status']),
+                'goods_receipts' => $vendorInvoice->goodsReceipts()->get(['vendor_goods_receipts.id', 'receipt_uuid', 'vendor_purchase_order_id', 'status']),
             ],
         ]);
     }

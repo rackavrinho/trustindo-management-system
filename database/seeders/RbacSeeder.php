@@ -221,6 +221,12 @@ class RbacSeeder extends Seeder
                     'description' => 'Membuka halaman integrasi read-only Invoice Vendor Purchasing; tidak memperluas scope Accounting',
                 ],
                 [
+                    'name' => 'Create Vendor Invoice Drafts in Purchasing',
+                    'slug' => 'purchasing.vendor_invoices.create',
+                    'module' => 'purchasing',
+                    'description' => 'Mencatat draft pada tabel Invoice Vendor bersama menggunakan scope Purchasing',
+                ],
+                [
                     'name' => 'View Vendor Purchase Orders',
                     'slug' => 'vendor_purchase_orders.view',
                     'module' => 'vendor_purchase_orders',
@@ -231,6 +237,12 @@ class RbacSeeder extends Seeder
                     'slug' => 'vendor_purchase_orders.create',
                     'module' => 'vendor_purchase_orders',
                     'description' => 'Membuat draft Purchase Order pada Purchasing',
+                ],
+                [
+                    'name' => 'Release Vendor Purchase Orders',
+                    'slug' => 'vendor_purchase_orders.release',
+                    'module' => 'vendor_purchase_orders',
+                    'description' => 'Menerbitkan Vendor Purchase Order draft sesuai scope Purchasing',
                 ],
                 [
                     'name' => 'Reference Trading Customer POs in Vendor Purchase Orders',
@@ -285,6 +297,12 @@ class RbacSeeder extends Seeder
                     'slug' => 'vendor_invoices.create',
                     'module' => 'vendor_invoices',
                     'description' => 'Mencatat draft Invoice Vendor pada departemen Accounting',
+                ],
+                [
+                    'name' => 'Reference Purchasing Vendor Invoices in Payment Requests',
+                    'slug' => 'vendor_invoices.payment_request_reference',
+                    'module' => 'vendor_invoices',
+                    'description' => 'Memilih draft Invoice Vendor Purchasing sebagai referensi Payment Request Accounting',
                 ],
                 [
                     'name' => 'View Manual Bank Movement References',
@@ -395,6 +413,7 @@ class RbacSeeder extends Seeder
                 'customer_invoices.accounting_view',
                 'vendor_invoices.view',
                 'vendor_invoices.create',
+                'vendor_invoices.payment_request_reference',
                 'reconciliation.view',
                 'reconciliation.create',
             ];
@@ -406,10 +425,12 @@ class RbacSeeder extends Seeder
                 'purchasing.approved_purchase_requests.view',
                 'vendor_purchase_orders.view',
                 'vendor_purchase_orders.create',
+                'vendor_purchase_orders.release',
                 'vendor_purchase_orders.customer_po_reference',
                 'goods_receipts.view',
                 'goods_receipts.create',
                 'purchasing.vendor_invoices.view',
+                'purchasing.vendor_invoices.create',
             ];
             $superAdminOperationalPermissionSlugs = [
                 'fleet_units.view',

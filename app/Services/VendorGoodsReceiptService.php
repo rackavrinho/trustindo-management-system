@@ -25,8 +25,8 @@ class VendorGoodsReceiptService
         $purchaseOrder = VendorPurchaseOrder::query()
             ->whereKey((int) $data['vendor_purchase_order_id'])
             ->firstOrFail();
-        abort_unless($purchaseOrder->status === 'draft', 422, 'Catatan penerimaan sementara hanya dapat merujuk PO Draft.');
         Gate::forUser($actor)->authorize('createForPurchaseOrder', [VendorGoodsReceipt::class, $purchaseOrder]);
+        abort_unless($purchaseOrder->status === 'released', 422, 'Goods Receipt hanya dapat merujuk Vendor Purchase Order yang sudah released.');
 
         $department = $this->departmentAuthorization->activeDepartment($actor);
         abort_if($department === null, 403);
@@ -38,7 +38,7 @@ class VendorGoodsReceiptService
                 ->lockForUpdate()
                 ->whereKey($purchaseOrder->getKey())
                 ->firstOrFail();
-            abort_unless($purchaseOrder->status === 'draft', 422, 'Catatan penerimaan sementara hanya dapat merujuk PO Draft.');
+            abort_unless($purchaseOrder->status === 'released', 422, 'Goods Receipt hanya dapat merujuk Vendor Purchase Order yang sudah released.');
             Gate::forUser($actor)->authorize('createForPurchaseOrder', [VendorGoodsReceipt::class, $purchaseOrder]);
 
             $itemIds = array_map(
@@ -82,6 +82,16 @@ class VendorGoodsReceiptService
                 $purchaseOrderItem = $purchaseOrderItems->get((int) $item['vendor_purchase_order_item_id']);
                 if ($purchaseOrderItem === null) {
                     throw ValidationException::withMessages(['items' => 'Item PO tidak tersedia untuk dicatat.']);
+                }
+
+                $withinOrderedQuantity = DB::selectOne(
+                    'select case when coalesce(sum(quantity), 0) + cast(? as numeric) <= cast(? as numeric) then 1 else 0 end as within_ordered_quantity from vendor_goods_receipt_items where vendor_purchase_order_id = ? and vendor_purchase_order_item_id = ?',
+                    [(string) $item['quantity'], (string) $purchaseOrderItem->quantity, $purchaseOrder->getKey(), $purchaseOrderItem->getKey()],
+                );
+                if ((int) ($withinOrderedQuantity->within_ordered_quantity ?? 0) !== 1) {
+                    throw ValidationException::withMessages([
+                        'items' => "Total kuantitas Goods Receipt untuk item {$purchaseOrderItem->description} melebihi kuantitas PO yang tersisa.",
+                    ]);
                 }
 
                 VendorGoodsReceiptItem::query()->create([

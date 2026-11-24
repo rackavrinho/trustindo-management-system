@@ -4,6 +4,7 @@ use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Models\VendorInvoice;
 use Database\Seeders\RbacSeeder;
@@ -53,6 +54,21 @@ it('creates a draft and records only non-sensitive audit metadata', function () 
         ->and($audit->new_values)->not->toHaveKey('amount')
         ->and($audit->new_values)->not->toHaveKey('vendor_name')
         ->and($audit->new_values)->not->toHaveKey('vendor_invoice_number');
+});
+
+it('allows Purchasing to create a draft in the shared vendor invoice table only with its explicit permission', function () {
+    $actor = vendorInvoiceActor(['purchasing.vendor_invoices.create', 'suppliers.view'], 'PURCHASING');
+    $supplierOwner = User::factory()->create(['is_active' => true]);
+    $supplier = Supplier::query()->create(['name' => 'Invoice Purchasing Supplier', 'created_by' => $supplierOwner->id]);
+    $this->actingAs($actor)->post(route('purchasing.vendor-invoices.store'), vendorInvoicePayload(['supplier_id' => $supplier->id, 'vendor_name' => 'Client supplied wrong name']))->assertRedirect();
+    $invoice = VendorInvoice::query()->firstOrFail();
+    expect($invoice->status)->toBe('draft')
+        ->and($invoice->department_code_snapshot)->toBe('PURCHASING')
+        ->and($invoice->requester_id)->toBe($actor->id)
+        ->and($invoice->vendorPurchaseOrders)->toBeEmpty()
+        ->and($invoice->vendor_name)->toBe('Invoice Purchasing Supplier');
+    $denied = vendorInvoiceActor([], 'PURCHASING');
+    $this->actingAs($denied)->post(route('purchasing.vendor-invoices.store'), vendorInvoicePayload(['supplier_id' => $supplier->id, 'vendor_invoice_number' => 'OTHER']))->assertForbidden();
 });
 
 it('validates invoice number, date, positive precision amount, and currency', function () {

@@ -25,6 +25,12 @@ class VendorPurchaseOrderAuthorization
             && ($user->hasRole('super_admin') || $purchaseOrder->created_by === $user->getKey());
     }
 
+    public function canRelease(User $user, VendorPurchaseOrder $purchaseOrder): bool
+    {
+        return $this->hasAccess($user, 'vendor_purchase_orders.release')
+            && ($user->hasRole('super_admin') || $purchaseOrder->created_by === $user->getKey());
+    }
+
     public function canCreate(User $user): bool
     {
         return $this->hasAccess($user, 'vendor_purchase_orders.create')

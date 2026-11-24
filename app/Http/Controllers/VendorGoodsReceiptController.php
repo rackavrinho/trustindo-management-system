@@ -11,6 +11,7 @@ use App\Services\VendorGoodsReceiptAuthorization;
 use App\Services\VendorGoodsReceiptService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -57,9 +58,21 @@ class VendorGoodsReceiptController extends Controller
         $purchaseOrders = $authorization->selectablePurchaseOrders($actor)
             ->with(['items:id,vendor_purchase_order_id,description,quantity,unit'])
             ->select(['id', 'purchase_order_uuid', 'supplier_name_snapshot', 'draft_date', 'status'])
-            ->where('status', 'draft')
+            ->where('status', 'released')
             ->orderByDesc('draft_date')
+            ->get();
+        $remainingByItem = DB::table('vendor_purchase_order_items as purchase_order_item')
+            ->leftJoin('vendor_goods_receipt_items as receipt_item', function ($join): void {
+                $join->on('receipt_item.vendor_purchase_order_id', '=', 'purchase_order_item.vendor_purchase_order_id')
+                    ->on('receipt_item.vendor_purchase_order_item_id', '=', 'purchase_order_item.id');
+            })
+            ->whereIn('purchase_order_item.vendor_purchase_order_id', $purchaseOrders->modelKeys())
+            ->groupBy('purchase_order_item.id', 'purchase_order_item.quantity')
+            ->selectRaw('purchase_order_item.id, coalesce(sum(receipt_item.quantity), 0)::numeric(12, 3)::text as recorded_quantity, greatest(purchase_order_item.quantity - coalesce(sum(receipt_item.quantity), 0), 0)::numeric(12, 3)::text as remaining_quantity')
             ->get()
+            ->keyBy('id');
+
+        $purchaseOrders = $purchaseOrders
             ->map(fn (VendorPurchaseOrder $purchaseOrder) => [
                 'id' => $purchaseOrder->id,
                 'purchase_order_uuid' => $purchaseOrder->purchase_order_uuid,
@@ -71,6 +84,8 @@ class VendorGoodsReceiptController extends Controller
                     'description' => $item->description,
                     'quantity' => $item->quantity,
                     'unit' => $item->unit,
+                    'recorded_quantity' => $remainingByItem->get($item->id)->recorded_quantity ?? '0.000',
+                    'remaining_quantity' => $remainingByItem->get($item->id)->remaining_quantity ?? $item->quantity,
                 ])->values(),
             ])->values();
 
@@ -102,6 +117,7 @@ class VendorGoodsReceiptController extends Controller
                 'id' => $goodsReceipt->id,
                 'receipt_uuid' => $goodsReceipt->receipt_uuid,
                 'purchase_order_uuid' => $goodsReceipt->purchase_order_uuid_snapshot,
+                'purchase_order_status' => $goodsReceipt->purchaseOrder->status,
                 'supplier_name' => $goodsReceipt->supplier_name_snapshot,
                 'recorded_date' => $goodsReceipt->getRawOriginal('recorded_date'),
                 'source_reference' => $goodsReceipt->source_reference,

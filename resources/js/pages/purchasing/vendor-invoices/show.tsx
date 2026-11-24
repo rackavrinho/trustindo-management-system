@@ -16,6 +16,13 @@ type Invoice = {
     department: string | null;
     status: string;
     created_at: string;
+    vendor_purchase_orders?: {
+        id: number;
+        purchase_order_uuid: string;
+        supplier_name_snapshot: string;
+        status: string;
+    }[];
+    goods_receipts?: { id: number; receipt_uuid: string; status: string }[];
 };
 
 export default function PurchasingVendorInvoiceShow({
@@ -42,7 +49,7 @@ export default function PurchasingVendorInvoiceShow({
             <div className="flex items-start justify-between gap-3">
                 <PageTitle
                     title="Detail Invoice Vendor"
-                    description="Informasi read-only dari Accounting."
+                    description="Invoice Vendor draft pada tabel bersama."
                 />
                 <Button asChild variant="outline">
                     <Link href="/purchasing/vendor-invoices">Kembali</Link>
@@ -60,6 +67,44 @@ export default function PurchasingVendorInvoiceShow({
                         <dd className="text-sm break-words">{value || '—'}</dd>
                     </div>
                 ))}
+            </section>
+            <section className="panel space-y-3 p-5">
+                <h2 className="font-semibold">Dokumen referensi</h2>
+                <div>
+                    <p className="text-sm font-medium">Vendor PO</p>
+                    {vendorInvoice.vendor_purchase_orders?.length ? (
+                        vendorInvoice.vendor_purchase_orders.map((po) => (
+                            <p
+                                key={po.id}
+                                className="text-sm text-muted-foreground"
+                            >
+                                {po.purchase_order_uuid} · {po.status}
+                            </p>
+                        ))
+                    ) : (
+                        <p className="text-sm text-muted-foreground">
+                            Tidak ada referensi.
+                        </p>
+                    )}
+                </div>
+                <div>
+                    <p className="text-sm font-medium">Goods Receipt</p>
+                    {vendorInvoice.goods_receipts?.length ? (
+                        vendorInvoice.goods_receipts.map((gr) => (
+                            <p
+                                key={gr.id}
+                                className="text-sm text-muted-foreground"
+                            >
+                                {gr.receipt_uuid} · Draft sementara, bukan bukti
+                                resmi
+                            </p>
+                        ))
+                    ) : (
+                        <p className="text-sm text-muted-foreground">
+                            Tidak ada referensi.
+                        </p>
+                    )}
+                </div>
             </section>
         </div>
     );

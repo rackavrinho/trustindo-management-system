@@ -6,6 +6,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Models\VendorInvoice;
 use App\Models\VendorPurchaseOrder;
 use App\Models\VendorQuotation;
 use App\Services\VendorPurchaseOrderService;
@@ -211,4 +212,69 @@ it('enforces draft and positive quantity price and total database constraints', 
     expect(fn () => DB::transaction(fn () => $item->newQuery()->whereKey($item->id)->update(['quantity' => 0])))->toThrow(QueryException::class);
     expect(fn () => DB::transaction(fn () => $item->newQuery()->whereKey($item->id)->update(['unit_price' => 0])))->toThrow(QueryException::class);
     expect(fn () => DB::transaction(fn () => $purchaseOrder->newQuery()->whereKey($purchaseOrder->id)->update(['total_amount' => 0])))->toThrow(QueryException::class);
+});
+
+it('releases an owned draft once with actor timestamp and audit without creating invoices', function () {
+    $actor = vendorPurchaseOrderActor([...vendorPurchaseOrderPermissions(), 'vendor_purchase_orders.release']);
+    $supplier = vendorPurchaseOrderSupplier('Release Supplier');
+    $this->actingAs($actor)->post(route('purchasing.vendor-purchase-orders.store'), vendorPurchaseOrderPayload($supplier))->assertRedirect();
+    $purchaseOrder = VendorPurchaseOrder::query()->firstOrFail();
+    $invoiceCount = VendorInvoice::query()->count();
+
+    $this->actingAs($actor)->get(route('purchasing.vendor-purchase-orders.show', $purchaseOrder))
+        ->assertInertia(fn ($page) => $page->where('canRelease', true)->where('purchaseOrder.status', 'draft'));
+    $this->actingAs($actor)->post(route('purchasing.vendor-purchase-orders.release', $purchaseOrder))
+        ->assertRedirect(route('purchasing.vendor-purchase-orders.show', $purchaseOrder));
+
+    $purchaseOrder->refresh();
+    $audit = AuditLog::query()->where('action', 'vendor_purchase_order.released')->firstOrFail();
+    expect($purchaseOrder->status)->toBe('released')
+        ->and($purchaseOrder->released_by)->toBe($actor->id)
+        ->and($purchaseOrder->released_at)->not->toBeNull()
+        ->and($audit->actor_id)->toBe($actor->id)
+        ->and($audit->subject_id)->toBe($purchaseOrder->id)
+        ->and($audit->old_values)->toBe(['status' => 'draft'])
+        ->and($audit->new_values['status'])->toBe('released')
+        ->and($audit->new_values['released_at'])->toBe($purchaseOrder->released_at->toISOString())
+        ->and(VendorInvoice::query()->count())->toBe($invoiceCount);
+
+    $this->actingAs($actor)->post(route('purchasing.vendor-purchase-orders.release', $purchaseOrder))->assertRedirect();
+    expect(AuditLog::query()->where('action', 'vendor_purchase_order.released')->count())->toBe(1)
+        ->and(VendorInvoice::query()->count())->toBe($invoiceCount);
+});
+
+it('requires release permission Purchasing scope and owner, with explicit Super Admin permission', function () {
+    $owner = vendorPurchaseOrderActor([...vendorPurchaseOrderPermissions(), 'vendor_purchase_orders.release']);
+    $supplier = vendorPurchaseOrderSupplier('Scoped Release Supplier');
+    $this->actingAs($owner)->post(route('purchasing.vendor-purchase-orders.store'), vendorPurchaseOrderPayload($supplier))->assertRedirect();
+    $purchaseOrder = VendorPurchaseOrder::query()->firstOrFail();
+
+    $withoutPermission = vendorPurchaseOrderActor(vendorPurchaseOrderPermissions());
+    $this->actingAs($withoutPermission)->post(route('purchasing.vendor-purchase-orders.release', $purchaseOrder))->assertForbidden();
+    $otherOwner = vendorPurchaseOrderActor([...vendorPurchaseOrderPermissions(), 'vendor_purchase_orders.release']);
+    $this->actingAs($otherOwner)->post(route('purchasing.vendor-purchase-orders.release', $purchaseOrder))->assertForbidden();
+    $wrongDepartment = vendorPurchaseOrderActor([...vendorPurchaseOrderPermissions(), 'vendor_purchase_orders.release'], 'OPS');
+    $this->actingAs($wrongDepartment)->post(route('purchasing.vendor-purchase-orders.release', $purchaseOrder))->assertForbidden();
+
+    $adminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $releasePermission = Permission::query()->where('slug', 'vendor_purchase_orders.release')->firstOrFail();
+    expect($adminRole->permissions()->where('permissions.id', $releasePermission->id)->exists())->toBeTrue();
+    $adminRole->permissions()->detach($releasePermission->id);
+    $admin = vendorPurchaseOrderActor([], 'OPS', true);
+    $this->actingAs($admin)->post(route('purchasing.vendor-purchase-orders.release', $purchaseOrder))->assertForbidden();
+
+    $adminRole->permissions()->attach($releasePermission->id);
+    $authorizedAdmin = vendorPurchaseOrderActor([], 'OPS', true);
+    $this->actingAs($authorizedAdmin)->post(route('purchasing.vendor-purchase-orders.release', $purchaseOrder))->assertRedirect();
+    expect($purchaseOrder->fresh()->status)->toBe('released');
+});
+
+it('rejects statuses outside the draft and released database lifecycle', function () {
+    $actor = vendorPurchaseOrderActor(vendorPurchaseOrderPermissions());
+    $supplier = vendorPurchaseOrderSupplier('Invalid Status Supplier');
+    app(VendorPurchaseOrderService::class)->createDraft(vendorPurchaseOrderPayload($supplier), $actor);
+    $purchaseOrder = VendorPurchaseOrder::query()->firstOrFail();
+
+    expect(fn () => DB::transaction(fn () => $purchaseOrder->newQuery()->whereKey($purchaseOrder->id)->update(['status' => 'approved'])))
+        ->toThrow(QueryException::class);
 });

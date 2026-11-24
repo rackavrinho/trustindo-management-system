@@ -125,4 +125,40 @@ class VendorPurchaseOrderService
             return $purchaseOrder->refresh()->load(['items', 'supplier', 'vendorQuotation']);
         });
     }
+
+    /** Release a Purchasing draft exactly once; returns false on an authorized repeat. */
+    public function release(VendorPurchaseOrder $purchaseOrder, User $actor, ?Request $request = null): bool
+    {
+        Gate::forUser($actor)->authorize('release', $purchaseOrder);
+
+        return DB::transaction(function () use ($purchaseOrder, $actor, $request): bool {
+            $lockedPurchaseOrder = VendorPurchaseOrder::query()
+                ->whereKey($purchaseOrder->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+            Gate::forUser($actor)->authorize('release', $lockedPurchaseOrder);
+
+            if ($lockedPurchaseOrder->status === 'released') {
+                return false;
+            }
+
+            if ($lockedPurchaseOrder->status !== 'draft') {
+                throw ValidationException::withMessages([
+                    'purchase_order' => 'Vendor Purchase Order hanya dapat di-release dari status draft.',
+                ]);
+            }
+
+            $previousStatus = $lockedPurchaseOrder->status;
+            $lockedPurchaseOrder->forceFill([
+                'status' => 'released',
+                'released_at' => now(),
+                'released_by' => $actor->getKey(),
+            ])->save();
+            $lockedPurchaseOrder->refresh();
+
+            $this->auditLogService->recordVendorPurchaseOrderReleased($lockedPurchaseOrder, $actor, $previousStatus, $request);
+
+            return true;
+        }, attempts: 3);
+    }
 }

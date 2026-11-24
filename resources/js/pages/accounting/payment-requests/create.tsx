@@ -3,7 +3,22 @@ import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Errors, Field, PageTitle } from '@/components/workspace';
 
-export default function PaymentRequestCreate({ today }: { today: string }) {
+type VendorInvoiceOption = {
+    id: number;
+    invoice_uuid: string;
+    vendor_name: string;
+    vendor_invoice_number: string;
+    amount: string;
+    currency: string;
+    status: string;
+};
+export default function PaymentRequestCreate({
+    today,
+    vendorInvoices = [],
+}: {
+    today: string;
+    vendorInvoices?: VendorInvoiceOption[];
+}) {
     const form = useForm({
         payment_purpose: '',
         recipient: '',
@@ -11,6 +26,7 @@ export default function PaymentRequestCreate({ today }: { today: string }) {
         currency: '',
         requested_at: today,
         notes: '',
+        vendor_invoice_ids: [] as number[],
     });
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -119,6 +135,52 @@ export default function PaymentRequestCreate({ today }: { today: string }) {
                         }
                     />
                 </Field>
+                <fieldset className="space-y-2">
+                    <legend className="label">
+                        Referensi Invoice Vendor (opsional)
+                    </legend>
+                    {vendorInvoices.map((invoice) => (
+                        <label key={invoice.id} className="flex gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                checked={form.data.vendor_invoice_ids.includes(
+                                    invoice.id,
+                                )}
+                                onChange={() =>
+                                    form.setData(
+                                        'vendor_invoice_ids',
+                                        form.data.vendor_invoice_ids.includes(
+                                            invoice.id,
+                                        )
+                                            ? form.data.vendor_invoice_ids.filter(
+                                                  (id) => id !== invoice.id,
+                                              )
+                                            : [
+                                                  ...form.data
+                                                      .vendor_invoice_ids,
+                                                  invoice.id,
+                                              ],
+                                    )
+                                }
+                            />
+                            <span>
+                                {invoice.vendor_name} ·{' '}
+                                {invoice.vendor_invoice_number} ·{' '}
+                                {invoice.invoice_uuid}
+                            </span>
+                        </label>
+                    ))}
+                    {vendorInvoices.length === 0 && (
+                        <p className="text-sm text-muted-foreground">
+                            Tidak ada Invoice Vendor draft yang dapat
+                            direferensikan.
+                        </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                        Referensi tidak mengubah nilai, status invoice, atau
+                        status Payment Request.
+                    </p>
+                </fieldset>
                 <p className="rounded-lg bg-muted/40 p-4 text-sm text-muted-foreground">
                     Payment Request tidak otomatis terkait Purchase Request,
                     Invoice Vendor, atau rekening. Pencatatan draft tidak
