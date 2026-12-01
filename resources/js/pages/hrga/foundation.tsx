@@ -1,6 +1,5 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import AppLayout from '@/layouts/app-layout';
 import type { Auth } from '@/types/auth';
 
 const areas = [
@@ -18,9 +17,9 @@ const areas = [
 export default function HrgaFoundation() {
     const { auth } = usePage<{ auth: Auth }>().props;
     return (
-        <AppLayout>
+        <div className="min-w-0 space-y-6">
             <Head title="HR & GA" />
-            <main className="mx-auto max-w-6xl p-6">
+            <section>
                 <h1 className="type-page-title">HR &amp; GA</h1>
                 <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
                     Fondasi navigasi tersedia. Halaman domain dan pengelolaan
@@ -71,7 +70,7 @@ export default function HrgaFoundation() {
                         </Card>
                     ))}
                 </div>
-            </main>
-        </AppLayout>
+            </section>
+        </div>
     );
 }

@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
+import { FilterSheet } from '@/components/filter-sheet';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -80,108 +81,132 @@ export function HrgaDevelopmentIndex({
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
+    const reset = () => {
+        setSearch('');
+        setEmployeeId('');
+        setDepartmentId('');
+        setFrom('');
+        setTo('');
+        router.get(base, {}, { preserveScroll: true, replace: true });
+    };
 
     return (
         <div className="min-w-0 space-y-6">
             <Head title={title} />
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                <PageTitle
-                    title={title}
-                    description={
-                        training
-                            ? 'Pencatatan training administratif; tanggal selesai bukan bukti kelulusan atau masa berlaku sertifikat.'
-                            : 'Metadata jadwal pemeriksaan administratif saja; bukan diagnosis atau penilaian kelayakan kerja.'
-                    }
-                />
-                {canCreate && (
-                    <Button asChild>
-                        <Link href={`${base}/create`}>
-                            <Plus className="size-4" />
-                            Tambah data
-                        </Link>
-                    </Button>
-                )}
-            </div>
+            <PageTitle
+                title={title}
+                description={
+                    training
+                        ? 'Pencatatan training administratif; tanggal selesai bukan bukti kelulusan atau masa berlaku sertifikat.'
+                        : 'Metadata jadwal pemeriksaan administratif saja; bukan diagnosis atau penilaian kelayakan kerja.'
+                }
+            />
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 <Summary title={`Total ${title}`} value={summary.total} />
                 {categories.map((category) => (
-                    <Summary
-                        key={category}
-                        title={category}
-                        value="Belum ditentukan"
-                    />
+                    <Summary key={category} title={category} value={null} />
                 ))}
             </div>
-            <section className="panel space-y-4 p-4 sm:p-5">
-                <form
-                    onSubmit={submit}
-                    className="grid gap-2 md:grid-cols-2 xl:grid-cols-6"
-                >
-                    <div className="flex min-w-0 gap-2 xl:col-span-2">
-                        <Input
-                            aria-label={`Cari ${title}`}
-                            placeholder="Cari nama atau jenis data"
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                        />
-                        <Button
-                            type="submit"
-                            variant="outline"
-                            aria-label="Cari"
-                        >
-                            <Search className="size-4" />
-                            Cari
-                        </Button>
-                    </div>
-                    <select
-                        aria-label="Filter karyawan"
-                        className="field min-h-9 rounded-md px-3 text-sm"
-                        value={employeeId}
-                        onChange={(event) => setEmployeeId(event.target.value)}
+            <section className="panel p-4 sm:p-5">
+                <div className="mb-5 flex flex-col justify-end gap-2 border-b border-divider pb-4 sm:flex-row">
+                    <FilterSheet
+                        title={`Filter ${title}`}
+                        description="Atur pencarian, karyawan, department, dan rentang tanggal."
+                        onApply={submit}
+                        onReset={reset}
                     >
-                        <option value="">Semua Karyawan</option>
-                        {employees.map((employee) => (
-                            <option key={employee.id} value={employee.id}>
-                                {employee.name}
-                                {employee.employee_number
-                                    ? ` (${employee.employee_number})`
-                                    : ''}
-                            </option>
-                        ))}
-                    </select>
-                    <select
-                        aria-label="Filter department"
-                        className="field min-h-9 rounded-md px-3 text-sm"
-                        value={departmentId}
-                        onChange={(event) =>
-                            setDepartmentId(event.target.value)
-                        }
-                    >
-                        <option value="">Semua Department</option>
-                        {departments.map((department) => (
-                            <option key={department.id} value={department.id}>
-                                {department.name}
-                            </option>
-                        ))}
-                    </select>
-                    <Input
-                        aria-label="Tanggal awal"
-                        type="date"
-                        value={from}
-                        onChange={(event) => setFrom(event.target.value)}
-                    />
-                    <div className="flex gap-2">
-                        <Input
-                            aria-label="Tanggal akhir"
-                            type="date"
-                            value={to}
-                            onChange={(event) => setTo(event.target.value)}
-                        />
-                        <Button type="submit" variant="outline">
-                            Filter
+                        <section className="space-y-4 rounded-xl border border-divider p-4">
+                            <label className="block">
+                                <span className="label">Pencarian</span>
+                                <Input
+                                    aria-label={`Cari ${title}`}
+                                    placeholder="Nama, nomor karyawan, atau jenis data"
+                                    value={search}
+                                    onChange={(event) =>
+                                        setSearch(event.target.value)
+                                    }
+                                />
+                            </label>
+                            <label className="block">
+                                <span className="label">Karyawan</span>
+                                <select
+                                    aria-label="Filter karyawan"
+                                    className="field min-h-10 w-full rounded-md px-3 text-sm"
+                                    value={employeeId}
+                                    onChange={(event) =>
+                                        setEmployeeId(event.target.value)
+                                    }
+                                >
+                                    <option value="">Semua Karyawan</option>
+                                    {employees.map((employee) => (
+                                        <option
+                                            key={employee.id}
+                                            value={employee.id}
+                                        >
+                                            {employee.name}
+                                            {employee.employee_number
+                                                ? ` (${employee.employee_number})`
+                                                : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label className="block">
+                                <span className="label">Department</span>
+                                <select
+                                    aria-label="Filter department"
+                                    className="field min-h-10 w-full rounded-md px-3 text-sm"
+                                    value={departmentId}
+                                    onChange={(event) =>
+                                        setDepartmentId(event.target.value)
+                                    }
+                                >
+                                    <option value="">Semua Department</option>
+                                    {departments.map((department) => (
+                                        <option
+                                            key={department.id}
+                                            value={department.id}
+                                        >
+                                            {department.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <label className="block">
+                                    <span className="label">Tanggal mulai</span>
+                                    <Input
+                                        aria-label="Tanggal mulai filter"
+                                        type="date"
+                                        value={from}
+                                        onChange={(event) =>
+                                            setFrom(event.target.value)
+                                        }
+                                    />
+                                </label>
+                                <label className="block">
+                                    <span className="label">Tanggal akhir</span>
+                                    <Input
+                                        aria-label="Tanggal akhir filter"
+                                        type="date"
+                                        value={to}
+                                        onChange={(event) =>
+                                            setTo(event.target.value)
+                                        }
+                                    />
+                                </label>
+                            </div>
+                        </section>
+                    </FilterSheet>
+                    {canCreate && (
+                        <Button asChild>
+                            <Link href={`${base}/create`}>
+                                <Plus className="size-4" />
+                                Tambah data
+                            </Link>
                         </Button>
-                    </div>
-                </form>
+                    )}
+                </div>
                 {records.data.length ? (
                     <div
                         className="overflow-x-auto rounded-sm"
@@ -257,8 +282,14 @@ export function HrgaDevelopmentIndex({
                     </div>
                 ) : (
                     <RecordEmpty
-                        title="Belum ada catatan"
+                        title={
+                            training
+                                ? 'Belum ada catatan training'
+                                : 'Belum ada catatan medical'
+                        }
                         description="Catatan yang sesuai filter dan izin Anda akan muncul di sini."
+                        createHref={canCreate ? `${base}/create` : undefined}
+                        createLabel="Tambah data"
                     />
                 )}
                 <Pagination page={records} />
@@ -267,14 +298,22 @@ export function HrgaDevelopmentIndex({
     );
 }
 
-function Summary({ title, value }: { title: string; value: number | string }) {
+function Summary({ title, value }: { title: string; value: number | null }) {
     return (
-        <Card>
-            <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">{title}</CardTitle>
+        <Card className="gap-2 py-4">
+            <CardHeader className="px-4 pb-0">
+                <CardTitle className="text-sm font-normal text-muted-foreground">
+                    {title}
+                </CardTitle>
             </CardHeader>
-            <CardContent className="text-2xl font-semibold">
-                {value}
+            <CardContent className="px-4 text-lg font-semibold">
+                {value === null ? (
+                    <span className="text-sm font-normal text-muted-foreground">
+                        Belum ditentukan
+                    </span>
+                ) : (
+                    value
+                )}
             </CardContent>
         </Card>
     );

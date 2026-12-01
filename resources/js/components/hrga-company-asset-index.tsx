@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
+import { FilterSheet } from '@/components/filter-sheet';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -61,100 +62,121 @@ export function HrgaCompanyAssetIndex({
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
+    const reset = () => {
+        setSearch('');
+        setDepartmentId('');
+        setStatus('');
+        setAssetType('');
+        router.get(
+            '/hr-ga/company-assets',
+            {},
+            { preserveScroll: true, replace: true },
+        );
+    };
     return (
         <div className="min-w-0 space-y-6">
             <Head title="Barang Perusahaan" />
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                <PageTitle
-                    title="Barang Perusahaan"
-                    description="Inventaris administratif non-armada. Status active/inactive tidak menyatakan kondisi akuntansi atau pelepasan aset."
-                />
-                {canCreate && (
-                    <Button asChild>
-                        <Link href="/hr-ga/company-assets/create">
-                            <Plus className="size-4" />
-                            Tambah data
-                        </Link>
-                    </Button>
-                )}
-            </div>
+            <PageTitle
+                title="Barang Perusahaan"
+                description="Inventaris administratif non-armada. Status active/inactive tidak menyatakan kondisi akuntansi atau pelepasan aset."
+            />
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 <Summary
                     title="Total Barang Perusahaan"
                     value={summary.total}
                 />
                 <Summary title="Aktif" value={summary.active} />
-                <Summary title="Perlu dilengkapi" value="Belum ditentukan" />
-                <Summary title="Baru" value="Belum ditentukan" />
+                <Summary title="Perlu dilengkapi" value={null} />
+                <Summary title="Baru" value={null} />
                 <Summary title="Tidak aktif" value={summary.inactive} />
             </div>
-            <section className="panel space-y-4 p-4 sm:p-5">
-                <form
-                    onSubmit={submit}
-                    className="grid gap-2 md:grid-cols-2 xl:grid-cols-5"
-                >
-                    <div className="flex min-w-0 gap-2 xl:col-span-2">
-                        <Input
-                            aria-label="Cari nomor atau nama barang"
-                            placeholder="Cari nomor atau nama barang..."
-                            value={search}
-                            onChange={(event) => setSearch(event.target.value)}
-                        />
-                        <Button
-                            type="submit"
-                            variant="outline"
-                            aria-label="Cari"
-                        >
-                            <Search className="size-4" />
-                            Cari
-                        </Button>
-                    </div>
-                    <select
-                        aria-label="Filter department"
-                        className="field min-h-9 rounded-md px-3 text-sm"
-                        value={departmentId}
-                        onChange={(event) =>
-                            setDepartmentId(event.target.value)
-                        }
+            <section className="panel p-4 sm:p-5">
+                <div className="mb-5 flex flex-col justify-end gap-2 border-b border-divider pb-4 sm:flex-row">
+                    <FilterSheet
+                        title="Filter Barang Perusahaan"
+                        description="Cari barang berdasarkan nama, department, status, atau jenis."
+                        onApply={submit}
+                        onReset={reset}
                     >
-                        <option value="">Semua Department</option>
-                        {departments.map((department) => (
-                            <option key={department.id} value={department.id}>
-                                {department.name}
-                            </option>
-                        ))}
-                    </select>
-                    <select
-                        aria-label="Filter status"
-                        className="field min-h-9 rounded-md px-3 text-sm"
-                        value={status}
-                        onChange={(event) => setStatus(event.target.value)}
-                    >
-                        <option value="">Semua Status</option>
-                        <option value="active">Aktif</option>
-                        <option value="inactive">Tidak aktif</option>
-                    </select>
-                    <div className="flex gap-2">
-                        <select
-                            aria-label="Filter jenis barang"
-                            className="field min-h-9 min-w-0 flex-1 rounded-md px-3 text-sm"
-                            value={assetType}
-                            onChange={(event) =>
-                                setAssetType(event.target.value)
-                            }
-                        >
-                            <option value="">Semua Jenis</option>
-                            {assetTypes.map((type) => (
-                                <option key={type} value={type}>
-                                    {type}
-                                </option>
-                            ))}
-                        </select>
-                        <Button type="submit" variant="outline">
-                            Filter
+                        <section className="space-y-4 rounded-xl border border-divider p-4">
+                            <label className="block">
+                                <span className="label">Pencarian</span>
+                                <Input
+                                    aria-label="Cari nomor atau nama barang"
+                                    placeholder="Nomor atau nama barang"
+                                    value={search}
+                                    onChange={(event) =>
+                                        setSearch(event.target.value)
+                                    }
+                                />
+                            </label>
+                            <label className="block">
+                                <span className="label">Department</span>
+                                <select
+                                    aria-label="Filter department"
+                                    className="field min-h-10 w-full rounded-md px-3 text-sm"
+                                    value={departmentId}
+                                    onChange={(event) =>
+                                        setDepartmentId(event.target.value)
+                                    }
+                                >
+                                    <option value="">Semua Department</option>
+                                    {departments.map((department) => (
+                                        <option
+                                            key={department.id}
+                                            value={department.id}
+                                        >
+                                            {department.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label className="block">
+                                <span className="label">Status</span>
+                                <select
+                                    aria-label="Filter status"
+                                    className="field min-h-10 w-full rounded-md px-3 text-sm"
+                                    value={status}
+                                    onChange={(event) =>
+                                        setStatus(event.target.value)
+                                    }
+                                >
+                                    <option value="">Semua Status</option>
+                                    <option value="active">Aktif</option>
+                                    <option value="inactive">
+                                        Tidak aktif
+                                    </option>
+                                </select>
+                            </label>
+                            <label className="block">
+                                <span className="label">Jenis barang</span>
+                                <select
+                                    aria-label="Filter jenis barang"
+                                    className="field min-h-10 w-full rounded-md px-3 text-sm"
+                                    value={assetType}
+                                    onChange={(event) =>
+                                        setAssetType(event.target.value)
+                                    }
+                                >
+                                    <option value="">Semua Jenis</option>
+                                    {assetTypes.map((type) => (
+                                        <option key={type} value={type}>
+                                            {type}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        </section>
+                    </FilterSheet>
+                    {canCreate && (
+                        <Button asChild>
+                            <Link href="/hr-ga/company-assets/create">
+                                <Plus className="size-4" />
+                                Tambah data
+                            </Link>
                         </Button>
-                    </div>
-                </form>
+                    )}
+                </div>
                 {records.data.length ? (
                     <div
                         className="overflow-x-auto rounded-sm"
@@ -240,6 +262,12 @@ export function HrgaCompanyAssetIndex({
                     <RecordEmpty
                         title="Belum ada barang"
                         description="Data yang sesuai dengan pencarian dan filter akan muncul di sini."
+                        createHref={
+                            canCreate
+                                ? '/hr-ga/company-assets/create'
+                                : undefined
+                        }
+                        createLabel="Tambah data"
                     />
                 )}
                 <Pagination page={records} />
@@ -247,14 +275,22 @@ export function HrgaCompanyAssetIndex({
         </div>
     );
 }
-function Summary({ title, value }: { title: string; value: number | string }) {
+function Summary({ title, value }: { title: string; value: number | null }) {
     return (
-        <Card>
-            <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">{title}</CardTitle>
+        <Card className="gap-2 py-4">
+            <CardHeader className="px-4 pb-0">
+                <CardTitle className="text-sm font-normal text-muted-foreground">
+                    {title}
+                </CardTitle>
             </CardHeader>
-            <CardContent className="text-2xl font-semibold">
-                {value}
+            <CardContent className="px-4 text-lg font-semibold">
+                {value === null ? (
+                    <span className="text-sm font-normal text-muted-foreground">
+                        Belum ditentukan
+                    </span>
+                ) : (
+                    value
+                )}
             </CardContent>
         </Card>
     );

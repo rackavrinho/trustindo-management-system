@@ -49,7 +49,7 @@ export function HrgaDevelopmentShow({
               ],
           ];
     return (
-        <div className="mx-auto max-w-4xl space-y-6">
+        <div className="min-w-0 space-y-6">
             <Head title={`${title} #${record.id}`} />
             <div className="flex items-center justify-between">
                 <Link
