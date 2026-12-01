@@ -41,6 +41,20 @@ class HandleInertiaRequests extends Middleware
      */
     protected $rootView = 'app';
 
+    public function rootView(Request $request): string
+    {
+        if ($request->routeIs(
+            'sales.delivery-notes.print-preview',
+            'sales.customer-invoices.print-preview',
+            'sales.customer-invoices.trucking-print-preview',
+            'operational.reconciliations.print-preview',
+        )) {
+            return 'document';
+        }
+
+        return parent::rootView($request);
+    }
+
     /**
      * Determines the current asset version.
      *
@@ -60,6 +74,19 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        if ($request->routeIs(
+            'sales.delivery-notes.print-preview',
+            'sales.customer-invoices.print-preview',
+            'sales.customer-invoices.trucking-print-preview',
+            'operational.reconciliations.print-preview',
+        )) {
+            return [
+                ...parent::share($request),
+                'name' => config('app.name'),
+                'auth' => ['user' => $request->user()?->only(['id', 'name'])],
+            ];
+        }
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),

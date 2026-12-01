@@ -49,6 +49,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [OperationalReconciliationController::class, 'index'])->name('index');
         Route::get('/create', [OperationalReconciliationController::class, 'create'])->name('create');
         Route::post('/', [OperationalReconciliationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{operationalReconciliation}/print-preview', [OperationalReconciliationController::class, 'printPreview'])->whereNumber('operationalReconciliation')->name('print-preview');
         Route::get('/{operationalReconciliation}', [OperationalReconciliationController::class, 'show'])->whereNumber('operationalReconciliation')->name('show');
     });
     Route::get('operational/fleet-monitoring', [OperationalMonitoringController::class, 'index'])
@@ -152,6 +153,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [CustomerInvoiceController::class, 'index'])->name('index');
         Route::get('/create', [CustomerInvoiceController::class, 'create'])->name('create');
         Route::post('/', [CustomerInvoiceController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{customerInvoice}/trucking-print-preview', [CustomerInvoiceController::class, 'printTruckingPreview'])->whereNumber('customerInvoice')->name('trucking-print-preview');
+        Route::get('/{customerInvoice}/print-preview', [CustomerInvoiceController::class, 'printPreview'])->whereNumber('customerInvoice')->name('print-preview');
         Route::get('/{customerInvoice}', [CustomerInvoiceController::class, 'show'])->whereNumber('customerInvoice')->name('show');
     });
     Route::prefix('accounting/customer-invoices')->name('accounting.customer-invoices.')->group(function () {
@@ -192,6 +195,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [DeliveryNoteController::class, 'index'])->name('index');
         Route::get('/create', [DeliveryNoteController::class, 'create'])->name('create');
         Route::post('/', [DeliveryNoteController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{deliveryNote}/print-preview', [DeliveryNoteController::class, 'printPreview'])->whereNumber('deliveryNote')->name('print-preview');
         Route::get('/{deliveryNote}', [DeliveryNoteController::class, 'show'])->whereNumber('deliveryNote')->name('show');
     });
     Route::prefix('operational/delivery-notes')->name('operational.delivery-notes.')->group(function () {

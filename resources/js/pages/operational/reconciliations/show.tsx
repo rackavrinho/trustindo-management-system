@@ -15,8 +15,10 @@ type Reconciliation = {
 };
 export default function OperationalReconciliationShow({
     reconciliation,
+    canPrintPreview,
 }: {
     reconciliation: Reconciliation;
+    canPrintPreview: boolean;
 }) {
     return (
         <div className="space-y-6">
@@ -29,6 +31,15 @@ export default function OperationalReconciliationShow({
                 <Button asChild variant="outline">
                     <Link href="/operational/reconciliations">Daftar</Link>
                 </Button>
+                {canPrintPreview && (
+                    <Button asChild variant="outline">
+                        <Link
+                            href={`/operational/reconciliations/${reconciliation.id}/print-preview`}
+                        >
+                            Print Preview
+                        </Link>
+                    </Button>
+                )}
             </div>
             <section className="panel p-5">
                 <p className="text-sm text-muted-foreground">Customer</p>

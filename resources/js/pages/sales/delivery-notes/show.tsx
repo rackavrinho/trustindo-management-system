@@ -30,8 +30,10 @@ type Note = {
 };
 export default function DeliveryNoteShow({
     deliveryNote: note,
+    canPrintPreview,
 }: {
     deliveryNote: Note;
+    canPrintPreview: boolean;
 }) {
     return (
         <div className="min-w-0 space-y-6">
@@ -44,6 +46,15 @@ export default function DeliveryNoteShow({
                 <Button asChild variant="outline">
                     <Link href="/sales/delivery-notes">Daftar Surat Jalan</Link>
                 </Button>
+                {canPrintPreview && (
+                    <Button asChild variant="outline">
+                        <Link
+                            href={`/sales/delivery-notes/${note.id}/print-preview`}
+                        >
+                            Print Preview
+                        </Link>
+                    </Button>
+                )}
             </div>
             <section className="panel grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-4">
                 <div>
