@@ -10,6 +10,8 @@ type PurchaseOrderItem = {
     description: string;
     quantity: string;
     unit: string;
+    recorded_quantity: string;
+    remaining_quantity: string;
 };
 type PurchaseOrder = {
     id: number;
@@ -79,11 +81,11 @@ export default function GoodsReceiptCreate({
 
     return (
         <div className="mx-auto w-full max-w-4xl space-y-6">
-            <Head title="Catat Draft Penerimaan" />
+            <Head title="Catat Draft Goods Receipt" />
             <div className="flex items-start justify-between gap-3">
                 <PageTitle
-                    title="Catat Draft Penerimaan"
-                    description="Pencatatan sementara; tidak mengubah stok atau status PO dan belum diverifikasi."
+                    title="Catat Draft Goods Receipt"
+                    description="Pencatatan sementara dari Vendor PO released; tidak mengubah stok atau status PO dan belum diverifikasi."
                 />
                 <Button asChild variant="outline">
                     <Link href="/purchasing/goods-receipts">
@@ -95,13 +97,12 @@ export default function GoodsReceiptCreate({
             {!hasPurchaseOrders ? (
                 <section className="panel p-5">
                     <p className="font-medium">
-                        Tidak ada PO Draft yang dapat dipilih
+                        Tidak ada Vendor PO released yang dapat dipilih
                     </p>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Pilihannya hanya mencakup PO yang dapat Anda lihat. PO
-                        yang masih draft belum diterbitkan; catatan penerimaan
-                        darinya tidak membuktikan pengiriman atau penerimaan
-                        resmi.
+                        Pilihannya hanya mencakup Vendor PO released yang dapat
+                        Anda lihat. Goods Receipt lama tetap tersedia pada
+                        daftar dan detailnya.
                     </p>
                 </section>
             ) : (
@@ -111,15 +112,15 @@ export default function GoodsReceiptCreate({
                             Catatan sementara, belum diverifikasi
                         </p>
                         <p className="mt-1 text-muted-foreground">
-                            PO yang dipilih masih berstatus draft. Catatan ini
-                            bukan bukti barang telah dikirim atau diterima
+                            PO sudah released, tetapi catatan ini tetap draft
+                            sementara dan bukan bukti barang telah diterima
                             secara resmi.
                         </p>
                     </div>
                     <Errors errors={form.errors} />
                     <div className="grid gap-5 sm:grid-cols-2">
                         <Field
-                            label="Purchase Order Draft *"
+                            label="Vendor Purchase Order Released *"
                             error={form.errors.vendor_purchase_order_id}
                         >
                             <select
@@ -135,7 +136,9 @@ export default function GoodsReceiptCreate({
                                     }));
                                 }}
                             >
-                                <option value="">Pilih PO Draft</option>
+                                <option value="">
+                                    Pilih Vendor PO released
+                                </option>
                                 {purchaseOrders.map((order) => (
                                     <option key={order.id} value={order.id}>
                                         {order.purchase_order_uuid} ·{' '}
@@ -185,8 +188,10 @@ export default function GoodsReceiptCreate({
                                 </h2>
                                 <p className="text-sm text-muted-foreground">
                                     Pilih item dan masukkan kuantitas catatan
-                                    sementara. Tidak ada batas otomatis terhadap
-                                    kuantitas pesanan.
+                                    sementara. Total semua draft Goods Receipt
+                                    untuk item yang sama tidak boleh melebihi
+                                    kuantitas PO; catatan ini belum
+                                    diverifikasi.
                                 </p>
                             </div>
                             {selectedOrder.items.length ? (
@@ -211,6 +216,11 @@ export default function GoodsReceiptCreate({
                                                 <input
                                                     className="mt-1 size-4 accent-primary"
                                                     type="checkbox"
+                                                    disabled={
+                                                        Number(
+                                                            item.remaining_quantity,
+                                                        ) <= 0
+                                                    }
                                                     checked={Boolean(selected)}
                                                     onChange={(event) =>
                                                         toggleItem(
@@ -227,10 +237,14 @@ export default function GoodsReceiptCreate({
                                                     <span className="mt-1 block text-sm text-muted-foreground">
                                                         Kuantitas pesanan:{' '}
                                                         {item.quantity}{' '}
+                                                        {item.unit}. Sudah
+                                                        dicatat:{' '}
+                                                        {item.recorded_quantity}
+                                                        ; tersisa:{' '}
+                                                        {
+                                                            item.remaining_quantity
+                                                        }{' '}
                                                         {item.unit}.
-                                                        Perbandingan ini hanya
-                                                        informasi; belum
-                                                        diverifikasi.
                                                     </span>
                                                 </span>
                                             </label>
@@ -246,6 +260,9 @@ export default function GoodsReceiptCreate({
                                                     <Input
                                                         type="number"
                                                         min="0.001"
+                                                        max={
+                                                            item.remaining_quantity
+                                                        }
                                                         step="0.001"
                                                         required
                                                         value={

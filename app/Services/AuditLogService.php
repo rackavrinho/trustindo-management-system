@@ -9,6 +9,9 @@ use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
+use App\Models\FleetUnit;
+use App\Models\OperationalReconciliation;
+use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
@@ -22,6 +25,7 @@ use App\Models\VendorGoodsReceipt;
 use App\Models\VendorInvoice;
 use App\Models\VendorPurchaseOrder;
 use App\Models\VendorQuotation;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -29,6 +33,24 @@ use InvalidArgumentException;
 
 class AuditLogService
 {
+    /** @param list<int> $deliveryNoteIds */
+    public function recordOperationalReconciliationCreated(OperationalReconciliation $subject, User $actor, array $deliveryNoteIds, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'operational_reconciliation.recorded',
+            'new_values' => ['operational_reconciliation_id' => $subject->getKey(), 'customer_id' => $subject->customer_id, 'delivery_note_ids' => $deliveryNoteIds],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
     private const USER_ACTIONS = [
         'user.created',
         'user.updated',
@@ -59,6 +81,47 @@ class AuditLogService
             'subject_id' => $subject->getKey(),
             'action' => 'supplier.created',
             'new_values' => ['name' => $subject->name],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record creation of a fleet unit using identifiers only. */
+    public function recordFleetUnitCreated(FleetUnit $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'fleet_unit.created',
+            'new_values' => ['fleet_unit_id' => $subject->getKey()],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record schedule draft creation without implying dispatch or completion. */
+    public function recordOperationalScheduleCreated(OperationalSchedule $subject, User $actor, ?Request $request = null, ?int $quotationId = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        $newValues = ['operational_schedule_id' => $subject->getKey()];
+        if ($quotationId !== null) {
+            $newValues['quotation_id'] = $quotationId;
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'operational_schedule.created',
+            'new_values' => $newValues,
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);
@@ -291,6 +354,31 @@ class AuditLogService
         ]);
     }
 
+    /** Record the draft-to-released transition using only required identifiers and state. */
+    public function recordQuotationReleased(Quotation $subject, User $actor, string $previousStatus, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists || $previousStatus !== 'draft' || $subject->status !== 'released') {
+            throw new InvalidArgumentException('Quotation release audit requires a persisted draft-to-released transition.');
+        }
+
+        $releasedAt = $subject->getRawOriginal('released_at');
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'quotation.released',
+            'old_values' => ['status' => $previousStatus],
+            'new_values' => [
+                'quotation_id' => $subject->getKey(),
+                'status' => $subject->status,
+                'released_at' => $releasedAt === null ? null : CarbonImmutable::parse((string) $releasedAt)->toISOString(),
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
     /** Record a customer PO receipt entry without treating it as business-verified. */
     public function recordCustomerPurchaseOrderCreated(CustomerPurchaseOrder $subject, User $actor, ?Request $request = null): AuditLog
     {
@@ -325,19 +413,28 @@ class AuditLogService
             throw new InvalidArgumentException('Audit subject must be saved first.');
         }
 
+        $newValues = [
+            'delivery_uuid' => $subject->delivery_uuid,
+            'customer_id' => $subject->customer_id,
+            'delivery_date' => $subject->getRawOriginal('delivery_date'),
+            'status' => $subject->status,
+            'item_count' => $subject->items()->count(),
+        ];
+        $purchaseOrderId = $subject->getRawOriginal('customer_purchase_order_id');
+        if ($purchaseOrderId !== null) {
+            $newValues['customer_purchase_order_id'] = (int) $purchaseOrderId;
+        }
+        $scheduleId = $subject->getRawOriginal('operational_schedule_id');
+        if ($scheduleId !== null) {
+            $newValues['operational_schedule_id'] = (int) $scheduleId;
+        }
+
         return AuditLog::create([
             'actor_id' => $actor->getKey(),
             'subject_type' => $subject->getMorphClass(),
             'subject_id' => $subject->getKey(),
             'action' => 'delivery_note.recorded',
-            'new_values' => [
-                'delivery_uuid' => $subject->delivery_uuid,
-                'customer_purchase_order_id' => $subject->customer_purchase_order_id,
-                'customer_id' => $subject->customer_id,
-                'delivery_date' => $subject->getRawOriginal('delivery_date'),
-                'status' => $subject->status,
-                'item_count' => $subject->items()->count(),
-            ],
+            'new_values' => $newValues,
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);
@@ -368,7 +465,8 @@ class AuditLogService
     }
 
     /** Record creation of an unissued customer invoice draft. */
-    public function recordCustomerInvoiceDraftCreated(CustomerInvoice $subject, User $actor, ?Request $request = null): AuditLog
+    /** @param list<int> $operationalReconciliationIds */
+    public function recordCustomerInvoiceDraftCreated(CustomerInvoice $subject, User $actor, ?Request $request = null, array $operationalReconciliationIds = []): AuditLog
     {
         if (! $subject->exists) {
             throw new InvalidArgumentException('Audit subject must be saved first.');
@@ -387,6 +485,7 @@ class AuditLogService
                 'currency' => $subject->currency,
                 'total_amount' => $subject->total_amount,
                 'status' => $subject->status,
+                'operational_reconciliation_ids' => $operationalReconciliationIds,
             ],
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
@@ -453,9 +552,41 @@ class AuditLogService
             'action' => 'vendor_invoice.draft_created',
             'new_values' => [
                 'invoice_uuid' => $subject->invoice_uuid,
+                'supplier_id' => $subject->supplier_id,
                 'department_id' => $subject->department_id,
                 'status' => $subject->status,
             ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /**
+     * @param  list<int>  $vendorPurchaseOrderIds
+     * @param  list<int>  $goodsReceiptIds
+     */
+    public function recordVendorInvoiceReferences(VendorInvoice $subject, array $vendorPurchaseOrderIds, array $goodsReceiptIds, User $actor, ?Request $request = null): AuditLog
+    {
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'vendor_invoice.documents_referenced',
+            'new_values' => ['vendor_purchase_order_ids' => $vendorPurchaseOrderIds, 'goods_receipt_ids' => $goodsReceiptIds],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** @param list<int> $vendorInvoiceIds */
+    public function recordPaymentRequestInvoicesReferenced(PaymentRequest $subject, array $vendorInvoiceIds, User $actor, ?Request $request = null): AuditLog
+    {
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'payment_request.vendor_invoices_referenced',
+            'new_values' => ['vendor_invoice_ids' => $vendorInvoiceIds],
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);
@@ -503,6 +634,53 @@ class AuditLogService
                 'item_count' => $itemCount,
                 'status' => $subject->status,
             ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** Record the draft-to-released transition without storing financial or item details. */
+    public function recordVendorPurchaseOrderReleased(VendorPurchaseOrder $subject, User $actor, string $previousStatus, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists || $previousStatus !== 'draft' || $subject->status !== 'released') {
+            throw new InvalidArgumentException('Vendor PO release audit requires a persisted draft-to-released transition.');
+        }
+
+        $releasedAt = $subject->getRawOriginal('released_at');
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'vendor_purchase_order.released',
+            'old_values' => ['status' => $previousStatus],
+            'new_values' => [
+                'purchase_order_id' => $subject->getKey(),
+                'status' => $subject->status,
+                'released_at' => $releasedAt === null ? null : CarbonImmutable::parse((string) $releasedAt)->toISOString(),
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /**
+     * Record manual document references using identifiers only.
+     *
+     * @param  list<int>  $customerPoIds
+     */
+    public function recordCustomerPurchaseOrderReferencesLinked(PurchaseRequest|VendorPurchaseOrder $subject, string $action, array $customerPoIds, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists || ! in_array($action, ['purchase_request.customer_pos_linked', 'vendor_purchase_order.customer_pos_linked'], true)) {
+            throw new InvalidArgumentException('Unsupported Customer PO reference audit event.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => $action,
+            'new_values' => ['customer_purchase_order_ids' => array_map('intval', $customerPoIds)],
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);

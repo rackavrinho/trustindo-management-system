@@ -11,6 +11,12 @@ type Item = {
     estimated_unit_price: string;
     estimated_total: string;
 };
+type CustomerPurchaseOrder = {
+    id: number;
+    external_po_number: string;
+    po_date: string;
+    customer_name: string;
+};
 type PurchaseRequest = {
     id: number;
     request_uuid: string;
@@ -24,6 +30,7 @@ type PurchaseRequest = {
     total_estimated: string;
     status: string;
     created_at: string;
+    customer_purchase_orders: CustomerPurchaseOrder[];
 };
 function formatEstimate(value: string): string {
     const [integer, fraction] = value.split('.');
@@ -86,6 +93,27 @@ export default function PurchaseRequestShow({
                     </p>
                 </div>
             </section>
+            {request.customer_purchase_orders.length > 0 && (
+                <section className="panel space-y-3 p-5">
+                    <h2 className="font-semibold">
+                        Referensi Customer PO Trading
+                    </h2>
+                    <ul className="space-y-2 text-sm">
+                        {request.customer_purchase_orders.map(
+                            (purchaseOrder) => (
+                                <li
+                                    key={purchaseOrder.id}
+                                    className="rounded-lg border border-divider p-3"
+                                >
+                                    {purchaseOrder.external_po_number} ·{' '}
+                                    {purchaseOrder.customer_name} ·{' '}
+                                    {purchaseOrder.po_date}
+                                </li>
+                            ),
+                        )}
+                    </ul>
+                </section>
+            )}
             <section className="panel space-y-4 p-5">
                 <div>
                     <h2 className="font-semibold">Deskripsi kebutuhan</h2>

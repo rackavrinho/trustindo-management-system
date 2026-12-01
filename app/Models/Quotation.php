@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'quotation_uuid', 'customer_id', 'trucking_calculation_id', 'trading_calculation_id', 'created_by', 'status',
@@ -20,6 +21,7 @@ class Quotation extends Model
             'source_snapshot' => 'array',
             'price_snapshot' => 'array',
             'total_amount' => 'decimal:2',
+            'released_at' => 'immutable_datetime',
         ];
     }
 
@@ -47,6 +49,12 @@ class Quotation extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    /** @return BelongsTo<User, $this> */
+    public function releaser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'released_by');
+    }
+
     /** @return BelongsToMany<CustomerPurchaseOrder, $this, CustomerPurchaseOrderQuotation> */
     public function customerPurchaseOrders(): BelongsToMany
     {
@@ -54,5 +62,11 @@ class Quotation extends Model
             ->using(CustomerPurchaseOrderQuotation::class)
             ->withPivot(['quotation_snapshot', 'amount_difference'])
             ->withTimestamps();
+    }
+
+    /** @return HasMany<OperationalSchedule, $this> */
+    public function operationalSchedules(): HasMany
+    {
+        return $this->hasMany(OperationalSchedule::class);
     }
 }

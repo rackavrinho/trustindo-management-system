@@ -20,12 +20,14 @@ type Props = {
     vendorInvoices: Paginated<VendorInvoice>;
     filters: { search: string };
     sharingPolicyAvailable: boolean;
+    canCreate: boolean;
 };
 
 export default function PurchasingVendorInvoicesIndex({
     vendorInvoices,
     filters,
     sharingPolicyAvailable,
+    canCreate,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
@@ -44,6 +46,16 @@ export default function PurchasingVendorInvoicesIndex({
                 title="Invoice Vendor"
                 description="Tampilan read-only atas draft Invoice Vendor yang tersedia dalam scope Accounting."
             />
+            {canCreate && (
+                <div className="flex justify-end">
+                    <Link
+                        className="button-primary rounded-md px-4 py-2 text-sm"
+                        href="/purchasing/vendor-invoices/create"
+                    >
+                        Catat Invoice Vendor
+                    </Link>
+                </div>
+            )}
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end border-b border-divider pb-4">
                     <FilterSheet

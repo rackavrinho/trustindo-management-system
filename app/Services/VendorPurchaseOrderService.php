@@ -11,11 +11,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class VendorPurchaseOrderService
 {
     public function __construct(
         private readonly PurchaseRequestAuthorization $departmentAuthorization,
+        private readonly CustomerPurchaseOrderReferenceAuthorization $customerPoAuthorization,
         private readonly AuditLogService $auditLogService,
     ) {}
 
@@ -40,6 +42,18 @@ class VendorPurchaseOrderService
                 $quotation = VendorQuotation::query()->lockForUpdate()->findOrFail((int) $quotationId);
                 Gate::forUser($actor)->authorize('view', $quotation);
                 abort_unless($quotation->supplier_id === $supplier->getKey(), 422, 'Quotation Vendor harus berasal dari Supplier yang sama.');
+            }
+
+            $customerPoIds = array_values(array_unique(array_map('intval', $data['customer_purchase_order_ids'] ?? [])));
+            $customerPos = $this->customerPoAuthorization->eligibleQuery($actor, 'vendor_purchase_order')
+                ->whereIn('customer_purchase_orders.id', $customerPoIds)
+                ->lockForUpdate()
+                ->get();
+            if ($customerPos->count() !== count($customerPoIds)) {
+                throw ValidationException::withMessages(['customer_purchase_order_ids' => 'Satu atau lebih Customer PO tidak tersedia untuk direferensikan.']);
+            }
+            foreach ($customerPos as $customerPo) {
+                Gate::forUser($actor)->authorize('referenceForVendorPurchaseOrder', $customerPo);
             }
 
             $computedItems = [];
@@ -99,9 +113,52 @@ class VendorPurchaseOrderService
                 ]);
             }
 
+            if ($customerPoIds !== []) {
+                $purchaseOrder->customerPurchaseOrders()->attach($customerPoIds);
+            }
+
             $this->auditLogService->recordVendorPurchaseOrderDraftCreated($purchaseOrder, $actor, count($items), $request);
+            if ($customerPoIds !== []) {
+                $this->auditLogService->recordCustomerPurchaseOrderReferencesLinked($purchaseOrder, 'vendor_purchase_order.customer_pos_linked', $customerPoIds, $actor, $request);
+            }
 
             return $purchaseOrder->refresh()->load(['items', 'supplier', 'vendorQuotation']);
         });
+    }
+
+    /** Release a Purchasing draft exactly once; returns false on an authorized repeat. */
+    public function release(VendorPurchaseOrder $purchaseOrder, User $actor, ?Request $request = null): bool
+    {
+        Gate::forUser($actor)->authorize('release', $purchaseOrder);
+
+        return DB::transaction(function () use ($purchaseOrder, $actor, $request): bool {
+            $lockedPurchaseOrder = VendorPurchaseOrder::query()
+                ->whereKey($purchaseOrder->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+            Gate::forUser($actor)->authorize('release', $lockedPurchaseOrder);
+
+            if ($lockedPurchaseOrder->status === 'released') {
+                return false;
+            }
+
+            if ($lockedPurchaseOrder->status !== 'draft') {
+                throw ValidationException::withMessages([
+                    'purchase_order' => 'Vendor Purchase Order hanya dapat di-release dari status draft.',
+                ]);
+            }
+
+            $previousStatus = $lockedPurchaseOrder->status;
+            $lockedPurchaseOrder->forceFill([
+                'status' => 'released',
+                'released_at' => now(),
+                'released_by' => $actor->getKey(),
+            ])->save();
+            $lockedPurchaseOrder->refresh();
+
+            $this->auditLogService->recordVendorPurchaseOrderReleased($lockedPurchaseOrder, $actor, $previousStatus, $request);
+
+            return true;
+        }, attempts: 3);
     }
 }

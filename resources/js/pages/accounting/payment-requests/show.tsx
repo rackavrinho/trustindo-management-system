@@ -17,6 +17,15 @@ type PaymentRequest = {
     requested_at: string;
     notes: string | null;
     status: string;
+    vendor_invoices?: {
+        id: number;
+        invoice_uuid: string;
+        vendor_name: string;
+        vendor_invoice_number: string;
+        amount: string;
+        currency: string;
+        status: string;
+    }[];
 };
 function formatAmount(value: string): string {
     const [integer, fraction] = value.split('.');
@@ -99,6 +108,33 @@ export default function PaymentRequestShow({
                         {request.notes || '—'}
                     </p>
                 </div>
+            </section>
+            <section className="panel space-y-3 p-5">
+                <h2 className="font-semibold">Referensi Invoice Vendor</h2>
+                {request.vendor_invoices?.length ? (
+                    request.vendor_invoices.map((invoice) => (
+                        <div
+                            key={invoice.id}
+                            className="border-t border-divider pt-3 text-sm"
+                        >
+                            <p>
+                                {invoice.vendor_name} ·{' '}
+                                {invoice.vendor_invoice_number}
+                            </p>
+                            <p className="text-muted-foreground">
+                                {invoice.invoice_uuid} · {invoice.status}
+                            </p>
+                        </div>
+                    ))
+                ) : (
+                    <p className="text-sm text-muted-foreground">
+                        Tidak ada referensi Invoice Vendor.
+                    </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                    Payment Request tetap draft; tidak ada pembayaran atau
+                    perubahan status invoice.
+                </p>
             </section>
         </div>
     );

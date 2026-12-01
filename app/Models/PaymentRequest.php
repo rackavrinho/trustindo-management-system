@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 #[Fillable([
     'request_uuid', 'requester_id', 'department_id', 'requester_name_snapshot',
@@ -31,5 +32,11 @@ class PaymentRequest extends Model
     public function department(): BelongsTo
     {
         return $this->belongsTo(Department::class);
+    }
+
+    /** @return BelongsToMany<VendorInvoice, $this> */
+    public function vendorInvoices(): BelongsToMany
+    {
+        return $this->belongsToMany(VendorInvoice::class, 'payment_request_vendor_invoice')->withTimestamps();
     }
 }

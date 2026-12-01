@@ -4,7 +4,11 @@ use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
+use App\Models\DeliveryNote;
 use App\Models\Department;
+use App\Models\FleetUnit;
+use App\Models\OperationalReconciliation;
+use App\Models\OperationalSchedule;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
@@ -58,6 +62,17 @@ function invoicePayload(Customer $customer, CustomerPurchaseOrder $po, array $ov
     ], $overrides);
 }
 
+function invoiceOperationalReconciliation(Customer $customer, User $actor): OperationalReconciliation
+{
+    $unit = FleetUnit::query()->create(['unit_code' => 'INV-'.Str::upper(Str::random(8)), 'license_plate' => 'B '.random_int(1000, 9999).' '.Str::upper(Str::random(3)), 'unit_name' => 'Invoice test unit', 'created_by' => $actor->id]);
+    $schedule = OperationalSchedule::query()->create(['schedule_reference' => 'INV-SCH-'.Str::upper(Str::random(6)), 'scheduled_at' => now(), 'customer_id' => $customer->id, 'fleet_unit_id' => $unit->id, 'driver_name' => 'Driver', 'route_description' => 'Route', 'status' => 'draft', 'created_by' => $actor->id]);
+    $note = DeliveryNote::query()->create(['delivery_uuid' => (string) Str::uuid(), 'operational_schedule_id' => $schedule->id, 'customer_id' => $customer->id, 'delivery_date' => '2026-11-09', 'origin_address' => 'Origin', 'destination_address' => 'Destination', 'status' => 'recorded', 'created_by' => $actor->id, 'customer_snapshot' => ['name' => $customer->name], 'po_snapshot' => null, 'delivery_snapshot' => ['status' => 'recorded']]);
+    $reconciliation = OperationalReconciliation::query()->create(['reconciliation_uuid' => (string) Str::uuid(), 'customer_id' => $customer->id, 'created_by' => $actor->id]);
+    $reconciliation->deliveryNotes()->attach($note->id);
+
+    return $reconciliation;
+}
+
 it('creates independent draft snapshots from PO amount and records audit without billability claims', function () {
     $actor = invoiceActor(['customer_invoices.view', 'customer_invoices.create', 'customer_pos.view']);
     $customer = invoiceCustomer('Snapshot customer');
@@ -74,6 +89,40 @@ it('creates independent draft snapshots from PO amount and records audit without
         ->and($invoice->invoice_snapshot['delivery_evidence_reviewed'])->toBeFalse()
         ->and($invoice->purchaseOrders->first()->pivot->purchase_order_snapshot['order_amount_reference'])->toBe('1234.56')
         ->and(AuditLog::query()->where('action', 'customer_invoice.draft_created')->count())->toBe(1);
+});
+
+it('adds an optional matching Operational Reconciliation reference without changing the PO-based invoice draft', function () {
+    $actor = invoiceActor(['customer_invoices.view', 'customer_invoices.create', 'customer_invoices.operational_reconciliation_reference', 'customer_pos.view']);
+    $customer = invoiceCustomer('Operational invoice customer');
+    $po = invoicePo($customer, $actor, '9876.54', 'IDR');
+    $reconciliation = invoiceOperationalReconciliation($customer, $actor);
+
+    $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $po, ['operational_reconciliation_ids' => [$reconciliation->id]]))->assertRedirect();
+    $invoice = CustomerInvoice::query()->with(['purchaseOrders', 'operationalReconciliations'])->firstOrFail();
+    expect($invoice->total_amount)->toBe('9876.54')
+        ->and($invoice->currency)->toBe('IDR')
+        ->and($invoice->status)->toBe('draft')
+        ->and($invoice->purchaseOrders->first()->id)->toBe($po->id)
+        ->and($invoice->operationalReconciliations->modelKeys())->toBe([$reconciliation->id])
+        ->and(AuditLog::query()->where('action', 'customer_invoice.draft_created')->whereJsonContains('new_values->operational_reconciliation_ids', $reconciliation->id)->exists())->toBeTrue();
+});
+
+it('rejects Operational Reconciliation references without explicit Sales permission or with another Customer', function () {
+    $actor = invoiceActor(['customer_invoices.view', 'customer_invoices.create', 'customer_pos.view']);
+    $customer = invoiceCustomer('Invoice reference scope');
+    $otherCustomer = invoiceCustomer('Different reconciliation customer');
+    $po = invoicePo($customer, $actor);
+    $reconciliation = invoiceOperationalReconciliation($customer, $actor);
+
+    $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $po, ['operational_reconciliation_ids' => [$reconciliation->id]]))->assertForbidden();
+    $authorized = invoiceActor(['customer_invoices.view', 'customer_invoices.create', 'customer_invoices.operational_reconciliation_reference', 'customer_pos.view']);
+    $authorizedPo = invoicePo($customer, $authorized);
+    $corruptReconciliation = invoiceOperationalReconciliation($otherCustomer, $actor);
+    $corruptReconciliation->forceFill(['customer_id' => $customer->id])->save();
+    $this->actingAs($authorized)->get(route('sales.customer-invoices.create'))
+        ->assertInertia(fn ($page) => $page->where('operationalReconciliations', fn ($rows) => collect($rows)->doesntContain('id', $corruptReconciliation->id)));
+    $this->actingAs($authorized)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $authorizedPo, ['operational_reconciliation_ids' => [$corruptReconciliation->id]]))->assertSessionHasErrors('operational_reconciliation_ids');
+    expect(CustomerInvoice::query()->count())->toBe(0);
 });
 
 it('rejects customer and currency mismatches and does not create an invoice', function () {

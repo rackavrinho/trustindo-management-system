@@ -9,6 +9,10 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerInvoiceController;
 use App\Http\Controllers\CustomerPurchaseOrderController;
 use App\Http\Controllers\DeliveryNoteController;
+use App\Http\Controllers\FleetUnitController;
+use App\Http\Controllers\OperationalMonitoringController;
+use App\Http\Controllers\OperationalReconciliationController;
+use App\Http\Controllers\OperationalScheduleController;
 use App\Http\Controllers\PaymentRequestController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\PurchasingVendorInvoiceController;
@@ -29,6 +33,26 @@ Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
+    Route::prefix('operational/fleet-units')->name('operational.fleet-units.')->group(function () {
+        Route::get('/', [FleetUnitController::class, 'index'])->name('index');
+        Route::get('/create', [FleetUnitController::class, 'create'])->name('create');
+        Route::post('/', [FleetUnitController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{fleetUnit}', [FleetUnitController::class, 'show'])->whereNumber('fleetUnit')->name('show');
+    });
+    Route::prefix('operational/schedules')->name('operational.schedules.')->group(function () {
+        Route::get('/', [OperationalScheduleController::class, 'index'])->name('index');
+        Route::get('/create', [OperationalScheduleController::class, 'create'])->name('create');
+        Route::post('/', [OperationalScheduleController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{operationalSchedule}', [OperationalScheduleController::class, 'show'])->whereNumber('operationalSchedule')->name('show');
+    });
+    Route::prefix('operational/reconciliations')->name('operational.reconciliations.')->group(function () {
+        Route::get('/', [OperationalReconciliationController::class, 'index'])->name('index');
+        Route::get('/create', [OperationalReconciliationController::class, 'create'])->name('create');
+        Route::post('/', [OperationalReconciliationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{operationalReconciliation}', [OperationalReconciliationController::class, 'show'])->whereNumber('operationalReconciliation')->name('show');
+    });
+    Route::get('operational/fleet-monitoring', [OperationalMonitoringController::class, 'index'])
+        ->name('operational.monitoring.index');
     Route::prefix('purchasing/suppliers')->name('purchasing.suppliers.')->group(function () {
         Route::get('/', [SupplierController::class, 'index'])->name('index');
         Route::get('/create', [SupplierController::class, 'create'])->name('create');
@@ -45,6 +69,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [VendorPurchaseOrderController::class, 'index'])->name('index');
         Route::get('/create', [VendorPurchaseOrderController::class, 'create'])->name('create');
         Route::post('/', [VendorPurchaseOrderController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::post('/{vendorPurchaseOrder}/release', [VendorPurchaseOrderController::class, 'release'])->whereNumber('vendorPurchaseOrder')->middleware('throttle:10,1')->name('release');
         Route::get('/{vendorPurchaseOrder}', [VendorPurchaseOrderController::class, 'show'])->whereNumber('vendorPurchaseOrder')->name('show');
     });
     Route::prefix('purchasing/goods-receipts')->name('purchasing.goods-receipts.')->group(function () {
@@ -57,6 +82,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('purchasing.approved-purchase-requests.index');
     Route::prefix('purchasing/vendor-invoices')->name('purchasing.vendor-invoices.')->group(function () {
         Route::get('/', [PurchasingVendorInvoiceController::class, 'index'])->name('index');
+        Route::get('/create', [PurchasingVendorInvoiceController::class, 'create'])->name('create');
+        Route::post('/', [PurchasingVendorInvoiceController::class, 'store'])->middleware('throttle:10,1')->name('store');
         Route::get('/{vendorInvoice}', [PurchasingVendorInvoiceController::class, 'show'])->whereNumber('vendorInvoice')->name('show');
     });
     Route::get('ai', [WorkspaceController::class, 'ai'])->name('workspace.ai');
@@ -112,6 +139,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [QuotationController::class, 'index'])->name('index');
         Route::get('/create', [QuotationController::class, 'create'])->name('create');
         Route::post('/', [QuotationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::post('/{quotation}/release', [QuotationController::class, 'release'])->middleware('throttle:10,1')->name('release');
         Route::get('/{quotation}', [QuotationController::class, 'show'])->whereNumber('quotation')->name('show');
     });
     Route::prefix('sales/customer-pos')->name('sales.customer-pos.')->group(function () {
@@ -165,6 +193,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/create', [DeliveryNoteController::class, 'create'])->name('create');
         Route::post('/', [DeliveryNoteController::class, 'store'])->middleware('throttle:10,1')->name('store');
         Route::get('/{deliveryNote}', [DeliveryNoteController::class, 'show'])->whereNumber('deliveryNote')->name('show');
+    });
+    Route::prefix('operational/delivery-notes')->name('operational.delivery-notes.')->group(function () {
+        Route::get('/create', [DeliveryNoteController::class, 'createOperational'])->name('create');
+        Route::post('/', [DeliveryNoteController::class, 'storeOperational'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{deliveryNote}', [DeliveryNoteController::class, 'showOperational'])->whereNumber('deliveryNote')->name('show');
     });
     Route::prefix('sales/service-completions')->name('sales.service-completions.')->group(function () {
         Route::get('/', [ServiceCompletionController::class, 'index'])->name('index');

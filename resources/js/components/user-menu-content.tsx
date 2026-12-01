@@ -11,14 +11,12 @@ import type { User } from '@/types';
 
 type Props = {
     user: User;
-    roleLabel: string;
     tone?: 'default' | 'sidebar';
     onRequestLogout: () => void;
 };
 
 export function UserMenuContent({
     user,
-    roleLabel,
     tone = 'default',
     onRequestLogout,
 }: Props) {
@@ -30,7 +28,7 @@ export function UserMenuContent({
                 <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                     <UserInfo
                         user={user}
-                        detail={roleLabel || 'Pengguna'}
+                        detail={user.email}
                         tone={tone}
                         avatarClassName="size-9"
                     />
@@ -53,7 +51,7 @@ export function UserMenuContent({
                     prefetch="hover"
                 >
                     <Settings className="mr-2 size-4" />
-                    Profil Saya
+                    Profil
                 </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator

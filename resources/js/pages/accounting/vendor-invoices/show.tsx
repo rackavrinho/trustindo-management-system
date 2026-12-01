@@ -17,6 +17,12 @@ type VendorInvoice = {
     description: string | null;
     status: string;
     created_at: string;
+    vendor_purchase_orders?: {
+        id: number;
+        purchase_order_uuid: string;
+        status: string;
+    }[];
+    goods_receipts?: { id: number; receipt_uuid: string; status: string }[];
 };
 function amount(value: string): string {
     const [integer, fraction] = value.split('.');
@@ -68,6 +74,43 @@ export default function VendorInvoiceShow({
                         Belum diverifikasi, disetujui, diterbitkan, atau
                         dibayar.
                     </p>
+                </div>
+            </section>
+            <section className="panel space-y-3 p-5">
+                <h2 className="font-semibold">Dokumen referensi</h2>
+                <div>
+                    <p className="text-sm font-medium">Vendor PO</p>
+                    {invoice.vendor_purchase_orders?.length ? (
+                        invoice.vendor_purchase_orders.map((po) => (
+                            <p
+                                key={po.id}
+                                className="text-sm text-muted-foreground"
+                            >
+                                {po.purchase_order_uuid} · {po.status}
+                            </p>
+                        ))
+                    ) : (
+                        <p className="text-sm text-muted-foreground">
+                            Tidak ada referensi.
+                        </p>
+                    )}
+                </div>
+                <div>
+                    <p className="text-sm font-medium">Goods Receipt</p>
+                    {invoice.goods_receipts?.length ? (
+                        invoice.goods_receipts.map((gr) => (
+                            <p
+                                key={gr.id}
+                                className="text-sm text-muted-foreground"
+                            >
+                                {gr.receipt_uuid} · {gr.status}
+                            </p>
+                        ))
+                    ) : (
+                        <p className="text-sm text-muted-foreground">
+                            Tidak ada referensi.
+                        </p>
+                    )}
                 </div>
             </section>
             <section className="panel grid gap-5 p-5 sm:grid-cols-2">

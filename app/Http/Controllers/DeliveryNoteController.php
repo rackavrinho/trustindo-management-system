@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\DeliveryNotes\StoreDeliveryNoteRequest;
+use App\Http\Requests\DeliveryNotes\StoreOperationalDeliveryNoteRequest;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
+use App\Models\OperationalSchedule;
 use App\Models\User;
 use App\Services\CustomerPurchaseOrderAuthorization;
 use App\Services\DeliveryNoteAuthorization;
@@ -61,6 +63,41 @@ class DeliveryNoteController extends Controller
         ]);
     }
 
+    public function createOperational(Request $request, DeliveryNoteAuthorization $authorization): Response
+    {
+        Gate::authorize('createOperational', DeliveryNote::class);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+
+        $schedules = $authorization->visibleSchedulesForOperational($actor)
+            ->with(['customer:id,customer_code,name', 'fleetUnit:id,unit_code,license_plate', 'quotation:id,quotation_uuid,title'])
+            ->orderByDesc('scheduled_at')->get()
+            ->map(fn (OperationalSchedule $schedule): array => [
+                'id' => $schedule->id,
+                'schedule_reference' => $schedule->schedule_reference,
+                'scheduled_at' => $schedule->getRawOriginal('scheduled_at'),
+                'customer_id' => $schedule->customer_id,
+                'customer_code' => $schedule->customer?->customer_code,
+                'customer_name' => $schedule->customer?->name,
+                'unit' => $schedule->fleetUnit?->license_plate,
+                'driver_name' => $schedule->driver_name,
+                'route_description' => $schedule->route_description,
+                'quotation' => $schedule->quotation?->only(['quotation_uuid', 'title']),
+            ])->values();
+
+        $requestedSchedule = $request->query('schedule');
+        $selectedScheduleId = is_string($requestedSchedule) && ctype_digit($requestedSchedule)
+            && $schedules->contains(fn (array $schedule): bool => $schedule['id'] === (int) $requestedSchedule)
+            ? (int) $requestedSchedule
+            : null;
+
+        return Inertia::render('operational/delivery-notes/create', [
+            'schedules' => $schedules,
+            'selectedScheduleId' => $selectedScheduleId,
+            'today' => now()->toDateString(),
+        ]);
+    }
+
     public function show(DeliveryNote $deliveryNote): Response
     {
         Gate::authorize('view', $deliveryNote);
@@ -75,6 +112,41 @@ class DeliveryNoteController extends Controller
         ]);
     }
 
+    public function showOperational(DeliveryNote $deliveryNote): Response
+    {
+        Gate::authorize('viewOperational', $deliveryNote);
+        $deliveryNote->load([
+            'customer:id,customer_code,name',
+            'operationalSchedule:id,schedule_reference,scheduled_at,customer_id,fleet_unit_id,driver_name,route_description,quotation_id',
+            'operationalSchedule.fleetUnit:id,unit_code,license_plate,unit_name',
+            'operationalSchedule.quotation:id,quotation_uuid,title',
+        ]);
+        $schedule = $deliveryNote->operationalSchedule;
+        abort_unless($schedule instanceof OperationalSchedule, 404);
+
+        return Inertia::render('operational/delivery-notes/show', [
+            'deliveryNote' => [
+                'id' => $deliveryNote->id,
+                'delivery_uuid' => $deliveryNote->delivery_uuid,
+                'delivery_date' => $deliveryNote->getRawOriginal('delivery_date'),
+                'status' => $deliveryNote->status,
+                'customer' => $deliveryNote->customer?->only(['customer_code', 'name']),
+                'origin_address' => $deliveryNote->origin_address,
+                'destination_address' => $deliveryNote->destination_address,
+                'vehicle_details' => $deliveryNote->vehicle_details,
+                'driver_name' => $deliveryNote->driver_name,
+                'recipient_name' => $deliveryNote->recipient_name,
+                'notes' => $deliveryNote->notes,
+                'schedule' => $schedule->only([
+                    'id', 'schedule_reference', 'scheduled_at', 'driver_name', 'route_description', 'quotation_id',
+                ]) + [
+                    'unit' => $schedule->fleetUnit?->only(['unit_code', 'license_plate']),
+                    'quotation' => $schedule->quotation?->only(['quotation_uuid', 'title']),
+                ],
+            ],
+        ]);
+    }
+
     public function store(StoreDeliveryNoteRequest $request, DeliveryNoteService $service): RedirectResponse
     {
         $actor = $request->user();
@@ -82,6 +154,16 @@ class DeliveryNoteController extends Controller
         $deliveryNote = $service->create($request->validated(), $actor, $request);
 
         return to_route('sales.delivery-notes.show', $deliveryNote)->with('status', 'Catatan pengiriman berhasil dibuat.');
+    }
+
+    public function storeOperational(StoreOperationalDeliveryNoteRequest $request, DeliveryNoteService $service): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $deliveryNote = $service->createForOperationalSchedule($request->validated(), $actor, $request);
+
+        return to_route('operational.delivery-notes.show', $deliveryNote)
+            ->with('status', 'Surat Jalan Customer berhasil dicatat dari Schedule.');
     }
 
     /** @return array<string, mixed> */

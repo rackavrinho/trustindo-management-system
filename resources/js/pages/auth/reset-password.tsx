@@ -25,7 +25,7 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                 resetOnSuccess={['password', 'password_confirmation']}
             >
                 {({ processing, errors }) => (
-                    <div className="grid gap-6">
+                    <div className="grid gap-5 sm:gap-6">
                         <div className="grid gap-2">
                             <Label htmlFor="email">Alamat email</Label>
                             <Input
@@ -34,7 +34,7 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                                 name="email"
                                 autoComplete="email"
                                 value={email}
-                                className="h-12 bg-background"
+                                className="h-14 rounded-lg border-input bg-muted px-4 text-[15px] shadow-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/15 sm:text-base"
                                 aria-invalid={Boolean(errors.email)}
                                 aria-describedby={
                                     errors.email ? 'email-error' : undefined
@@ -55,7 +55,8 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                                 id="password"
                                 name="password"
                                 autoComplete="new-password"
-                                className="h-12 bg-background"
+                                showLeadingIcon={false}
+                                className="h-14 rounded-lg border-input bg-muted px-4 pr-12 text-[15px] shadow-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/15 sm:text-base"
                                 required
                                 aria-invalid={Boolean(errors.password)}
                                 aria-describedby={
@@ -82,7 +83,8 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
                                 id="password_confirmation"
                                 name="password_confirmation"
                                 autoComplete="new-password"
-                                className="h-12 bg-background"
+                                showLeadingIcon={false}
+                                className="h-14 rounded-lg border-input bg-muted px-4 pr-12 text-[15px] shadow-none placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/15 sm:text-base"
                                 required
                                 aria-invalid={Boolean(
                                     errors.password_confirmation,
@@ -105,7 +107,7 @@ export default function ResetPassword({ token, email, passwordRules }: Props) {
 
                         <Button
                             type="submit"
-                            className="h-12 w-full"
+                            className="h-14 w-full rounded-lg text-base font-semibold shadow-sm"
                             disabled={processing}
                             data-test="reset-password-button"
                         >

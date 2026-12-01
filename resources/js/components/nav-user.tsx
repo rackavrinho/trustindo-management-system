@@ -21,7 +21,6 @@ export function NavUser() {
                 <UserProfileDropdown
                     location="sidebar"
                     user={auth.user}
-                    roleLabel={auth.roleLabel}
                     collapsed={state === 'collapsed'}
                 />
             </SidebarMenuItem>

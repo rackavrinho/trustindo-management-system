@@ -6,6 +6,7 @@ type BreadcrumbPageData = {
     log?: { action?: string };
     customer?: { name?: string };
     supplier?: { name?: string };
+    fleetUnit?: { unit_code?: string };
     quotation?: { supplier_name?: string };
 };
 
@@ -182,6 +183,78 @@ export function getPageBreadcrumbs(
             page('Data & Penawaran', '/sales/customers'),
             page('Customer', '/sales/customers'),
             page(data.customer?.name || 'Detail Customer', pathname),
+        ];
+    }
+
+    if (
+        pathname === '/operational/fleet-units' ||
+        pathname === '/operational/fleet-units/create' ||
+        /^\/operational\/fleet-units\/\d+$/.test(pathname)
+    ) {
+        return [
+            workspace,
+            page('Operasional', '/operational/fleet-units'),
+            page('Armada & Penjadwalan', '/operational/fleet-units'),
+            page('Unit', '/operational/fleet-units'),
+            ...(pathname.endsWith('/create')
+                ? [page('Tambah Unit', pathname)]
+                : /^\/operational\/fleet-units\/\d+$/.test(pathname)
+                  ? [page('Detail Unit', pathname)]
+                  : []),
+        ];
+    }
+
+    if (
+        pathname === '/operational/schedules' ||
+        pathname === '/operational/schedules/create' ||
+        /^\/operational\/schedules\/\d+$/.test(pathname)
+    ) {
+        return [
+            workspace,
+            page('Operasional', '/operational/schedules'),
+            page('Armada & Penjadwalan', '/operational/schedules'),
+            page('Schedule', '/operational/schedules'),
+            ...(pathname.endsWith('/create')
+                ? [page('Tambah Schedule', pathname)]
+                : /^\/operational\/schedules\/\d+$/.test(pathname)
+                  ? [page('Detail Schedule', pathname)]
+                  : []),
+        ];
+    }
+
+    if (pathname === '/operational/fleet-monitoring') {
+        return [
+            workspace,
+            page('Operasional', pathname),
+            page('Armada & Penjadwalan', pathname),
+            page('Monitoring Armada', pathname),
+        ];
+    }
+
+    if (pathname.startsWith('/operational/reconciliations')) {
+        return [
+            workspace,
+            page('Operasional', '/operational/schedules'),
+            page('Rekonsil Operasional', '/operational/reconciliations'),
+            ...(pathname.endsWith('/create')
+                ? [page('Catat Rekonsil', pathname)]
+                : /^\/operational\/reconciliations\/\d+$/.test(pathname)
+                  ? [page('Detail Rekonsil', pathname)]
+                  : []),
+        ];
+    }
+
+    if (
+        pathname === '/operational/delivery-notes/create' ||
+        /^\/operational\/delivery-notes\/\d+$/.test(pathname)
+    ) {
+        return [
+            workspace,
+            page('Operasional', '/operational/schedules'),
+            page('Surat Jalan Customer', pathname),
+            ...(pathname.endsWith('/create')
+                ? [page('Tambah Surat Jalan', pathname)]
+                : [page('Detail Surat Jalan', pathname)]),
         ];
     }
 

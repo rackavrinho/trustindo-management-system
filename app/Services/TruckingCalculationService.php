@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class TruckingCalculationService
@@ -25,17 +26,23 @@ class TruckingCalculationService
             }
 
             $markupPercent = $this->decimalToScaled((string) config('trucking.markup_percent', '50.0000'), 4);
-            if ($markupPercent < 0 || $markupPercent > 100000000) {
+            // NUMERIC(7,4) stores at most 999.9999 percent.
+            if ($markupPercent < 0 || $markupPercent > 9999999) {
                 throw new InvalidArgumentException('Configured trucking markup is out of range.');
             }
 
             $costs = [];
             $totalCapitalCents = 0;
-            foreach ($input['costs'] as $cost) {
-                $amountCents = $this->decimalToScaled((string) $cost['amount'], 2);
+            foreach ($input['costs'] as $index => $cost) {
+                $amountCents = $this->decimalToScaled((string) $cost['amount'], 2, "costs.{$index}.amount");
                 $quantity = (string) ($cost['quantity'] ?? '1');
-                $lineCents = $this->multiplyScaled($amountCents, $this->decimalToScaled($quantity, 4), 4);
-                $totalCapitalCents += $lineCents;
+                $lineCents = $this->multiplyScaled(
+                    $amountCents,
+                    $this->decimalToScaled($quantity, 4, "costs.{$index}.quantity"),
+                    4,
+                    "costs.{$index}.quantity",
+                );
+                $totalCapitalCents = $this->addScaled($totalCapitalCents, $lineCents, 'costs');
                 $costs[] = [
                     'code' => $cost['code'],
                     'label' => $cost['label'],
@@ -46,7 +53,7 @@ class TruckingCalculationService
                 ];
             }
 
-            $tollCostCents = $this->decimalToScaled((string) ($input['toll_cost'] ?? '0.00'), 2);
+            $tollCostCents = $this->decimalToScaled((string) ($input['toll_cost'] ?? '0.00'), 2, 'toll_cost');
             $hasTollLine = false;
             foreach ($input['costs'] as $cost) {
                 if (strtolower((string) $cost['code']) === 'toll') {
@@ -55,7 +62,7 @@ class TruckingCalculationService
                 }
             }
             if ($tollCostCents > 0 && ! $hasTollLine) {
-                $totalCapitalCents += $tollCostCents;
+                $totalCapitalCents = $this->addScaled($totalCapitalCents, $tollCostCents, 'toll_cost');
                 $costs[] = [
                     'code' => 'toll',
                     'label' => 'Tol',
@@ -66,8 +73,8 @@ class TruckingCalculationService
                 ];
             }
 
-            $markupAmountCents = $this->multiplyScaled($totalCapitalCents, $markupPercent, 6);
-            $sellingPriceCents = $totalCapitalCents + $markupAmountCents;
+            $markupAmountCents = $this->multiplyScaled($totalCapitalCents, $markupPercent, 6, 'costs');
+            $sellingPriceCents = $this->addScaled($totalCapitalCents, $markupAmountCents, 'costs');
             $inputSnapshot = $input;
             $inputSnapshot['toll_cost'] = $input['toll_cost'] ?? '0.00';
             $inputSnapshot['currency'] = $input['currency'] ?? 'IDR';
@@ -106,7 +113,7 @@ class TruckingCalculationService
     }
 
     /** Convert decimal string to integer at the requested scale using exact rounding. */
-    private function decimalToScaled(string $value, int $scale): int
+    private function decimalToScaled(string $value, int $scale, ?string $attribute = null): int
     {
         if (! preg_match('/^(\d+)(?:\.(\d+))?$/', $value, $matches)) {
             throw new InvalidArgumentException('Invalid decimal value.');
@@ -114,19 +121,56 @@ class TruckingCalculationService
 
         $fraction = $matches[2] ?? '';
         $factor = 10 ** $scale;
-        $whole = (int) $matches[1] * $factor;
+        $wholeDigits = ltrim($matches[1], '0') ?: '0';
+        $maxWholeDigits = (string) intdiv(PHP_INT_MAX, $factor);
+        if (strlen($wholeDigits) > strlen($maxWholeDigits)
+            || (strlen($wholeDigits) === strlen($maxWholeDigits) && strcmp($wholeDigits, $maxWholeDigits) > 0)) {
+            $this->rejectRange($attribute, 'Nilai melebihi batas perhitungan presisi yang didukung.');
+        }
+
+        $whole = (int) $wholeDigits * $factor;
         $kept = substr(str_pad($fraction, $scale, '0'), 0, $scale);
-        $result = $whole + (int) ($kept === '' ? '0' : $kept);
+        $fractional = (int) ($kept === '' ? '0' : $kept);
+        if ($whole > PHP_INT_MAX - $fractional) {
+            $this->rejectRange($attribute, 'Nilai melebihi batas perhitungan presisi yang didukung.');
+        }
+        $result = $whole + $fractional;
         if (strlen($fraction) > $scale && isset($fraction[$scale]) && (int) $fraction[$scale] >= 5) {
+            if ($result === PHP_INT_MAX) {
+                $this->rejectRange($attribute, 'Nilai melebihi batas perhitungan presisi yang didukung.');
+            }
             $result++;
         }
 
         return $result;
     }
 
-    private function multiplyScaled(int $left, int $right, int $divisorScale): int
+    private function multiplyScaled(int $left, int $right, int $divisorScale, string $attribute): int
     {
-        return intdiv(($left * $right) + intdiv(10 ** $divisorScale, 2), 10 ** $divisorScale);
+        $rounding = intdiv(10 ** $divisorScale, 2);
+        if ($right !== 0 && $left > intdiv(PHP_INT_MAX - $rounding, $right)) {
+            $this->rejectRange($attribute, 'Kombinasi nominal dan kuantitas melampaui batas perhitungan presisi yang didukung.');
+        }
+
+        return intdiv(($left * $right) + $rounding, 10 ** $divisorScale);
+    }
+
+    private function addScaled(int $left, int $right, string $attribute): int
+    {
+        if ($right > 0 && $left > PHP_INT_MAX - $right) {
+            $this->rejectRange($attribute, 'Total melampaui batas perhitungan presisi yang didukung.');
+        }
+
+        return $left + $right;
+    }
+
+    private function rejectRange(?string $attribute, string $message): never
+    {
+        if ($attribute === null) {
+            throw new InvalidArgumentException($message);
+        }
+
+        throw ValidationException::withMessages([$attribute => $message]);
     }
 
     private function scaledToDecimal(int $value, int $scale): string

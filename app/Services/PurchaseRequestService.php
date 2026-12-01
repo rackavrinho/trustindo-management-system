@@ -9,10 +9,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PurchaseRequestService
 {
-    public function __construct(private readonly PurchaseRequestAuthorization $authorization, private readonly AuditLogService $auditLogService) {}
+    public function __construct(
+        private readonly PurchaseRequestAuthorization $authorization,
+        private readonly CustomerPurchaseOrderReferenceAuthorization $customerPoAuthorization,
+        private readonly AuditLogService $auditLogService,
+    ) {}
 
     /** @param array<string, mixed> $data */
     public function createDraft(array $data, User $actor, ?Request $request = null): PurchaseRequest
@@ -22,6 +27,18 @@ class PurchaseRequestService
         abort_unless($department !== null, 403);
 
         return DB::transaction(function () use ($data, $actor, $department, $request): PurchaseRequest {
+            $customerPoIds = array_values(array_unique(array_map('intval', $data['customer_purchase_order_ids'] ?? [])));
+            $customerPos = $this->customerPoAuthorization->eligibleQuery($actor, 'purchase_request')
+                ->whereIn('customer_purchase_orders.id', $customerPoIds)
+                ->lockForUpdate()
+                ->get();
+            if ($customerPos->count() !== count($customerPoIds)) {
+                throw ValidationException::withMessages(['customer_purchase_order_ids' => 'Satu atau lebih Customer PO tidak tersedia untuk direferensikan.']);
+            }
+            foreach ($customerPos as $customerPo) {
+                Gate::forUser($actor)->authorize('referenceForPurchaseRequest', $customerPo);
+            }
+
             $purchaseRequest = PurchaseRequest::query()->create([
                 'request_uuid' => (string) Str::uuid(),
                 'requester_id' => $actor->getKey(),
@@ -64,7 +81,14 @@ class PurchaseRequestService
                 ->value('amount');
             $purchaseRequest->forceFill(['total_estimated' => (string) $total])->save();
 
+            if ($customerPoIds !== []) {
+                $purchaseRequest->customerPurchaseOrders()->attach($customerPoIds);
+            }
+
             $this->auditLogService->recordPurchaseRequestDraftCreated($purchaseRequest, $actor, $request);
+            if ($customerPoIds !== []) {
+                $this->auditLogService->recordCustomerPurchaseOrderReferencesLinked($purchaseRequest, 'purchase_request.customer_pos_linked', $customerPoIds, $actor, $request);
+            }
 
             return $purchaseRequest->load(['items', 'requester:id,name', 'department:id,name,code']);
         });

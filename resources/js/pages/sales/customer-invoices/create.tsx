@@ -11,16 +11,27 @@ type PurchaseOrder = {
     currency: string;
     order_amount: string;
 };
-type Props = { purchaseOrders: PurchaseOrder[]; today: string };
+type OperationalReconciliation = {
+    id: number;
+    reconciliation_uuid: string;
+    customer_id: number;
+};
+type Props = {
+    purchaseOrders: PurchaseOrder[];
+    today: string;
+    operationalReconciliations: OperationalReconciliation[];
+};
 export default function CustomerInvoiceCreate({
     purchaseOrders,
     today,
+    operationalReconciliations,
 }: Props) {
     const form = useForm({
         customer_purchase_order_id: '',
         customer_id: '',
         draft_date: today,
         currency: '',
+        operational_reconciliation_ids: [] as string[],
     });
     const selected = purchaseOrders.find(
         (po) => String(po.id) === form.data.customer_purchase_order_id,
@@ -123,6 +134,44 @@ export default function CustomerInvoiceCreate({
                     Nominal PO hanya referensi awal. Draft tidak menilai
                     kelayakan tagih dan tidak menerbitkan Invoice.
                 </p>
+                {!!operationalReconciliations.length && (
+                    <Field
+                        label="Referensi Rekonsil Operational (opsional)"
+                        error={form.errors.operational_reconciliation_ids}
+                    >
+                        <select
+                            multiple
+                            className="field w-full"
+                            value={form.data.operational_reconciliation_ids}
+                            onChange={(event) =>
+                                form.setData(
+                                    'operational_reconciliation_ids',
+                                    Array.from(
+                                        event.target.selectedOptions,
+                                        (option) => option.value,
+                                    ),
+                                )
+                            }
+                        >
+                            {operationalReconciliations
+                                .filter(
+                                    (item) =>
+                                        !selected ||
+                                        item.customer_id ===
+                                            selected.customer_id,
+                                )
+                                .map((item) => (
+                                    <option key={item.id} value={item.id}>
+                                        {item.reconciliation_uuid}
+                                    </option>
+                                ))}
+                        </select>
+                        <span className="text-xs text-muted-foreground">
+                            Referensi tidak mengubah nominal, item, mata uang,
+                            atau status draft.
+                        </span>
+                    </Field>
+                )}
                 <div className="flex justify-end">
                     <Button disabled={form.processing || !selected}>
                         Simpan Draft Invoice

@@ -4,26 +4,66 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { initializeTheme } from '@/hooks/use-appearance';
 import AppLayout from '@/layouts/app-layout';
 import AuthLayout from '@/layouts/auth-layout';
-import SettingsLayout from '@/layouts/settings/layout';
+
+function getBranding() {
+    const meta = (name: string) =>
+        typeof document === 'undefined'
+            ? null
+            : document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)
+                  ?.content;
+
+    return {
+        application: meta('simtrust-application-name') ?? 'SIMTRUST',
+        company: meta('simtrust-company-name') ?? 'Trustindo Abadi Makmur',
+    };
+}
+
+function formatDocumentTitle(title?: string | null) {
+    const { application, company } = getBranding();
+    const rootTitle = `${application} | ${company}`;
+    let pageTitle = title?.trim() ?? '';
+    const knownSuffixes = [`| ${application}`, `| ${company}`, '- App'];
+    let removedSuffix = true;
+
+    while (removedSuffix) {
+        removedSuffix = false;
+
+        for (const suffix of knownSuffixes) {
+            if (pageTitle.toLowerCase().endsWith(suffix.toLowerCase())) {
+                pageTitle = pageTitle.slice(0, -suffix.length).trimEnd();
+                removedSuffix = true;
+            }
+        }
+    }
+
+    if (!pageTitle) return rootTitle;
+
+    const normalizedTitle =
+        pageTitle.toLowerCase() === 'login'
+            ? 'Masuk'
+            : pageTitle.toLowerCase() === 'settings'
+              ? 'Pengaturan'
+              : pageTitle;
+
+    if (
+        [application, company].some(
+            (name) => normalizedTitle.toLowerCase() === name.toLowerCase(),
+        )
+    ) {
+        return rootTitle;
+    }
+
+    return `${normalizedTitle} | ${application}`;
+}
 
 void createInertiaApp({
-    title: (title) => {
-        const pageTitle = title?.replace(/(?:\s+-\s+App)+$/i, '').trim();
-
-        return pageTitle ? `${pageTitle} - App` : 'App';
-    },
+    title: formatDocumentTitle,
     layout: (name) => {
         switch (true) {
             case name === 'welcome':
                 return null;
             case name.startsWith('auth/'):
                 return AuthLayout;
-            case [
-                'settings/profile',
-                'settings/security',
-                'settings/appearance',
-            ].includes(name):
-                return [AppLayout, SettingsLayout];
             default:
                 return AppLayout;
         }

@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, useForm } from '@inertiajs/react';
 import { Button } from '@/components/ui/button';
 import { PageTitle } from '@/components/workspace';
 import { formatDate, formatMoney } from '@/lib/sales-format';
@@ -10,6 +10,12 @@ type Item = {
     unit: string;
     unit_price: string;
     line_total: string;
+};
+type CustomerPurchaseOrder = {
+    id: number;
+    external_po_number: string;
+    po_date: string;
+    customer_name: string;
 };
 type PurchaseOrder = {
     id: number;
@@ -23,28 +29,95 @@ type PurchaseOrder = {
     creator: string;
     department: string;
     status: string;
+    released_at: string | null;
+    released_by: string | null;
     created_at: string;
     items: Item[];
+    customer_purchase_orders: CustomerPurchaseOrder[];
 };
+function formatDateTime(value: string | null): string {
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+        ? value
+        : new Intl.DateTimeFormat('id-ID', {
+              dateStyle: 'medium',
+              timeStyle: 'short',
+          }).format(date);
+}
 export default function VendorPurchaseOrderShow({
     purchaseOrder,
+    canRelease,
+    statusMessage,
 }: {
     purchaseOrder: PurchaseOrder;
+    canRelease: boolean;
+    statusMessage: string | null;
 }) {
+    const releaseForm = useForm({});
+    const release = () => {
+        if (
+            !window.confirm(
+                'Release Vendor Purchase Order ini? PO yang dirilis dapat digunakan untuk mencatat Goods Receipt.',
+            )
+        ) {
+            return;
+        }
+
+        releaseForm.post(
+            `/purchasing/vendor-purchase-orders/${purchaseOrder.id}/release`,
+            {
+                preserveScroll: true,
+            },
+        );
+    };
+
     return (
         <div className="space-y-6">
-            <Head title="Detail Draft Purchase Order" />
+            <Head title="Detail Vendor Purchase Order" />
             <div className="flex items-start justify-between gap-3">
                 <PageTitle
-                    title="Detail Draft Purchase Order"
-                    description="Draft internal, belum diterbitkan dan bukan PO resmi."
+                    title="Detail Vendor Purchase Order"
+                    description={
+                        purchaseOrder.status === 'released'
+                            ? 'Vendor Purchase Order telah dirilis untuk pencatatan Goods Receipt.'
+                            : 'Draft internal, belum diterbitkan dan belum dapat digunakan untuk Goods Receipt.'
+                    }
                 />
-                <Button asChild variant="outline">
-                    <Link href="/purchasing/vendor-purchase-orders">
-                        Kembali
-                    </Link>
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                    {canRelease && purchaseOrder.status === 'draft' && (
+                        <Button
+                            onClick={release}
+                            disabled={releaseForm.processing}
+                        >
+                            {releaseForm.processing
+                                ? 'Releasing…'
+                                : 'Release PO'}
+                        </Button>
+                    )}
+                    <Button asChild variant="outline">
+                        <Link href="/purchasing/vendor-purchase-orders">
+                            Kembali
+                        </Link>
+                    </Button>
+                </div>
             </div>
+            {statusMessage && (
+                <p
+                    className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm"
+                    role="status"
+                >
+                    {statusMessage}
+                </p>
+            )}
+            {Object.keys(releaseForm.errors).length > 0 && (
+                <div
+                    className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive"
+                    role="alert"
+                >
+                    {Object.values(releaseForm.errors).join(' ')}
+                </div>
+            )}
             <section className="panel divide-y divide-divider">
                 {[
                     ['ID draft', purchaseOrder.purchase_order_uuid],
@@ -55,12 +128,26 @@ export default function VendorPurchaseOrderShow({
                     ],
                     ['Tanggal draft', formatDate(purchaseOrder.draft_date)],
                     ['Mata uang', purchaseOrder.currency],
-                    ['Status', 'Draft · belum diterbitkan'],
+                    [
+                        'Status',
+                        purchaseOrder.status === 'released'
+                            ? 'Released'
+                            : 'Draft · belum diterbitkan',
+                    ],
+                    ...(purchaseOrder.status === 'released'
+                        ? [
+                              ['Released oleh', purchaseOrder.released_by],
+                              [
+                                  'Waktu release',
+                                  formatDateTime(purchaseOrder.released_at),
+                              ],
+                          ]
+                        : []),
                     ['Pembuat', purchaseOrder.creator],
                     ['Departemen', purchaseOrder.department],
                     ['Catatan', purchaseOrder.notes],
                     [
-                        'Total draft',
+                        'Total PO',
                         formatMoney(
                             purchaseOrder.total_amount,
                             purchaseOrder.currency,
@@ -82,6 +169,27 @@ export default function VendorPurchaseOrderShow({
                     </div>
                 ))}
             </section>
+            {purchaseOrder.customer_purchase_orders.length > 0 && (
+                <section className="panel space-y-3 p-5">
+                    <h2 className="font-semibold">
+                        Referensi Customer PO Trading
+                    </h2>
+                    <ul className="space-y-2 text-sm">
+                        {purchaseOrder.customer_purchase_orders.map(
+                            (customerPo) => (
+                                <li
+                                    key={customerPo.id}
+                                    className="rounded-lg border border-divider p-3"
+                                >
+                                    {customerPo.external_po_number} ·{' '}
+                                    {customerPo.customer_name} ·{' '}
+                                    {customerPo.po_date}
+                                </li>
+                            ),
+                        )}
+                    </ul>
+                </section>
+            )}
             <section className="panel p-4 sm:p-5">
                 <h2 className="mb-4 font-semibold">Rincian item</h2>
                 <div
@@ -127,7 +235,7 @@ export default function VendorPurchaseOrderShow({
                     </table>
                 </div>
                 <p className="mt-3 text-right text-sm font-semibold">
-                    Total draft:{' '}
+                    Total PO:{' '}
                     {formatMoney(
                         purchaseOrder.total_amount,
                         purchaseOrder.currency,

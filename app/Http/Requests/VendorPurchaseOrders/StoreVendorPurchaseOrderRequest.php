@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\VendorPurchaseOrders;
 
+use App\Models\User;
 use App\Models\VendorPurchaseOrder;
+use App\Services\CustomerPurchaseOrderReferenceAuthorization;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +26,8 @@ class StoreVendorPurchaseOrderRequest extends FormRequest
             'draft_date' => ['required', 'date_format:Y-m-d'],
             'currency' => ['required', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
             'notes' => ['nullable', 'string', 'max:5000'],
+            'customer_purchase_order_ids' => ['sometimes', 'array', 'max:50'],
+            'customer_purchase_order_ids.*' => ['required', 'integer', 'distinct', 'exists:customer_purchase_orders,id'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
             'items.*.description' => ['required', 'string', 'max:255'],
             'items.*.quantity' => ['required', 'numeric', 'gt:0', 'decimal:0,3', 'max:999999999.999'],
@@ -36,6 +40,14 @@ class StoreVendorPurchaseOrderRequest extends FormRequest
     {
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $ids = array_values(array_map('intval', $this->input('customer_purchase_order_ids', [])));
+            $actor = $this->user();
+            if (! $actor instanceof User || count(app(CustomerPurchaseOrderReferenceAuthorization::class)->eligibleIds($actor, 'vendor_purchase_order', $ids)) !== count($ids)) {
+                $validator->errors()->add('customer_purchase_order_ids', 'Satu atau lebih Customer PO tidak tersedia untuk direferensikan.');
+
                 return;
             }
 

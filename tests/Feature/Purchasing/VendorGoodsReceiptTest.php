@@ -8,9 +8,11 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Models\VendorGoodsReceipt;
 use App\Models\VendorGoodsReceiptItem;
+use App\Models\VendorInvoice;
 use App\Models\VendorPurchaseOrder;
 use App\Models\VendorPurchaseOrderItem;
 use App\Services\VendorGoodsReceiptService;
+use App\Services\VendorPurchaseOrderService;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -37,7 +39,7 @@ function vendorGoodsReceiptActor(array $permissions, string $department = 'PURCH
 
 function vendorGoodsReceiptPermissions(): array
 {
-    return ['vendor_purchase_orders.view', 'goods_receipts.view', 'goods_receipts.create'];
+    return ['vendor_purchase_orders.view', 'vendor_purchase_orders.release', 'goods_receipts.view', 'goods_receipts.create'];
 }
 
 function vendorGoodsReceiptPurchaseOrder(User $creator, string $supplierName = 'Supplier Penerimaan', string $itemDescription = 'Kertas A4'): VendorPurchaseOrder
@@ -72,6 +74,14 @@ function vendorGoodsReceiptPurchaseOrder(User $creator, string $supplierName = '
     return $purchaseOrder->load('items');
 }
 
+function vendorGoodsReceiptReleasedPurchaseOrder(User $creator, string $supplierName = 'Supplier Penerimaan', string $itemDescription = 'Kertas A4'): VendorPurchaseOrder
+{
+    $purchaseOrder = vendorGoodsReceiptPurchaseOrder($creator, $supplierName, $itemDescription);
+    app(VendorPurchaseOrderService::class)->release($purchaseOrder, $creator);
+
+    return $purchaseOrder->fresh()->load('items');
+}
+
 function vendorGoodsReceiptPayload(VendorPurchaseOrder $purchaseOrder, array $overrides = []): array
 {
     return array_replace([
@@ -86,12 +96,69 @@ function vendorGoodsReceiptPayload(VendorPurchaseOrder $purchaseOrder, array $ov
     ], $overrides);
 }
 
+it('links a Purchasing invoice draft to an accessible released PO and its matching draft receipt', function () {
+    $actor = vendorGoodsReceiptActor([
+        ...vendorGoodsReceiptPermissions(), 'purchasing.vendor_invoices.view', 'purchasing.vendor_invoices.create', 'suppliers.view',
+    ]);
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor, 'Vendor Invoice Link');
+    $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder))->assertRedirect();
+    $receipt = VendorGoodsReceipt::query()->firstOrFail();
+    $payload = [
+        'vendor_name' => 'Vendor Invoice Link', 'vendor_invoice_number' => 'INV-GR-PO-1',
+        'supplier_id' => $purchaseOrder->supplier_id, 'invoice_date' => '2026-11-24', 'amount' => '100.00', 'currency' => 'IDR',
+        'vendor_purchase_order_ids' => [$purchaseOrder->id], 'goods_receipt_ids' => [$receipt->id],
+    ];
+    $this->actingAs($actor)->post(route('purchasing.vendor-invoices.store'), $payload)->assertRedirect();
+    $invoice = VendorInvoice::query()->firstOrFail();
+    expect($invoice->status)->toBe('draft')
+        ->and($invoice->amount)->toBe('100.00')
+        ->and($invoice->vendorPurchaseOrders()->whereKey($purchaseOrder->id)->exists())->toBeTrue()
+        ->and($invoice->goodsReceipts()->whereKey($receipt->id)->exists())->toBeTrue()
+        ->and($receipt->fresh()->status)->toBe('draft')
+        ->and($purchaseOrder->fresh()->status)->toBe('released');
+});
+
+it('rejects an accessible PO reference paired with a receipt from another PO', function () {
+    $actor = vendorGoodsReceiptActor([
+        ...vendorGoodsReceiptPermissions(), 'purchasing.vendor_invoices.view', 'purchasing.vendor_invoices.create', 'suppliers.view',
+    ]);
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor, 'Vendor One');
+    $otherOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor, 'Vendor Two');
+    $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($otherOrder))->assertRedirect();
+    $receipt = VendorGoodsReceipt::query()->firstOrFail();
+    $this->actingAs($actor)->post(route('purchasing.vendor-invoices.store'), [
+        'vendor_name' => 'Vendor One', 'vendor_invoice_number' => 'INV-MISMATCH', 'invoice_date' => '2026-11-24',
+        'supplier_id' => $purchaseOrder->supplier_id,
+        'amount' => '100.00', 'currency' => 'IDR', 'vendor_purchase_order_ids' => [$purchaseOrder->id],
+        'goods_receipt_ids' => [$receipt->id],
+    ])->assertSessionHasErrors('goods_receipt_ids');
+    expect(VendorInvoice::query()->count())->toBe(0);
+});
+
+it('rejects unavailable Vendor PO IDs and vendor snapshot mismatches', function () {
+    $actor = vendorGoodsReceiptActor([
+        ...vendorGoodsReceiptPermissions(), 'purchasing.vendor_invoices.view', 'purchasing.vendor_invoices.create', 'suppliers.view',
+    ]);
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor, 'Supplier Exact');
+    $payload = [
+        'vendor_name' => 'Supplier Exact', 'supplier_id' => $purchaseOrder->supplier_id, 'vendor_invoice_number' => 'INV-INVALID-PO', 'invoice_date' => '2026-11-24',
+        'amount' => '100.00', 'currency' => 'IDR', 'vendor_purchase_order_ids' => [999999],
+    ];
+    $this->actingAs($actor)->post(route('purchasing.vendor-invoices.store'), $payload)->assertSessionHasErrors('vendor_purchase_order_ids');
+    $payload['vendor_invoice_number'] = 'INV-WRONG-VENDOR';
+    $payload['vendor_purchase_order_ids'] = [$purchaseOrder->id];
+    $duplicateNameSupplier = Supplier::query()->create(['name' => 'Supplier Exact', 'created_by' => $actor->id]);
+    $payload['supplier_id'] = $duplicateNameSupplier->id;
+    $this->actingAs($actor)->post(route('purchasing.vendor-invoices.store'), $payload)->assertSessionHasErrors('vendor_purchase_order_ids');
+    expect(VendorInvoice::query()->count())->toBe(0);
+});
+
 it('creates a temporary receipt draft with snapshots and metadata-only audit', function () {
     $actor = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
-    $purchaseOrder = vendorGoodsReceiptPurchaseOrder($actor);
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor);
     $poTotal = $purchaseOrder->total_amount;
     $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder, [
-        'items' => [['vendor_purchase_order_item_id' => $purchaseOrder->items->first()->id, 'quantity' => '100.125']],
+        'items' => [['vendor_purchase_order_item_id' => $purchaseOrder->items->first()->id, 'quantity' => '1.250']],
     ]))->assertRedirect();
 
     $receipt = VendorGoodsReceipt::query()->with('items')->firstOrFail();
@@ -101,11 +168,11 @@ it('creates a temporary receipt draft with snapshots and metadata-only audit', f
         ->and($receipt->supplier_name_snapshot)->toBe('Supplier Penerimaan')
         ->and($receipt->items->first()->description_snapshot)->toBe('Kertas A4')
         ->and($receipt->items->first()->unit_snapshot)->toBe('rim')
-        ->and($receipt->items->first()->quantity)->toBe('100.125')
+        ->and($receipt->items->first()->quantity)->toBe('1.250')
         ->and($audit->new_values)->toHaveKeys(['receipt_uuid', 'vendor_purchase_order_id', 'purchase_order_uuid', 'item_count', 'status'])
         ->and($audit->new_values)->not->toHaveKey('items')
         ->and($audit->new_values)->not->toHaveKey('notes')
-        ->and($purchaseOrder->fresh()->status)->toBe('draft')
+        ->and($purchaseOrder->fresh()->status)->toBe('released')
         ->and($purchaseOrder->fresh()->total_amount)->toBe($poTotal)
         ->and($purchaseOrder->items()->firstOrFail()->quantity)->toBe('2.000');
 });
@@ -114,7 +181,7 @@ it('lists searches paginates and scopes detail to receipt creator', function () 
     $owner = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
     $other = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
     for ($index = 0; $index < 12; $index++) {
-        $purchaseOrder = vendorGoodsReceiptPurchaseOrder($owner, 'Mitra '.$index);
+        $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($owner, 'Mitra '.$index);
         app(VendorGoodsReceiptService::class)->createDraft(vendorGoodsReceiptPayload($purchaseOrder), $owner);
     }
     $this->actingAs($owner)->get(route('purchasing.goods-receipts.index', ['search' => 'Mitra 1']))
@@ -157,7 +224,7 @@ it('assigns Super Admin receipt and PO view permissions while preserving explici
 it('rejects PO or PO item references outside the accessible selected PO', function () {
     $actor = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
     $otherOwner = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
-    $purchaseOrder = vendorGoodsReceiptPurchaseOrder($actor);
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor);
     $foreignPurchaseOrder = vendorGoodsReceiptPurchaseOrder($otherOwner, 'Other Supplier', 'Other item');
 
     $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($foreignPurchaseOrder))
@@ -174,7 +241,7 @@ it('rejects PO or PO item references outside the accessible selected PO', functi
 it('validates date positive quantity precision item count and duplicate item IDs', function () {
     $this->withoutMiddleware(ThrottleRequests::class);
     $actor = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
-    $purchaseOrder = vendorGoodsReceiptPurchaseOrder($actor);
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor);
     $itemId = $purchaseOrder->items->first()->id;
     foreach ([
         ['recorded_date' => '10-11-2026'],
@@ -196,17 +263,73 @@ it('validates date positive quantity precision item count and duplicate item IDs
 
 it('allows multiple independent receipt drafts for one PO', function () {
     $actor = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
-    $purchaseOrder = vendorGoodsReceiptPurchaseOrder($actor);
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor);
     $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder))->assertRedirect();
     $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder, [
         'recorded_date' => '2026-11-11',
+        'items' => [['vendor_purchase_order_item_id' => $purchaseOrder->items->first()->id, 'quantity' => '0.750']],
     ]))->assertRedirect();
     expect(VendorGoodsReceipt::query()->where('vendor_purchase_order_id', $purchaseOrder->id)->count())->toBe(2);
 });
 
+it('allows partial receipts cumulatively but rejects duplicate quantity beyond the ordered amount', function () {
+    $actor = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor);
+    $item = $purchaseOrder->items->first();
+
+    $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder, [
+        'items' => [['vendor_purchase_order_item_id' => $item->id, 'quantity' => '1.250']],
+    ]))->assertRedirect();
+    $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder, [
+        'recorded_date' => '2026-11-11',
+        'items' => [['vendor_purchase_order_item_id' => $item->id, 'quantity' => '0.750']],
+    ]))->assertRedirect();
+    $this->actingAs($actor)->from(route('purchasing.goods-receipts.create'))
+        ->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder, [
+            'recorded_date' => '2026-11-12',
+            'items' => [['vendor_purchase_order_item_id' => $item->id, 'quantity' => '0.001']],
+        ]))->assertSessionHasErrors('items');
+
+    expect(VendorGoodsReceipt::query()->where('vendor_purchase_order_id', $purchaseOrder->id)->count())->toBe(2)
+        ->and(VendorGoodsReceiptItem::query()->where('vendor_purchase_order_item_id', $item->id)->sum('quantity'))->toBe('2.000');
+});
+
+it('keeps historical draft PO receipts readable and does not make draft POs selectable for new receipts', function () {
+    $actor = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
+    $draftPurchaseOrder = vendorGoodsReceiptPurchaseOrder($actor);
+    $this->actingAs($actor)->get(route('purchasing.goods-receipts.create'))
+        ->assertInertia(fn ($page) => $page->has('purchaseOrders', 0));
+    $receipt = VendorGoodsReceipt::query()->create([
+        'receipt_uuid' => (string) Str::uuid(),
+        'vendor_purchase_order_id' => $draftPurchaseOrder->id,
+        'purchase_order_uuid_snapshot' => $draftPurchaseOrder->purchase_order_uuid,
+        'supplier_name_snapshot' => $draftPurchaseOrder->supplier_name_snapshot,
+        'recorded_date' => '2026-11-10',
+        'created_by' => $actor->id,
+        'department_id' => $actor->position->department_id,
+        'creator_name_snapshot' => $actor->name,
+        'department_name_snapshot' => 'Purchasing',
+        'department_code_snapshot' => 'PURCHASING',
+        'status' => 'draft',
+    ]);
+    VendorGoodsReceiptItem::query()->create([
+        'vendor_goods_receipt_id' => $receipt->id,
+        'vendor_purchase_order_id' => $draftPurchaseOrder->id,
+        'vendor_purchase_order_item_id' => $draftPurchaseOrder->items->first()->id,
+        'description_snapshot' => $draftPurchaseOrder->items->first()->description,
+        'unit_snapshot' => $draftPurchaseOrder->items->first()->unit,
+        'quantity' => '0.500',
+    ]);
+
+    $this->actingAs($actor)->get(route('purchasing.goods-receipts.show', $receipt))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('receipt.purchase_order_status', 'draft')->has('receipt.items', 1));
+    expect($draftPurchaseOrder->fresh()->status)->toBe('draft')
+        ->and($receipt->fresh()->status)->toBe('draft');
+});
+
 it('uses a database composite foreign key to prevent cross-PO item references', function () {
     $actor = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
-    $purchaseOrder = vendorGoodsReceiptPurchaseOrder($actor, 'Supplier Pertama', 'Item Pertama');
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor, 'Supplier Pertama', 'Item Pertama');
     $otherPurchaseOrder = vendorGoodsReceiptPurchaseOrder($actor, 'Supplier Kedua', 'Item Kedua');
     $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder))->assertRedirect();
     $receipt = VendorGoodsReceipt::query()->firstOrFail();
@@ -223,7 +346,7 @@ it('uses a database composite foreign key to prevent cross-PO item references', 
 
 it('enforces receipt status and positive quantity constraints in PostgreSQL', function () {
     $actor = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
-    $purchaseOrder = vendorGoodsReceiptPurchaseOrder($actor);
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($actor);
     $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder))->assertRedirect();
     $receipt = VendorGoodsReceipt::query()->firstOrFail();
     $item = $receipt->items()->firstOrFail();

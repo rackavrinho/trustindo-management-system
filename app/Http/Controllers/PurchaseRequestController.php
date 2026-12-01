@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\PurchaseRequests\StorePurchaseRequestRequest;
 use App\Models\PurchaseRequest;
 use App\Models\User;
+use App\Services\CustomerPurchaseOrderReferenceAuthorization;
 use App\Services\PurchaseRequestAuthorization;
 use App\Services\PurchaseRequestService;
 use Illuminate\Http\RedirectResponse;
@@ -41,17 +42,31 @@ class PurchaseRequestController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request, CustomerPurchaseOrderReferenceAuthorization $referenceAuthorization): Response
     {
         Gate::authorize('create', PurchaseRequest::class);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $customerPurchaseOrders = $referenceAuthorization->eligibleQuery($actor, 'purchase_request')->get()
+            ->map(fn ($purchaseOrder) => [
+                'id' => $purchaseOrder->id,
+                'external_po_number' => $purchaseOrder->external_po_number,
+                'po_date' => $purchaseOrder->getRawOriginal('po_date'),
+                'customer_name' => $referenceAuthorization->customerName($purchaseOrder),
+            ])->values();
 
-        return Inertia::render('accounting/purchase-requests/create');
+        return Inertia::render('accounting/purchase-requests/create', ['customerPurchaseOrders' => $customerPurchaseOrders]);
     }
 
-    public function show(PurchaseRequest $purchaseRequest): Response
+    public function show(PurchaseRequest $purchaseRequest, Request $request, CustomerPurchaseOrderReferenceAuthorization $referenceAuthorization): Response
     {
         Gate::authorize('view', $purchaseRequest);
         $purchaseRequest->load(['requester:id,name', 'department:id,name,code', 'items']);
+        $actor = $request->user();
+        $canViewReferences = $actor instanceof User && $referenceAuthorization->canReferenceForPurchaseRequest($actor);
+        if ($canViewReferences) {
+            $purchaseRequest->load('customerPurchaseOrders:id,external_po_number,po_date,customer_snapshot');
+        }
 
         return Inertia::render('accounting/purchase-requests/show', [
             'purchaseRequest' => $this->summary($purchaseRequest) + [
@@ -70,6 +85,12 @@ class PurchaseRequestController extends Controller
                     'estimated_total' => $item->estimated_total,
                 ])->values(),
                 'created_at' => $purchaseRequest->created_at,
+                'customer_purchase_orders' => $canViewReferences ? $purchaseRequest->customerPurchaseOrders->map(fn ($purchaseOrder) => [
+                    'id' => $purchaseOrder->id,
+                    'external_po_number' => $purchaseOrder->external_po_number,
+                    'po_date' => $purchaseOrder->getRawOriginal('po_date'),
+                    'customer_name' => $referenceAuthorization->customerName($purchaseOrder),
+                ])->values() : [],
             ],
         ]);
     }

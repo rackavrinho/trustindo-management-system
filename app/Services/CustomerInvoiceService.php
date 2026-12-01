@@ -17,6 +17,7 @@ class CustomerInvoiceService
     public function __construct(
         private readonly CustomerInvoiceAuthorization $authorization,
         private readonly AuditLogService $auditLogService,
+        private readonly OperationalReconciliationAuthorization $reconciliationAuthorization,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -95,7 +96,22 @@ class CustomerInvoiceService
                 ],
             ]);
 
-            $this->auditLogService->recordCustomerInvoiceDraftCreated($invoice, $actor, $request);
+            $reconciliationIds = array_values(array_unique(array_map('intval', $data['operational_reconciliation_ids'] ?? [])));
+            if ($reconciliationIds !== []) {
+                if (! $this->reconciliationAuthorization->canReferenceInInvoice($actor)) {
+                    abort(403);
+                }
+                $reconciliations = $this->reconciliationAuthorization
+                    ->invoiceReferenceQuery($actor, [$customer->getKey()])
+                    ->whereIn('id', $reconciliationIds)
+                    ->get();
+                if ($reconciliations->count() !== count($reconciliationIds)) {
+                    throw ValidationException::withMessages(['operational_reconciliation_ids' => 'Rekonsil harus sesuai Customer pada Invoice.']);
+                }
+                $invoice->operationalReconciliations()->attach($reconciliationIds);
+            }
+
+            $this->auditLogService->recordCustomerInvoiceDraftCreated($invoice, $actor, $request, $reconciliationIds);
 
             return $invoice->load('purchaseOrders');
         });

@@ -209,7 +209,6 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
                         <UserProfileDropdown
                             location="header"
                             user={auth.user}
-                            roleLabel={auth.roleLabel}
                         />
                     </div>
                 </div>

@@ -44,3 +44,7 @@ yarn-error.log
 /opencode.jsonc
 
 /.local/
+.vercel
+.env*
+!.env.example
+!.env.vercel.example

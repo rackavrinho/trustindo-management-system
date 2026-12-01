@@ -13,14 +13,12 @@ import type { User } from '@/types';
 
 type Props = {
     user: User;
-    roleLabel: string;
     location: 'header' | 'sidebar';
     collapsed?: boolean;
 };
 
 export function UserProfileDropdown({
     user,
-    roleLabel,
     location,
     collapsed = false,
 }: Props) {
@@ -48,7 +46,7 @@ export function UserProfileDropdown({
                         aria-label={`Profil ${user.name}`}
                         title={
                             location === 'sidebar' && collapsed && !isMobile
-                                ? `${user.name} · ${roleLabel || 'Pengguna'}`
+                                ? `${user.name} · ${user.email}`
                                 : undefined
                         }
                         className={
@@ -59,7 +57,7 @@ export function UserProfileDropdown({
                     >
                         <UserInfo
                             user={user}
-                            detail={roleLabel || 'Pengguna'}
+                            detail={user.email}
                             tone={tone}
                             detailsClassName={
                                 location === 'sidebar' && collapsed
@@ -81,7 +79,7 @@ export function UserProfileDropdown({
                                     {user.name}
                                 </span>
                                 <span className="block truncate text-xs leading-tight text-muted-foreground">
-                                    {roleLabel || 'Pengguna'}
+                                    {user.email}
                                 </span>
                             </span>
                         )}
@@ -105,7 +103,6 @@ export function UserProfileDropdown({
                 >
                     <UserMenuContent
                         user={user}
-                        roleLabel={roleLabel}
                         tone={tone}
                         onRequestLogout={() => setLogoutConfirmationOpen(true)}
                     />

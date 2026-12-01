@@ -60,6 +60,8 @@ class VendorInvoiceController extends Controller
                 'department_code_snapshot' => $vendorInvoice->department_code_snapshot,
                 'description' => $vendorInvoice->description,
                 'created_at' => $vendorInvoice->created_at,
+                'vendor_purchase_orders' => $vendorInvoice->vendorPurchaseOrders()->get(['vendor_purchase_orders.id', 'purchase_order_uuid', 'supplier_name_snapshot', 'status']),
+                'goods_receipts' => $vendorInvoice->goodsReceipts()->get(['vendor_goods_receipts.id', 'receipt_uuid', 'vendor_purchase_order_id', 'status']),
             ],
         ]);
     }

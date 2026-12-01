@@ -8,6 +8,7 @@ use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
 use App\Services\QuotationAuthorization;
+use App\Services\QuotationReleaseService;
 use App\Services\QuotationService;
 use App\Services\TradingCalculationAuthorization;
 use App\Services\TruckingCalculationAuthorization;
@@ -69,7 +70,7 @@ class QuotationController extends Controller
         ]);
     }
 
-    public function show(Quotation $quotation): Response
+    public function show(Request $request, Quotation $quotation): Response
     {
         Gate::authorize('view', $quotation);
 
@@ -79,8 +80,23 @@ class QuotationController extends Controller
                 'creator:id,name',
                 'truckingCalculation',
                 'tradingCalculation',
+                'releaser:id,name',
             ])),
+            'canRelease' => $request->user()?->can('release', $quotation) ?? false,
+            'statusMessage' => $request->session()->get('status'),
         ]);
+    }
+
+    public function release(Request $request, Quotation $quotation, QuotationReleaseService $service): RedirectResponse
+    {
+        Gate::authorize('release', $quotation);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+
+        $released = $service->release($quotation, $actor, $request);
+
+        return to_route('sales.quotations.show', $quotation)
+            ->with('status', $released ? 'Quotation berhasil di-release.' : 'Quotation sudah berstatus released.');
     }
 
     public function store(StoreQuotationRequest $request, QuotationService $service): RedirectResponse
@@ -123,6 +139,8 @@ class QuotationController extends Controller
             'price_snapshot' => $quotation->price_snapshot,
             'customer_purchase_order_id' => $quotation->customer_purchase_order_id,
             'created_by_id' => $quotation->created_by,
+            'released_at' => $quotation->released_at,
+            'released_by' => $quotation->releaser?->name,
             'updated_at' => $quotation->updated_at,
         ];
     }

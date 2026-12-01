@@ -23,6 +23,8 @@ class StorePaymentRequestRequest extends FormRequest
             'currency' => ['required', 'string', 'regex:/^[A-Z]{3}$/'],
             'requested_at' => ['required', 'date_format:Y-m-d'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'vendor_invoice_ids' => ['sometimes', 'array', 'max:20'],
+            'vendor_invoice_ids.*' => ['required', 'integer', 'distinct'],
         ];
     }
 

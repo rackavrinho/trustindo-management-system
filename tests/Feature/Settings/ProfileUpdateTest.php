@@ -10,6 +10,7 @@ test('profile page is displayed', function () {
 
     $response = $this
         ->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
         ->get(route('profile.edit'));
 
     $response->assertOk()
@@ -19,7 +20,8 @@ test('profile page is displayed', function () {
             ->where('auth.user.email', $user->email)
             ->where('auth.user.email_verified_at', $user->email_verified_at?->toISOString())
             ->missing('auth.user.session_version')
-            ->missing('auth.user.is_active')
+            ->where('auth.user.is_active', true)
+            ->where('auth.roleLabel', '')
         );
 });
 

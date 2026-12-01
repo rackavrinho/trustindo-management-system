@@ -8,6 +8,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -53,7 +54,14 @@ function accountingInvoiceFixture(User $creator, string $poNumber = 'ACC-PO-100'
         'billing_snapshot' => ['reference' => 'po'],
         'invoice_snapshot' => ['billability_assessment' => 'not_assessed'],
     ]);
-    $invoice->purchaseOrders()->attach($po->id, ['purchase_order_snapshot' => ['external_po_number' => $poNumber]]);
+    $invoice->purchaseOrders()->attach($po->id, ['purchase_order_snapshot' => [
+        'customer_purchase_order_id' => $po->id,
+        'external_po_number' => $poNumber,
+        'po_date' => '2026-10-20',
+        'status_at_draft' => 'recorded',
+        'currency' => 'IDR',
+        'order_amount_reference' => '5000.00',
+    ]]);
 
     return $invoice;
 }
@@ -63,7 +71,9 @@ it('requires explicit Accounting permission and restricts department access', fu
     $invoice = accountingInvoiceFixture($creator);
     $unpermissioned = accountingInvoiceActor([]);
     $this->actingAs($unpermissioned)->get(route('accounting.customer-invoices.index'))->assertForbidden();
-    $this->actingAs($unpermissioned)->get(route('accounting.customer-invoices.show', $invoice))->assertForbidden();
+    $this->actingAs($unpermissioned)->get(route('accounting.customer-invoices.show', $invoice))
+        ->assertForbidden()
+        ->assertDontSee('ACC-PO-100');
 
     $salesWithPermission = accountingInvoiceActor(['customer_invoices.accounting_view'], 'SALES');
     $this->actingAs($salesWithPermission)->get(route('accounting.customer-invoices.index'))->assertForbidden();
@@ -77,10 +87,61 @@ it('allows explicitly permitted Accounting to read another creator draft with im
     $this->actingAs($accounting)->get(route('accounting.customer-invoices.index', ['search' => 'SNAPSHOT-PO']))
         ->assertOk()->assertInertia(fn ($page) => $page->component('accounting/customer-invoices/index')->has('invoices.data', 1));
     $this->actingAs($accounting)->get(route('accounting.customer-invoices.show', $invoice))
-        ->assertOk()->assertInertia(fn ($page) => $page->component('accounting/customer-invoices/show')->where('invoice.status', 'draft')->where('invoice.total_amount', '5000.00'));
+        ->assertOk()->assertInertia(fn ($page) => $page->component('accounting/customer-invoices/show')
+        ->where('invoice.status', 'draft')
+        ->where('invoice.total_amount', '5000.00')
+        ->where('invoice.currency', 'IDR')
+        ->where('invoice.customer_id', $invoice->customer_id)
+        ->has('invoice.purchase_orders', 1)
+        ->where('invoice.purchase_orders.0.id', $invoice->purchaseOrders->first()->id)
+        ->where('invoice.purchase_orders.0.external_po_number', 'SNAPSHOT-PO')
+        ->where('invoice.purchase_orders.0.snapshot.external_po_number', 'SNAPSHOT-PO')
+        ->where('invoice.purchase_orders.0.snapshot.currency', 'IDR')
+        ->where('invoice.purchase_orders.0.snapshot.order_amount_reference', '5000.00'));
 
     expect($invoice->fresh()->invoice_snapshot['billability_assessment'])->toBe('not_assessed')
         ->and($invoice->fresh()->purchaseOrders()->first()->pivot->purchase_order_snapshot['external_po_number'])->toBe('SNAPSHOT-PO');
+});
+
+it('returns the source PO snapshot to authorized Accounting without mutating invoice data', function () {
+    $creator = accountingInvoiceActor(['customer_invoices.view'], 'SALES');
+    $invoice = accountingInvoiceFixture($creator, 'READONLY-SNAPSHOT-PO');
+    $accounting = accountingInvoiceActor(['customer_invoices.accounting_view']);
+    $po = $invoice->purchaseOrders()->firstOrFail();
+    $before = [
+        'invoices' => CustomerInvoice::query()->count(),
+        'invoice_po_links' => DB::table('customer_invoice_purchase_order')->count(),
+        'audit_logs' => DB::table('audit_logs')->count(),
+        'status' => $invoice->status,
+        'amount' => $invoice->total_amount,
+        'snapshot' => $invoice->purchaseOrders()->firstOrFail()->pivot->purchase_order_snapshot,
+    ];
+
+    $this->actingAs($accounting)->get(route('accounting.customer-invoices.show', $invoice))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('accounting/customer-invoices/show')
+            ->where('invoice.status', 'draft')
+            ->where('invoice.total_amount', '5000.00')
+            ->where('invoice.currency', 'IDR')
+            ->where('invoice.customer_id', $po->customer_id)
+            ->has('invoice.purchase_orders', 1)
+            ->where('invoice.purchase_orders.0.id', $po->id)
+            ->where('invoice.purchase_orders.0.external_po_number', 'READONLY-SNAPSHOT-PO')
+            ->where('invoice.purchase_orders.0.snapshot.customer_purchase_order_id', $po->id)
+            ->where('invoice.purchase_orders.0.snapshot.external_po_number', 'READONLY-SNAPSHOT-PO')
+            ->where('invoice.purchase_orders.0.snapshot.po_date', '2026-10-20')
+            ->where('invoice.purchase_orders.0.snapshot.status_at_draft', 'recorded')
+            ->where('invoice.purchase_orders.0.snapshot.currency', 'IDR')
+            ->where('invoice.purchase_orders.0.snapshot.order_amount_reference', '5000.00'));
+
+    expect([
+        'invoices' => CustomerInvoice::query()->count(),
+        'invoice_po_links' => DB::table('customer_invoice_purchase_order')->count(),
+        'audit_logs' => DB::table('audit_logs')->count(),
+        'status' => $invoice->fresh()->status,
+        'amount' => $invoice->fresh()->total_amount,
+        'snapshot' => $invoice->fresh()->purchaseOrders()->firstOrFail()->pivot->purchase_order_snapshot,
+    ])->toBe($before);
 });
 
 it('grants the explicit Accounting invoice read permission to Super Admin', function () {

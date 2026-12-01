@@ -161,6 +161,12 @@ class RbacSeeder extends Seeder
                     'description' => 'Membuat draft quotation dari kalkulasi yang dapat diakses',
                 ],
                 [
+                    'name' => 'Release Quotations',
+                    'slug' => 'quotations.release',
+                    'module' => 'quotations',
+                    'description' => 'Menerbitkan quotation draft untuk customer',
+                ],
+                [
                     'name' => 'View Customer POs',
                     'slug' => 'customer_pos.view',
                     'module' => 'customer_pos',
@@ -197,6 +203,12 @@ class RbacSeeder extends Seeder
                     'description' => 'Membuat draft Purchase Request pada departemen pengguna',
                 ],
                 [
+                    'name' => 'Reference Trading Customer POs in Purchase Requests',
+                    'slug' => 'purchase_requests.customer_po_reference',
+                    'module' => 'purchase_requests',
+                    'description' => 'Memilih ringkasan Customer PO Trading sebagai referensi manual Purchase Request',
+                ],
+                [
                     'name' => 'View Approved Purchase Requests in Purchasing',
                     'slug' => 'purchasing.approved_purchase_requests.view',
                     'module' => 'purchasing',
@@ -209,6 +221,12 @@ class RbacSeeder extends Seeder
                     'description' => 'Membuka halaman integrasi read-only Invoice Vendor Purchasing; tidak memperluas scope Accounting',
                 ],
                 [
+                    'name' => 'Create Vendor Invoice Drafts in Purchasing',
+                    'slug' => 'purchasing.vendor_invoices.create',
+                    'module' => 'purchasing',
+                    'description' => 'Mencatat draft pada tabel Invoice Vendor bersama menggunakan scope Purchasing',
+                ],
+                [
                     'name' => 'View Vendor Purchase Orders',
                     'slug' => 'vendor_purchase_orders.view',
                     'module' => 'vendor_purchase_orders',
@@ -219,6 +237,18 @@ class RbacSeeder extends Seeder
                     'slug' => 'vendor_purchase_orders.create',
                     'module' => 'vendor_purchase_orders',
                     'description' => 'Membuat draft Purchase Order pada Purchasing',
+                ],
+                [
+                    'name' => 'Release Vendor Purchase Orders',
+                    'slug' => 'vendor_purchase_orders.release',
+                    'module' => 'vendor_purchase_orders',
+                    'description' => 'Menerbitkan Vendor Purchase Order draft sesuai scope Purchasing',
+                ],
+                [
+                    'name' => 'Reference Trading Customer POs in Vendor Purchase Orders',
+                    'slug' => 'vendor_purchase_orders.customer_po_reference',
+                    'module' => 'vendor_purchase_orders',
+                    'description' => 'Memilih ringkasan Customer PO Trading sebagai referensi manual Vendor Purchase Order',
                 ],
                 [
                     'name' => 'View Goods Receipt Drafts',
@@ -269,6 +299,12 @@ class RbacSeeder extends Seeder
                     'description' => 'Mencatat draft Invoice Vendor pada departemen Accounting',
                 ],
                 [
+                    'name' => 'Reference Purchasing Vendor Invoices in Payment Requests',
+                    'slug' => 'vendor_invoices.payment_request_reference',
+                    'module' => 'vendor_invoices',
+                    'description' => 'Memilih draft Invoice Vendor Purchasing sebagai referensi Payment Request Accounting',
+                ],
+                [
                     'name' => 'View Manual Bank Movement References',
                     'slug' => 'reconciliation.view',
                     'module' => 'reconciliation',
@@ -316,6 +352,72 @@ class RbacSeeder extends Seeder
                     'module' => 'service_completions',
                     'description' => 'Mencatat penyelesaian jasa pada PO yang dapat diakses',
                 ],
+                [
+                    'name' => 'View Fleet Units',
+                    'slug' => 'fleet_units.view',
+                    'module' => 'fleet_units',
+                    'description' => 'Melihat master Unit Armada sesuai akses Operasional',
+                ],
+                [
+                    'name' => 'Create Fleet Units',
+                    'slug' => 'fleet_units.create',
+                    'module' => 'fleet_units',
+                    'description' => 'Mencatat Unit Armada pada Operasional',
+                ],
+                [
+                    'name' => 'View Operational Schedules',
+                    'slug' => 'operational_schedules.view',
+                    'module' => 'operational_schedules',
+                    'description' => 'Melihat draft Schedule sesuai akses Operasional',
+                ],
+                [
+                    'name' => 'Create Operational Schedule Drafts',
+                    'slug' => 'operational_schedules.create',
+                    'module' => 'operational_schedules',
+                    'description' => 'Mencatat draft Schedule pada Operasional',
+                ],
+                [
+                    'name' => 'Reference Released Trucking Quotations in Operational Schedules',
+                    'slug' => 'operational_schedules.quotation_reference',
+                    'module' => 'operational_schedules',
+                    'description' => 'Memilih ringkasan Quotation Trucking released sebagai referensi manual Schedule',
+                ],
+                [
+                    'name' => 'View Operational Fleet Monitoring',
+                    'slug' => 'operational_monitoring.view',
+                    'module' => 'operational_monitoring',
+                    'description' => 'Melihat ringkasan Unit dan Schedule draft pada Operasional',
+                ],
+                [
+                    'name' => 'View Operational Customer Delivery Notes',
+                    'slug' => 'operational_delivery_notes.view',
+                    'module' => 'operational_delivery_notes',
+                    'description' => 'Melihat Surat Jalan yang terhubung dengan Schedule dalam scope Operasional',
+                ],
+                [
+                    'name' => 'Create Operational Customer Delivery Notes',
+                    'slug' => 'operational_delivery_notes.create',
+                    'module' => 'operational_delivery_notes',
+                    'description' => 'Mencatat Surat Jalan Customer dari Schedule yang diizinkan',
+                ],
+                [
+                    'name' => 'View Operational Reconciliations',
+                    'slug' => 'operational_reconciliations.view',
+                    'module' => 'operational_reconciliations',
+                    'description' => 'Melihat pencatatan Rekonsil Operational',
+                ],
+                [
+                    'name' => 'Create Operational Reconciliations',
+                    'slug' => 'operational_reconciliations.create',
+                    'module' => 'operational_reconciliations',
+                    'description' => 'Mencatat Rekonsil dari Surat Jalan Operational yang sesuai',
+                ],
+                [
+                    'name' => 'Reference Operational Reconciliations in Customer Invoices',
+                    'slug' => 'customer_invoices.operational_reconciliation_reference',
+                    'module' => 'customer_invoices',
+                    'description' => 'Memilih referensi Rekonsil Operational yang sesuai Customer pada draft Invoice',
+                ],
             ];
 
             $superAdminDefaultPermissionIds = [];
@@ -326,6 +428,7 @@ class RbacSeeder extends Seeder
                 'trading_calculations.create',
                 'quotations.view',
                 'quotations.create',
+                'quotations.release',
                 'customer_pos.view',
                 'customer_pos.create',
                 'delivery_notes.view',
@@ -334,10 +437,12 @@ class RbacSeeder extends Seeder
                 'service_completions.create',
                 'customer_invoices.view',
                 'customer_invoices.create',
+                'customer_invoices.operational_reconciliation_reference',
             ];
             $superAdminAccountingPermissionSlugs = [
                 'purchase_requests.view',
                 'purchase_requests.create',
+                'purchase_requests.customer_po_reference',
                 'payment_requests.view',
                 'payment_requests.create',
                 'accounting_accounts.view',
@@ -345,6 +450,7 @@ class RbacSeeder extends Seeder
                 'customer_invoices.accounting_view',
                 'vendor_invoices.view',
                 'vendor_invoices.create',
+                'vendor_invoices.payment_request_reference',
                 'reconciliation.view',
                 'reconciliation.create',
             ];
@@ -356,9 +462,24 @@ class RbacSeeder extends Seeder
                 'purchasing.approved_purchase_requests.view',
                 'vendor_purchase_orders.view',
                 'vendor_purchase_orders.create',
+                'vendor_purchase_orders.release',
+                'vendor_purchase_orders.customer_po_reference',
                 'goods_receipts.view',
                 'goods_receipts.create',
                 'purchasing.vendor_invoices.view',
+                'purchasing.vendor_invoices.create',
+            ];
+            $superAdminOperationalPermissionSlugs = [
+                'fleet_units.view',
+                'fleet_units.create',
+                'operational_schedules.view',
+                'operational_schedules.create',
+                'operational_schedules.quotation_reference',
+                'operational_monitoring.view',
+                'operational_delivery_notes.view',
+                'operational_delivery_notes.create',
+                'operational_reconciliations.view',
+                'operational_reconciliations.create',
             ];
 
             foreach ($permissions as $data) {
@@ -367,10 +488,11 @@ class RbacSeeder extends Seeder
                     $data
                 );
 
-                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts'], true)
+                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations'], true)
                     || in_array($data['slug'], $superAdminSalesPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminAccountingPermissionSlugs, true)
-                    || in_array($data['slug'], $superAdminPurchasingPermissionSlugs, true)) {
+                    || in_array($data['slug'], $superAdminPurchasingPermissionSlugs, true)
+                    || in_array($data['slug'], $superAdminOperationalPermissionSlugs, true)) {
                     $superAdminDefaultPermissionIds[] = $permission->id;
                 }
             }
