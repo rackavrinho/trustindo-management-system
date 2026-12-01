@@ -40,6 +40,13 @@ export type Auth = {
     canViewVendorPurchaseOrders: boolean;
     canViewGoodsReceipts: boolean;
     canViewReconciliation: boolean;
+    canAccessHrga: boolean;
+    canViewEmployees: boolean;
+    canViewAttendance: boolean;
+    canViewLeave: boolean;
+    canViewEmployeeTrainings: boolean;
+    canViewMedicalRecords: boolean;
+    canViewCompanyAssets: boolean;
     roleLabel: string;
     scope: string;
 };

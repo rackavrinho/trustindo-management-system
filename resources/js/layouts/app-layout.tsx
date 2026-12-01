@@ -210,6 +210,70 @@ const operationalNavigation: NestedSidebarItem = {
         },
     ],
 };
+const hrgaNavigation: NestedSidebarItem = {
+    id: 'hr-ga',
+    label: 'HR & GA',
+    icon: UsersRound,
+    children: [
+        {
+            id: 'hrga-administrasi',
+            label: 'Administrasi',
+            icon: FolderOpen,
+            children: [
+                {
+                    id: 'hrga-employees',
+                    label: 'Karyawan',
+                    icon: UsersRound,
+                    href: '/hr-ga/employees',
+                },
+                {
+                    id: 'hrga-attendance',
+                    label: 'Presensi Karyawan',
+                    icon: ClipboardList,
+                    href: '/hr-ga/attendance',
+                },
+                {
+                    id: 'hrga-leave',
+                    label: 'Cuti',
+                    icon: ClipboardList,
+                    href: '/hr-ga/leave',
+                },
+            ],
+        },
+        {
+            id: 'hrga-development',
+            label: 'Pengembangan SDM',
+            icon: BriefcaseBusiness,
+            children: [
+                {
+                    id: 'hrga-training',
+                    label: 'Training Karyawan',
+                    icon: ClipboardList,
+                    status: 'Belum tersedia',
+                },
+                {
+                    id: 'hrga-medical',
+                    label: 'Medical',
+                    icon: ShieldCheck,
+                    status: 'Belum tersedia',
+                },
+            ],
+        },
+        {
+            id: 'hrga-general-affairs',
+            label: 'General Affairs',
+            icon: Package,
+            children: [
+                {
+                    id: 'hrga-assets',
+                    label: 'Barang Perusahaan',
+                    icon: Package,
+                    href: '/hr-ga/company-assets',
+                },
+            ],
+        },
+    ],
+};
 const purchasingNavigation: NestedSidebarItem = {
     id: 'purchasing',
     label: 'Purchasing',
@@ -432,6 +496,52 @@ export default function AppLayout({
         operationalNavigation,
         auth,
     );
+    const visibleHrgaNavigation = auth.canAccessHrga
+        ? {
+              ...hrgaNavigation,
+              children: hrgaNavigation.children
+                  ?.map((group) => ({
+                      ...group,
+                      children: group.children
+                          ?.map((item) => {
+                              if (item.id === 'hrga-employees')
+                                  return auth.canViewEmployees ? item : null;
+                              if (item.id === 'hrga-attendance')
+                                  return auth.canViewAttendance ? item : null;
+                              if (item.id === 'hrga-leave')
+                                  return auth.canViewLeave ? item : null;
+                              if (item.id === 'hrga-training')
+                                  return auth.canViewEmployeeTrainings
+                                      ? {
+                                            ...item,
+                                            href: '/hr-ga/training',
+                                            status: undefined,
+                                        }
+                                      : null;
+                              if (item.id === 'hrga-medical')
+                                  return auth.canViewMedicalRecords
+                                      ? {
+                                            ...item,
+                                            href: '/hr-ga/medical',
+                                            status: undefined,
+                                        }
+                                      : null;
+                              if (item.id === 'hrga-assets')
+                                  return auth.canViewCompanyAssets
+                                      ? item
+                                      : null;
+                              return item;
+                          })
+                          .filter(
+                              (item): item is NestedSidebarItem =>
+                                  item !== null,
+                          ),
+                  }))
+                  .filter(
+                      (group) => group.children && group.children.length > 0,
+                  ),
+          }
+        : null;
     const breadcrumbs = getPageBreadcrumbs(pathname, query, page.props);
     return (
         <div className="min-h-svh min-w-0 bg-background text-foreground transition-colors duration-150">
@@ -552,7 +662,15 @@ export default function AppLayout({
                                 collapsed={isSidebarCollapsed}
                                 onNavigate={() => setOpen(false)}
                             />
-                        ) : label === 'Accounting' ? null : (
+                        ) : label === 'Accounting' ? null : label ===
+                              'HR & GA' && visibleHrgaNavigation ? (
+                            <NestedSidebarNav
+                                key={label}
+                                item={visibleHrgaNavigation}
+                                collapsed={isSidebarCollapsed}
+                                onNavigate={() => setOpen(false)}
+                            />
+                        ) : label === 'HR & GA' ? null : (
                             <button
                                 key={label}
                                 type="button"

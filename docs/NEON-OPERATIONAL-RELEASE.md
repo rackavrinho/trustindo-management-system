@@ -2,6 +2,8 @@
 
 This procedure prepares the six additive Operational migrations and the eleven Operational RBAC permissions for an already-migrated Neon Production database. It does not run automatically during a Vercel build or container startup.
 
+This procedure remains restricted to its reviewed Operational allowlist and RBAC slice. It does not provision HR & GA permissions or apply the Phase 5D/5E/5F/5G Employee, Attendance, Leave, Training, Medical, Company Asset, or module-access migrations; it must not be used as deployment authorization for HR & GA.
+
 ## Guarded tools
 
 - `php scripts/preflight-neon-operational.php` performs a read-only preflight. It connects as `neondb_readonly`, asks for the direct Neon hostname and hidden password, verifies `current_database() = neondb` and `current_user = neondb_readonly`, enforces a read-only PostgreSQL session, and reports migration history and pending migrations. It exits if any migration outside the six allowlisted Operational migrations is pending, or if the recorded migration/table/reference-column state is inconsistent.

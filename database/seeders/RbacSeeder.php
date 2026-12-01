@@ -413,6 +413,150 @@ class RbacSeeder extends Seeder
                     'description' => 'Mencatat Rekonsil dari Surat Jalan Operational yang sesuai',
                 ],
                 [
+                    'name' => 'Access HR & GA',
+                    'slug' => 'hr_ga.access',
+                    'module' => 'hr_ga',
+                    'description' => 'Mengakses area HR & GA',
+                ],
+                [
+                    'name' => 'View Employees',
+                    'slug' => 'employees.view',
+                    'module' => 'hr_ga',
+                    'description' => 'Melihat record karyawan lintas department sesuai grant role',
+                ],
+                [
+                    'name' => 'Create Employees',
+                    'slug' => 'employees.create',
+                    'module' => 'hr_ga',
+                    'description' => 'Mencatat Employee Record tanpa membuat User Account',
+                ],
+                [
+                    'name' => 'Update Employees',
+                    'slug' => 'employees.update',
+                    'module' => 'hr_ga',
+                    'description' => 'Memperbarui field Employee Record yang diizinkan',
+                ],
+                [
+                    'name' => 'Deactivate Employees',
+                    'slug' => 'employees.deactivate',
+                    'module' => 'hr_ga',
+                    'description' => 'Menonaktifkan Employee Record tanpa mengubah User Account',
+                ],
+                [
+                    'name' => 'Reactivate Employees',
+                    'slug' => 'employees.reactivate',
+                    'module' => 'hr_ga',
+                    'description' => 'Mengaktifkan kembali Employee Record',
+                ],
+                [
+                    'name' => 'View Attendance Records',
+                    'slug' => 'attendance.view',
+                    'module' => 'hr_ga',
+                    'description' => 'Melihat pencatatan presensi karyawan',
+                ],
+                [
+                    'name' => 'Create Attendance Records',
+                    'slug' => 'attendance.create',
+                    'module' => 'hr_ga',
+                    'description' => 'Mencatat presensi secara manual',
+                ],
+                [
+                    'name' => 'Correct Attendance Records',
+                    'slug' => 'attendance.update',
+                    'module' => 'hr_ga',
+                    'description' => 'Mengoreksi pencatatan presensi',
+                ],
+                [
+                    'name' => 'View Leave Records',
+                    'slug' => 'leave.view',
+                    'module' => 'hr_ga',
+                    'description' => 'Melihat pencatatan cuti administratif',
+                ],
+                [
+                    'name' => 'Create Leave Records',
+                    'slug' => 'leave.create',
+                    'module' => 'hr_ga',
+                    'description' => 'Mencatat cuti secara administratif',
+                ],
+                [
+                    'name' => 'Update Leave Records',
+                    'slug' => 'leave.update',
+                    'module' => 'hr_ga',
+                    'description' => 'Memperbarui pencatatan cuti administratif',
+                ],
+                [
+                    'name' => 'View Employee Training Records',
+                    'slug' => 'employee_trainings.view',
+                    'module' => 'hr_ga',
+                    'description' => 'Melihat catatan training karyawan',
+                ],
+                [
+                    'name' => 'Create Employee Training Records',
+                    'slug' => 'employee_trainings.create',
+                    'module' => 'hr_ga',
+                    'description' => 'Mencatat training karyawan secara administratif',
+                ],
+                [
+                    'name' => 'Update Employee Training Records',
+                    'slug' => 'employee_trainings.update',
+                    'module' => 'hr_ga',
+                    'description' => 'Memperbarui catatan training karyawan',
+                ],
+                [
+                    'name' => 'View Medical Administration Records',
+                    'slug' => 'medical_records.view',
+                    'module' => 'hr_ga',
+                    'description' => 'Melihat metadata administrasi Medical dengan grant eksplisit',
+                ],
+                [
+                    'name' => 'Create Medical Administration Records',
+                    'slug' => 'medical_records.create',
+                    'module' => 'hr_ga',
+                    'description' => 'Mencatat metadata administrasi Medical dengan grant eksplisit',
+                ],
+                [
+                    'name' => 'Update Medical Administration Records',
+                    'slug' => 'medical_records.update',
+                    'module' => 'hr_ga',
+                    'description' => 'Memperbarui metadata administrasi Medical dengan grant eksplisit',
+                ],
+                [
+                    'name' => 'View Company Assets',
+                    'slug' => 'company_assets.view',
+                    'module' => 'hr_ga',
+                    'description' => 'Melihat inventaris administratif barang perusahaan',
+                ],
+                [
+                    'name' => 'Create Company Assets',
+                    'slug' => 'company_assets.create',
+                    'module' => 'hr_ga',
+                    'description' => 'Mencatat barang perusahaan',
+                ],
+                [
+                    'name' => 'Update Company Assets',
+                    'slug' => 'company_assets.update',
+                    'module' => 'hr_ga',
+                    'description' => 'Memperbarui atribut barang perusahaan',
+                ],
+                [
+                    'name' => 'Assign Company Asset Custodians',
+                    'slug' => 'company_assets.assign',
+                    'module' => 'hr_ga',
+                    'description' => 'Menetapkan atau melepas Employee penanggung jawab barang',
+                ],
+                [
+                    'name' => 'Deactivate Company Assets',
+                    'slug' => 'company_assets.deactivate',
+                    'module' => 'hr_ga',
+                    'description' => 'Menonaktifkan status administratif barang',
+                ],
+                [
+                    'name' => 'Reactivate Company Assets',
+                    'slug' => 'company_assets.reactivate',
+                    'module' => 'hr_ga',
+                    'description' => 'Mengaktifkan kembali status administratif barang',
+                ],
+                [
                     'name' => 'Reference Operational Reconciliations in Customer Invoices',
                     'slug' => 'customer_invoices.operational_reconciliation_reference',
                     'module' => 'customer_invoices',
@@ -481,6 +625,29 @@ class RbacSeeder extends Seeder
                 'operational_reconciliations.view',
                 'operational_reconciliations.create',
             ];
+            $superAdminHrgaPermissionSlugs = [
+                'hr_ga.access',
+                'employees.view',
+                'employees.create',
+                'employees.update',
+                'employees.deactivate',
+                'employees.reactivate',
+                'attendance.view',
+                'attendance.create',
+                'attendance.update',
+                'leave.view',
+                'leave.create',
+                'leave.update',
+                'employee_trainings.view',
+                'employee_trainings.create',
+                'employee_trainings.update',
+                'company_assets.view',
+                'company_assets.create',
+                'company_assets.update',
+                'company_assets.assign',
+                'company_assets.deactivate',
+                'company_assets.reactivate',
+            ];
 
             foreach ($permissions as $data) {
                 $permission = Permission::updateOrCreate(
@@ -488,11 +655,13 @@ class RbacSeeder extends Seeder
                     $data
                 );
 
-                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations'], true)
+                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations', 'hr_ga'], true)
                     || in_array($data['slug'], $superAdminSalesPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminAccountingPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminPurchasingPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminOperationalPermissionSlugs, true)) {
+                    $superAdminDefaultPermissionIds[] = $permission->id;
+                } elseif (in_array($data['slug'], $superAdminHrgaPermissionSlugs, true)) {
                     $superAdminDefaultPermissionIds[] = $permission->id;
                 }
             }

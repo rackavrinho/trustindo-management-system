@@ -44,14 +44,14 @@ foreach ($permissionMatches as $permissionMatch) {
 if (count($permissionRows) < 1) {
     $abort('No permission definitions were found in RbacSeeder.');
 }
-if (count($permissionMatches) !== 53 || count($permissionRows) !== 53) {
-    $abort('Expected exactly 53 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
+if (count($permissionMatches) !== 89 || count($permissionRows) !== 89) {
+    $abort('Expected exactly 89 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
 }
 $excludedModules = [];
 preg_match_all("/'([^']+)'/", $excludedBlock[1], $excludedMatches);
 $excludedModules = $excludedMatches[1];
 $explicitGrantSlugs = [];
-foreach (['superAdminSalesPermissionSlugs', 'superAdminAccountingPermissionSlugs', 'superAdminPurchasingPermissionSlugs', 'superAdminOperationalPermissionSlugs'] as $grantList) {
+foreach (['superAdminSalesPermissionSlugs', 'superAdminAccountingPermissionSlugs', 'superAdminPurchasingPermissionSlugs', 'superAdminOperationalPermissionSlugs', 'superAdminHrgaPermissionSlugs'] as $grantList) {
     if (! preg_match('/\$'.preg_quote($grantList, '/').'\s*=\s*\[(.*?)\n\s{12}\];/s', $rbacSource, $grantBlock)) {
         $abort('Could not parse an explicit Super Admin permission list.');
     }
@@ -67,8 +67,8 @@ foreach ($permissionRows as $slug => $module) {
 if (array_diff($explicitGrantSlugs, array_keys($permissionRows)) !== []) {
     $abort('RbacSeeder references a Super Admin grant without a permission definition.');
 }
-if (count(array_unique($explicitGrantSlugs)) !== count($explicitGrantSlugs) || count($expectedPermissionSlugs) !== 52) {
-    $abort('Expected exactly 52 unique default Super Admin grants; audit the seeder before provisioning.');
+if (count(array_unique($explicitGrantSlugs)) !== count($explicitGrantSlugs) || count($expectedPermissionSlugs) !== 85) {
+    $abort('Expected exactly 85 unique default Super Admin grants; audit the seeder before provisioning.');
 }
 
 // This repository has no config/hashing.php, so Laravel HashManager defaults to bcrypt.

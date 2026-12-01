@@ -10,6 +10,13 @@ use App\Http\Controllers\CustomerInvoiceController;
 use App\Http\Controllers\CustomerPurchaseOrderController;
 use App\Http\Controllers\DeliveryNoteController;
 use App\Http\Controllers\FleetUnitController;
+use App\Http\Controllers\HrgaAttendanceController;
+use App\Http\Controllers\HrgaCompanyAssetController;
+use App\Http\Controllers\HrgaEmployeeController;
+use App\Http\Controllers\HrgaFoundationController;
+use App\Http\Controllers\HrgaLeaveController;
+use App\Http\Controllers\HrgaMedicalController;
+use App\Http\Controllers\HrgaTrainingController;
 use App\Http\Controllers\OperationalMonitoringController;
 use App\Http\Controllers\OperationalReconciliationController;
 use App\Http\Controllers\OperationalScheduleController;
@@ -27,11 +34,66 @@ use App\Http\Controllers\VendorInvoiceController;
 use App\Http\Controllers\VendorPurchaseOrderController;
 use App\Http\Controllers\VendorQuotationController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Middleware\PrivateNoStore;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('hr-ga', [HrgaFoundationController::class, 'index'])->name('hr-ga.index');
+    Route::prefix('hr-ga/employees')->name('hr-ga.employees.')->group(function (): void {
+        Route::get('/', [HrgaEmployeeController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaEmployeeController::class, 'create'])->name('create');
+        Route::post('/', [HrgaEmployeeController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{employee}/edit', [HrgaEmployeeController::class, 'edit'])->whereNumber('employee')->name('edit');
+        Route::put('/{employee}', [HrgaEmployeeController::class, 'update'])->whereNumber('employee')->middleware('throttle:10,1')->name('update');
+        Route::patch('/{employee}/deactivate', [HrgaEmployeeController::class, 'deactivate'])->whereNumber('employee')->middleware('throttle:10,1')->name('deactivate');
+        Route::patch('/{employee}/reactivate', [HrgaEmployeeController::class, 'reactivate'])->whereNumber('employee')->middleware('throttle:10,1')->name('reactivate');
+        Route::get('/{employee}', [HrgaEmployeeController::class, 'show'])->whereNumber('employee')->name('show');
+    });
+    Route::prefix('hr-ga/attendance')->name('hr-ga.attendance.')->group(function (): void {
+        Route::get('/', [HrgaAttendanceController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaAttendanceController::class, 'create'])->name('create');
+        Route::post('/', [HrgaAttendanceController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{attendance}/edit', [HrgaAttendanceController::class, 'edit'])->whereNumber('attendance')->name('edit');
+        Route::put('/{attendance}', [HrgaAttendanceController::class, 'update'])->whereNumber('attendance')->middleware('throttle:10,1')->name('update');
+        Route::get('/{attendance}', [HrgaAttendanceController::class, 'show'])->whereNumber('attendance')->name('show');
+    });
+    Route::prefix('hr-ga/leave')->name('hr-ga.leave.')->group(function (): void {
+        Route::get('/', [HrgaLeaveController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaLeaveController::class, 'create'])->name('create');
+        Route::post('/', [HrgaLeaveController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{leave}/edit', [HrgaLeaveController::class, 'edit'])->whereNumber('leave')->name('edit');
+        Route::put('/{leave}', [HrgaLeaveController::class, 'update'])->whereNumber('leave')->middleware('throttle:10,1')->name('update');
+        Route::get('/{leave}', [HrgaLeaveController::class, 'show'])->whereNumber('leave')->name('show');
+    });
+    Route::prefix('hr-ga/training')->name('hr-ga.training.')->group(function (): void {
+        Route::get('/', [HrgaTrainingController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaTrainingController::class, 'create'])->name('create');
+        Route::post('/', [HrgaTrainingController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{training}/edit', [HrgaTrainingController::class, 'edit'])->whereNumber('training')->name('edit');
+        Route::put('/{training}', [HrgaTrainingController::class, 'update'])->whereNumber('training')->middleware('throttle:10,1')->name('update');
+        Route::get('/{training}', [HrgaTrainingController::class, 'show'])->whereNumber('training')->name('show');
+    });
+    Route::prefix('hr-ga/medical')->name('hr-ga.medical.')->middleware(PrivateNoStore::class)->group(function (): void {
+        Route::get('/', [HrgaMedicalController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaMedicalController::class, 'create'])->name('create');
+        Route::post('/', [HrgaMedicalController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{medical}/edit', [HrgaMedicalController::class, 'edit'])->whereNumber('medical')->name('edit');
+        Route::put('/{medical}', [HrgaMedicalController::class, 'update'])->whereNumber('medical')->middleware('throttle:10,1')->name('update');
+        Route::get('/{medical}', [HrgaMedicalController::class, 'show'])->whereNumber('medical')->name('show');
+    });
+    Route::prefix('hr-ga/company-assets')->name('hr-ga.company-assets.')->group(function (): void {
+        Route::get('/', [HrgaCompanyAssetController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaCompanyAssetController::class, 'create'])->name('create');
+        Route::post('/', [HrgaCompanyAssetController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{asset}/edit', [HrgaCompanyAssetController::class, 'edit'])->whereNumber('asset')->name('edit');
+        Route::put('/{asset}', [HrgaCompanyAssetController::class, 'update'])->whereNumber('asset')->middleware('throttle:10,1')->name('update');
+        Route::patch('/{asset}/custodian', [HrgaCompanyAssetController::class, 'assign'])->whereNumber('asset')->middleware('throttle:10,1')->name('assign');
+        Route::patch('/{asset}/deactivate', [HrgaCompanyAssetController::class, 'deactivate'])->whereNumber('asset')->middleware('throttle:10,1')->name('deactivate');
+        Route::patch('/{asset}/reactivate', [HrgaCompanyAssetController::class, 'reactivate'])->whereNumber('asset')->middleware('throttle:10,1')->name('reactivate');
+        Route::get('/{asset}', [HrgaCompanyAssetController::class, 'show'])->whereNumber('asset')->name('show');
+    });
     Route::get('dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
     Route::prefix('operational/fleet-units')->name('operational.fleet-units.')->group(function () {
         Route::get('/', [FleetUnitController::class, 'index'])->name('index');

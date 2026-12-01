@@ -42,7 +42,14 @@ export function SalesRecordHeader({
 }
 
 export function StatusBadge({ status }: { status: string }) {
-    const label = status === 'recorded' ? 'Dicatat' : statusLabel(status);
+    const label =
+        (
+            {
+                active: 'Aktif',
+                inactive: 'Tidak aktif',
+                recorded: 'Dicatat',
+            } as Record<string, string>
+        )[status] ?? statusLabel(status);
 
     return (
         <span className="inline-flex rounded-full border border-divider px-2.5 py-1 text-xs">

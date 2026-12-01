@@ -4,12 +4,18 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\BankMovementReference;
+use App\Models\CompanyAsset;
 use App\Models\CompanyBankAccount;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
+use App\Models\Employee;
+use App\Models\EmployeeAttendanceRecord;
+use App\Models\EmployeeLeaveRecord;
+use App\Models\EmployeeTrainingRecord;
 use App\Models\FleetUnit;
+use App\Models\MedicalAdministrationRecord;
 use App\Models\OperationalReconciliation;
 use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
@@ -33,6 +39,94 @@ use InvalidArgumentException;
 
 class AuditLogService
 {
+    /**
+     * @param  array<string, mixed>  $oldValues
+     * @param  array<string, mixed>  $newValues
+     */
+    public function recordCompanyAssetAction(CompanyAsset $subject, User $actor, string $action, array $oldValues = [], array $newValues = [], ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists || ! in_array($action, ['created', 'updated', 'assigned', 'deactivated', 'reactivated'], true)) {
+            throw new InvalidArgumentException('Unsupported action or unsaved Company Asset audit subject.');
+        }
+
+        $fields = ['asset_number', 'name', 'asset_type', 'department_id', 'custodian_employee_id', 'location', 'status'];
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'company_asset.'.$action,
+            'old_values' => Arr::only($oldValues, $fields),
+            'new_values' => ['company_asset_id' => $subject->getKey(), ...Arr::only($newValues, $fields)],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** @param list<string> $changedFields Record only safe field names; notes and leave-type values are omitted. */
+    public function recordAttendanceAction(EmployeeAttendanceRecord $subject, User $actor, string $action, array $changedFields = [], ?Request $request = null): AuditLog
+    {
+        return $this->recordHrgaEntry($subject, $actor, 'attendance.'.$action, $changedFields, $request);
+    }
+
+    /** @param list<string> $changedFields Record only safe field names; notes and leave-type values are omitted. */
+    public function recordLeaveAction(EmployeeLeaveRecord $subject, User $actor, string $action, array $changedFields = [], ?Request $request = null): AuditLog
+    {
+        return $this->recordHrgaEntry($subject, $actor, 'leave.'.$action, $changedFields, $request);
+    }
+
+    /** @param list<string> $changedFields */
+    public function recordTrainingAction(EmployeeTrainingRecord $subject, User $actor, string $action, array $changedFields = [], ?Request $request = null): AuditLog
+    {
+        return $this->recordHrgaEntry($subject, $actor, 'employee_training.'.$action, $changedFields, $request);
+    }
+
+    /** @param list<string> $changedFields; only field names are stored, never medical values. */
+    public function recordMedicalAction(MedicalAdministrationRecord $subject, User $actor, string $action, array $changedFields = [], ?Request $request = null): AuditLog
+    {
+        return $this->recordHrgaEntry($subject, $actor, 'medical_record.'.$action, $changedFields, $request);
+    }
+
+    /** @param list<string> $changedFields */
+    private function recordHrgaEntry(EmployeeAttendanceRecord|EmployeeLeaveRecord|EmployeeTrainingRecord|MedicalAdministrationRecord $subject, User $actor, string $action, array $changedFields, ?Request $request): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => $action,
+            'new_values' => ['record_id' => $subject->getKey(), 'changed_fields' => array_values(array_unique($changedFields))],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $oldValues
+     * @param  array<string, mixed>  $newValues
+     */
+    public function recordEmployeeAction(Employee $subject, User $actor, string $action, array $oldValues = [], array $newValues = [], ?Request $request = null): AuditLog
+    {
+        if (! in_array($action, ['created', 'updated', 'deactivated', 'reactivated'], true) || ! $subject->exists) {
+            throw new InvalidArgumentException('Unsupported or unsaved Employee audit subject.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'employee.'.$action,
+            'old_values' => Arr::only($oldValues, ['employee_number', 'name', 'department_id', 'position_id', 'employment_status', 'join_date']),
+            'new_values' => ['employee_id' => $subject->getKey(), ...Arr::only($newValues, ['employee_number', 'name', 'department_id', 'position_id', 'employment_status', 'join_date'])],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
     /** @param list<int> $deliveryNoteIds */
     public function recordOperationalReconciliationCreated(OperationalReconciliation $subject, User $actor, array $deliveryNoteIds, ?Request $request = null): AuditLog
     {

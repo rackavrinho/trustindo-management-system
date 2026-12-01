@@ -4,12 +4,18 @@ namespace App\Http\Middleware;
 
 use App\Models\AuditLog;
 use App\Models\BankMovementReference;
+use App\Models\CompanyAsset;
 use App\Models\CompanyBankAccount;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
+use App\Models\Employee;
+use App\Models\EmployeeAttendanceRecord;
+use App\Models\EmployeeLeaveRecord;
+use App\Models\EmployeeTrainingRecord;
 use App\Models\FleetUnit;
+use App\Models\MedicalAdministrationRecord;
 use App\Models\OperationalReconciliation;
 use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
@@ -125,6 +131,13 @@ class HandleInertiaRequests extends Middleware
                 'canViewVendorPurchaseOrders' => $request->user()?->can('viewAny', VendorPurchaseOrder::class) ?? false,
                 'canViewGoodsReceipts' => $request->user()?->can('viewAny', VendorGoodsReceipt::class) ?? false,
                 'canViewReconciliation' => $request->user()?->can('viewAny', BankMovementReference::class) ?? false,
+                'canAccessHrga' => $request->user()?->hasPermission('hr_ga.access') ?? false,
+                'canViewEmployees' => $request->user()?->can('viewAny', Employee::class) ?? false,
+                'canViewAttendance' => $request->user()?->can('viewAny', EmployeeAttendanceRecord::class) ?? false,
+                'canViewLeave' => $request->user()?->can('viewAny', EmployeeLeaveRecord::class) ?? false,
+                'canViewEmployeeTrainings' => $request->user()?->can('viewAny', EmployeeTrainingRecord::class) ?? false,
+                'canViewMedicalRecords' => $request->user()?->can('viewAny', MedicalAdministrationRecord::class) ?? false,
+                'canViewCompanyAssets' => $request->user()?->can('viewAny', CompanyAsset::class) ?? false,
                 'roleLabel' => $request->user()?->roles()->pluck('name')->join(', ') ?? '',
                 'scope' => $request->user()?->hasRole('super_admin') ? 'Seluruh perusahaan' : ($request->user()?->position?->department->name ?? 'Belum memiliki departemen'),
             ],
