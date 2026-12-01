@@ -10,6 +10,7 @@ use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
 use App\Models\FleetUnit;
+use App\Models\OperationalReconciliation;
 use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
 use App\Models\PurchaseRequest;
@@ -81,6 +82,7 @@ class HandleInertiaRequests extends Middleware
                 'canViewDeliveryNotes' => $request->user()?->can('viewAny', DeliveryNote::class) ?? false,
                 'canViewFleetUnits' => $request->user()?->can('viewAny', FleetUnit::class) ?? false,
                 'canViewOperationalSchedules' => $request->user()?->can('viewAny', OperationalSchedule::class) ?? false,
+                'canViewOperationalReconciliations' => $request->user()?->can('viewAny', OperationalReconciliation::class) ?? false,
                 'canViewOperationalMonitoring' => $request->user() !== null && app(OperationalMonitoringAuthorization::class)->canViewAny($request->user()),
                 'canViewServiceCompletions' => $request->user()?->can('viewAny', ServiceCompletionRecord::class) ?? false,
                 'canViewCustomerInvoices' => $request->user()?->can('viewAny', CustomerInvoice::class) ?? false,

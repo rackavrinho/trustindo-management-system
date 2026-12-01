@@ -9,6 +9,7 @@ use App\Models\CustomerPurchaseOrder;
 use App\Models\User;
 use App\Services\CustomerInvoiceAuthorization;
 use App\Services\CustomerInvoiceService;
+use App\Services\OperationalReconciliationAuthorization;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -42,7 +43,7 @@ class CustomerInvoiceController extends Controller
         ]);
     }
 
-    public function create(Request $request, CustomerInvoiceAuthorization $authorization): Response
+    public function create(Request $request, CustomerInvoiceAuthorization $authorization, OperationalReconciliationAuthorization $reconciliationAuthorization): Response
     {
         Gate::authorize('create', CustomerInvoice::class);
         $actor = $request->user();
@@ -61,10 +62,13 @@ class CustomerInvoiceController extends Controller
                     'order_amount' => $purchaseOrder->order_amount,
                 ])->values(),
             'today' => now()->toDateString(),
+            'operationalReconciliations' => $reconciliationAuthorization->canReferenceInInvoice($actor)
+                ? $reconciliationAuthorization->invoiceReferenceQuery($actor, $authorization->accessiblePurchaseOrdersQuery($actor)->distinct()->pluck('customer_id')->map(static fn ($id): int => (int) $id)->values()->all())->get(['id', 'reconciliation_uuid', 'customer_id'])->map(fn ($r) => ['id' => $r->id, 'reconciliation_uuid' => $r->reconciliation_uuid, 'customer_id' => $r->customer_id])->values()
+                : [],
         ]);
     }
 
-    public function show(CustomerInvoice $customerInvoice): Response
+    public function show(CustomerInvoice $customerInvoice, Request $request, OperationalReconciliationAuthorization $reconciliationAuthorization): Response
     {
         Gate::authorize('view', $customerInvoice);
         $customerInvoice->load(['customer:id,name,customer_code', 'creator:id,name', 'purchaseOrders']);
@@ -86,6 +90,9 @@ class CustomerInvoiceController extends Controller
                     ];
                 })->values(),
                 'created_at' => $customerInvoice->created_at,
+                'operational_reconciliations' => $reconciliationAuthorization->canReferenceInInvoice($request->user())
+                    ? $customerInvoice->operationalReconciliations()->where('customer_id', $customerInvoice->customer_id)->get(['operational_reconciliations.id', 'reconciliation_uuid'])->map(fn ($r) => ['reconciliation_uuid' => $r->reconciliation_uuid])->values()
+                    : [],
             ],
         ]);
     }

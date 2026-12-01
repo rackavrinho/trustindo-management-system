@@ -35,7 +35,7 @@ function operationalTableSnapshot(PDO $pdo, string $table, string $orderBy): arr
     return $pdo->query("SELECT * FROM {$table} ORDER BY {$orderBy}")->fetchAll(PDO::FETCH_ASSOC);
 }
 
-it('allows only the two planned Operational migrations and rejects any other pending migration', function () {
+it('allows only the planned Operational migrations and rejects any other pending migration', function () {
     $pending = NeonOperationalMigrationPlan::pending(
         operationalMigrationFiles(),
         ['2026_11_13_150000_create_suppliers_table'],
@@ -58,9 +58,51 @@ it('rejects migration history and table states that could indicate partial manua
         [],
         ['fleet_units'],
     ))->toThrow(RuntimeException::class, 'Migration/schema state differs');
+
+    $migration = NeonOperationalMigrationPlan::MIGRATIONS[2];
+    expect(fn () => NeonOperationalMigrationPlan::assertSchemaState(
+        [$migration],
+        ['fleet_units', 'operational_schedules'],
+        [],
+    ))->toThrow(RuntimeException::class, 'Migration/schema state differs');
+    $deliveryMigration = NeonOperationalMigrationPlan::MIGRATIONS[3];
+    expect(fn () => NeonOperationalMigrationPlan::assertSchemaState(
+        [$deliveryMigration],
+        ['fleet_units', 'operational_schedules'],
+        [],
+    ))->toThrow(RuntimeException::class, 'Migration/schema state differs');
+    expect(fn () => NeonOperationalMigrationPlan::assertSchemaState(
+        [],
+        ['fleet_units', 'operational_schedules'],
+        ['operational_schedules.quotation_id'],
+    ))->toThrow(RuntimeException::class, 'Migration/schema state differs');
+
+    $reconciliationTables = ['operational_reconciliations', 'operational_reconciliation_delivery_note'];
+    $reconciliationMigration = NeonOperationalMigrationPlan::MIGRATIONS[4];
+    expect(fn () => NeonOperationalMigrationPlan::assertSchemaState(
+        [$reconciliationMigration],
+        [...$reconciliationTables],
+    ))->toThrow(RuntimeException::class, 'Migration/schema state differs');
+
+    $invoicePivotMigration = NeonOperationalMigrationPlan::MIGRATIONS[5];
+    expect(fn () => NeonOperationalMigrationPlan::assertSchemaState(
+        [$invoicePivotMigration],
+        ['customer_invoice_operational_reconciliation'],
+    ))->toThrow(RuntimeException::class, 'Migration/schema state differs');
+
+    NeonOperationalMigrationPlan::assertSchemaState(
+        NeonOperationalMigrationPlan::MIGRATIONS,
+        ['fleet_units', 'operational_schedules', ...$reconciliationTables, 'customer_invoice_operational_reconciliation'],
+        [
+            'operational_schedules.quotation_id', 'delivery_notes.operational_schedule_id',
+            'operational_reconciliations.reconciliation_uuid', 'operational_reconciliations.customer_id',
+            'operational_reconciliation_delivery_note.operational_reconciliation_id', 'operational_reconciliation_delivery_note.delivery_note_id',
+            'customer_invoice_operational_reconciliation.customer_invoice_id', 'customer_invoice_operational_reconciliation.operational_reconciliation_id',
+        ],
+    );
 });
 
-it('keeps both Operational migration files aligned with the audited SHA-256 manifest', function () {
+it('keeps Operational migration files aligned with the audited SHA-256 manifest', function () {
     $root = dirname(__DIR__, 2);
     $manifest = file($root.'/scripts/neon-demo-migrations.sha256', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
     $hashes = [];
@@ -85,21 +127,21 @@ it('adds only the operational permissions and grants while preserving existing r
 
     $result = OperationalRbacProvisioner::provision($pdo);
 
-    expect($result)->toBe(['permissions_added' => 5, 'grants_added' => 5])
+    expect($result)->toBe(['permissions_added' => 11, 'grants_added' => 11])
         ->and(operationalTableSnapshot($pdo, 'roles', 'id'))->toBe($beforeRoles)
         ->and(operationalTableSnapshot($pdo, 'role_user', 'user_id, role_id'))->toBe($beforeRoleUsers)
         ->and(operationalTableSnapshot($pdo, 'users', 'id'))->toBe($beforeUsers)
         ->and(array_slice(operationalTableSnapshot($pdo, 'permissions', 'id'), 0, count($beforePermissions)))->toBe($beforePermissions)
         ->and(array_slice(operationalTableSnapshot($pdo, 'permission_role', 'role_id, permission_id'), 0, count($beforeGrants)))->toBe($beforeGrants)
-        ->and((int) $pdo->query('SELECT COUNT(*) FROM permissions')->fetchColumn())->toBe(6)
-        ->and((int) $pdo->query('SELECT COUNT(*) FROM permission_role')->fetchColumn())->toBe(6);
+        ->and((int) $pdo->query('SELECT COUNT(*) FROM permissions')->fetchColumn())->toBe(12)
+        ->and((int) $pdo->query('SELECT COUNT(*) FROM permission_role')->fetchColumn())->toBe(12);
 
     expect(OperationalRbacProvisioner::provision($pdo))->toBe(['permissions_added' => 0, 'grants_added' => 0]);
 });
 
 it('rolls back all operational inserts if existing permission metadata conflicts', function () {
     $pdo = operationalRbacPdo();
-    $lastPermission = OperationalRbacProvisioner::PERMISSIONS[4];
+    $lastPermission = OperationalRbacProvisioner::PERMISSIONS[7];
     $insert = $pdo->prepare('INSERT INTO permissions (name, slug, module, description, created_at, updated_at) VALUES (:name, :slug, :module, :description, :created_at, :updated_at)');
     $insert->execute(array_replace($lastPermission, ['description' => 'conflicting existing metadata', 'created_at' => 'old', 'updated_at' => 'old']));
     $beforePermissions = operationalTableSnapshot($pdo, 'permissions', 'id');
@@ -121,5 +163,11 @@ it('fails closed if the provisioner definitions drift from RbacSeeder', function
         'operational_schedules.view',
         'operational_schedules.create',
         'operational_monitoring.view',
+        'operational_schedules.quotation_reference',
+        'operational_delivery_notes.view',
+        'operational_delivery_notes.create',
+        'operational_reconciliations.view',
+        'operational_reconciliations.create',
+        'customer_invoices.operational_reconciliation_reference',
     ]);
 });

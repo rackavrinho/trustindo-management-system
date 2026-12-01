@@ -16,19 +16,30 @@ type UnitReference = {
     license_plate: string;
     unit_name: string | null;
 };
+type QuotationReference = {
+    id: number;
+    quotation_uuid: string;
+    customer_id: number;
+    title: string | null;
+};
 
 export default function OperationalScheduleCreate({
     customers,
     units,
+    quotations,
+    canReferenceQuotation,
     timezone,
 }: {
     customers: CustomerReference[];
     units: UnitReference[];
+    quotations: QuotationReference[];
+    canReferenceQuotation: boolean;
     timezone: string;
 }) {
     const form = useForm({
         scheduled_at: '',
         customer_id: '',
+        quotation_id: '',
         fleet_unit_id: '',
         driver_name: '',
         route_description: '',
@@ -84,9 +95,10 @@ export default function OperationalScheduleCreate({
                         required
                         className="field w-full"
                         value={form.data.customer_id}
-                        onChange={(event) =>
-                            form.setData('customer_id', event.target.value)
-                        }
+                        onChange={(event) => {
+                            form.setData('customer_id', event.target.value);
+                            form.setData('quotation_id', '');
+                        }}
                     >
                         <option value="">Pilih Customer</option>
                         {customers.map((customer) => (
@@ -104,6 +116,44 @@ export default function OperationalScheduleCreate({
                         Belum ada Customer yang tersedia sebagai referensi
                         Schedule.
                     </p>
+                )}
+                {canReferenceQuotation && (
+                    <Field
+                        label="Quotation Trucking released (opsional)"
+                        error={form.errors.quotation_id}
+                    >
+                        <select
+                            className="field w-full"
+                            value={form.data.quotation_id}
+                            onChange={(event) =>
+                                form.setData('quotation_id', event.target.value)
+                            }
+                        >
+                            <option value="">Tanpa referensi Quotation</option>
+                            {quotations
+                                .filter(
+                                    (quotation) =>
+                                        String(quotation.customer_id) ===
+                                        form.data.customer_id,
+                                )
+                                .map((quotation) => (
+                                    <option
+                                        key={quotation.id}
+                                        value={quotation.id}
+                                    >
+                                        {quotation.quotation_uuid}
+                                        {quotation.title
+                                            ? ` — ${quotation.title}`
+                                            : ''}
+                                    </option>
+                                ))}
+                        </select>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            Hanya Quotation Trucking released yang tersedia.
+                            Referensi tidak membuat Schedule otomatis dan tidak
+                            mengubah Quotation.
+                        </p>
+                    </Field>
                 )}
                 <Field label="Unit *" error={form.errors.fleet_unit_id}>
                     <select

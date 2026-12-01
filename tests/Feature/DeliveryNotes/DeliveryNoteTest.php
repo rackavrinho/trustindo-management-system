@@ -5,11 +5,16 @@ use App\Models\Customer;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
 use App\Models\Department;
+use App\Models\FleetUnit;
+use App\Models\OperationalSchedule;
 use App\Models\Permission;
+use App\Models\Quotation;
 use App\Models\Role;
 use App\Models\ServiceCompletionRecord;
+use App\Models\TruckingCalculation;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->seed(RbacSeeder::class);
@@ -85,6 +90,87 @@ function deliveryPayload(CustomerPurchaseOrder $po, Customer $customer, array $o
         'items' => [
             ['description' => 'Barang A', 'quantity' => '2.5000', 'unit' => 'dus'],
         ],
+    ], $overrides);
+}
+
+function operationalDeliveryPermissions(): array
+{
+    return [
+        'operational_schedules.view',
+        'operational_delivery_notes.view',
+        'operational_delivery_notes.create',
+    ];
+}
+
+function operationalDeliveryQuotation(User $actor, Customer $customer): Quotation
+{
+    $calculation = TruckingCalculation::query()->create([
+        'calculation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'created_by' => $actor->id,
+        'status' => 'calculated',
+        'currency' => 'IDR',
+        'vehicle_unit' => 'truck',
+        'input_snapshot' => ['route' => 'Planned route'],
+        'cost_breakdown_snapshot' => ['fuel' => 100],
+        'result_snapshot' => ['selling_price' => 120],
+        'total_capital' => 100,
+        'markup_percent' => 20,
+        'markup_amount' => 20,
+        'selling_price' => 120,
+    ]);
+    $quotation = Quotation::query()->create([
+        'quotation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'trucking_calculation_id' => $calculation->id,
+        'created_by' => $actor->id,
+        'status' => 'draft',
+        'currency' => 'IDR',
+        'title' => 'Schedule source quotation',
+        'customer_snapshot' => ['name' => $customer->name],
+        'source_snapshot' => ['type' => 'trucking'],
+        'price_snapshot' => ['currency' => 'IDR', 'total' => 120],
+        'total_amount' => 120,
+    ]);
+    $quotation->forceFill(['status' => 'released', 'released_at' => now(), 'released_by' => $actor->id])->save();
+
+    return $quotation->refresh();
+}
+
+function operationalDeliverySchedule(User $actor, Customer $customer, ?Quotation $quotation = null): OperationalSchedule
+{
+    $unit = FleetUnit::query()->create([
+        'unit_code' => 'DN-'.strtoupper(Str::random(8)),
+        'license_plate' => 'B 1234 XYZ',
+        'unit_name' => 'Trucking Unit',
+        'created_by' => $actor->id,
+    ]);
+
+    return OperationalSchedule::query()->create([
+        'schedule_reference' => 'SCH-'.strtoupper((string) Str::uuid()),
+        'scheduled_at' => '2026-12-01 08:00:00+07:00',
+        'customer_id' => $customer->id,
+        'quotation_id' => $quotation?->id,
+        'fleet_unit_id' => $unit->id,
+        'driver_name' => 'Planned Driver',
+        'route_description' => 'Planned Origin → Planned Destination',
+        'status' => 'draft',
+        'created_by' => $actor->id,
+    ]);
+}
+
+function operationalDeliveryPayload(OperationalSchedule $schedule, array $overrides = []): array
+{
+    return array_replace([
+        'operational_schedule_id' => $schedule->id,
+        'customer_id' => $schedule->customer_id,
+        'delivery_date' => '2026-12-02',
+        'origin_address' => 'Actual Origin',
+        'destination_address' => 'Actual Destination',
+        'vehicle_details' => 'B 9876 ACTUAL',
+        'driver_name' => 'Actual Driver',
+        'recipient_name' => 'Customer Recipient',
+        'notes' => 'Actual delivery record',
     ], $overrides);
 }
 
@@ -254,4 +340,110 @@ it('supports service completion list and detail endpoints', function () {
     $this->actingAs($actor)->get(route('sales.service-completions.show', $record))
         ->assertOk()->assertInertia(fn ($page) => $page->where('serviceCompletion.status', 'recorded')
         ->where('serviceCompletion.service_description', 'Instalasi dan konfigurasi perangkat'));
+});
+
+it('records multiple Operational Customer Delivery Notes against a Schedule without PO or implicit lifecycle changes', function () {
+    $actor = fulfillmentUser(operationalDeliveryPermissions(), 'OPS');
+    $customer = fulfillmentCustomer('Operational Trucking Customer');
+    $quotation = operationalDeliveryQuotation($actor, $customer);
+    $schedule = operationalDeliverySchedule($actor, $customer, $quotation);
+    $quotationSnapshot = $quotation->only(['status', 'total_amount', 'currency', 'source_snapshot', 'price_snapshot']);
+
+    expect(DeliveryNote::query()->count())->toBe(0);
+    $this->actingAs($actor)->get(route('operational.delivery-notes.create', ['schedule' => $schedule->id]))
+        ->assertOk()->assertInertia(fn ($page) => $page->component('operational/delivery-notes/create')
+        ->where('selectedScheduleId', $schedule->id)
+        ->where('schedules.0.id', $schedule->id));
+
+    foreach ([1, 2] as $trip) {
+        $this->actingAs($actor)->post(route('operational.delivery-notes.store'), operationalDeliveryPayload($schedule, [
+            'delivery_date' => $trip === 1 ? '2026-12-02' : '2026-12-03',
+            'notes' => 'Trip '.$trip,
+        ]))->assertRedirect();
+    }
+
+    $notes = DeliveryNote::query()->where('operational_schedule_id', $schedule->id)->get();
+    expect($notes)->toHaveCount(2)
+        ->and($notes->every(fn (DeliveryNote $note): bool => $note->customer_purchase_order_id === null && $note->po_snapshot === null))->toBeTrue()
+        ->and($notes->first()->driver_name)->toBe('Actual Driver')
+        ->and($notes->first()->vehicle_details)->toBe('B 9876 ACTUAL')
+        ->and($notes->first()->delivery_date->toDateString())->toBe('2026-12-02')
+        ->and($notes->first()->items)->toBeEmpty()
+        ->and($schedule->refresh()->status)->toBe('draft')
+        ->and($schedule->deliveryNotes()->count())->toBe(2)
+        ->and($quotation->refresh()->only(array_keys($quotationSnapshot)))->toBe($quotationSnapshot)
+        ->and(DB::table('customer_purchase_orders')->count())->toBe(0)
+        ->and(AuditLog::query()->where('action', 'delivery_note.recorded')->count())->toBe(2)
+        ->and(AuditLog::query()->where('action', 'delivery_note.recorded')->whereJsonContains('new_values->operational_schedule_id', $schedule->id)->count())->toBe(2);
+
+    $this->actingAs($actor)->get(route('operational.delivery-notes.show', $notes->first()))
+        ->assertOk()->assertInertia(fn ($page) => $page->component('operational/delivery-notes/show')
+        ->where('deliveryNote.schedule.id', $schedule->id)
+        ->where('deliveryNote.schedule.schedule_reference', $schedule->schedule_reference)
+        ->where('deliveryNote.customer.name', $customer->name));
+});
+
+it('rejects inaccessible or Customer-mismatched Operational Schedule references', function () {
+    $actor = fulfillmentUser(operationalDeliveryPermissions(), 'OPS');
+    $customer = fulfillmentCustomer('Operational Scope Customer');
+    $schedule = operationalDeliverySchedule($actor, $customer);
+    $otherCustomer = fulfillmentCustomer('Other Operational Customer');
+    $payload = operationalDeliveryPayload($schedule);
+
+    $this->actingAs($actor)->post(route('operational.delivery-notes.store'), array_replace($payload, [
+        'operational_schedule_id' => 999999,
+    ]))->assertSessionHasErrors('operational_schedule_id');
+    $this->actingAs($actor)->post(route('operational.delivery-notes.store'), array_replace($payload, [
+        'customer_id' => $otherCustomer->id,
+    ]))->assertSessionHasErrors('customer_id');
+
+    $sales = fulfillmentUser(operationalDeliveryPermissions(), 'SALES');
+    $this->actingAs($sales)->get(route('operational.delivery-notes.create'))->assertForbidden();
+    $this->actingAs($sales)->post(route('operational.delivery-notes.store'), $payload)->assertForbidden();
+    expect(DeliveryNote::query()->count())->toBe(0);
+});
+
+it('requires explicit Operational view and create grants and keeps Sales note access separate', function () {
+    $customer = fulfillmentCustomer('Operational Authorization Customer');
+    $actor = fulfillmentUser(operationalDeliveryPermissions(), 'OPS');
+    $schedule = operationalDeliverySchedule($actor, $customer);
+
+    $withoutNotePermission = fulfillmentUser(['operational_schedules.view'], 'OPS');
+    $this->actingAs($withoutNotePermission)->get(route('operational.delivery-notes.create'))->assertForbidden();
+    $this->actingAs($withoutNotePermission)->post(route('operational.delivery-notes.store'), operationalDeliveryPayload($schedule))->assertForbidden();
+
+    $withoutSchedulePermission = fulfillmentUser(['operational_delivery_notes.view', 'operational_delivery_notes.create'], 'OPS');
+    $this->actingAs($withoutSchedulePermission)->get(route('operational.delivery-notes.create'))->assertForbidden();
+
+    $this->actingAs($actor)->post(route('operational.delivery-notes.store'), operationalDeliveryPayload($schedule))->assertRedirect();
+    $note = DeliveryNote::query()->firstOrFail();
+    $sales = fulfillmentUser(array_merge(deliveryPermissions(), poViewPermissions()), 'SALES');
+    $this->actingAs($sales)->get(route('sales.delivery-notes.show', $note))->assertForbidden();
+    $noView = fulfillmentUser(['operational_schedules.view', 'operational_delivery_notes.create'], 'OPS');
+    $this->actingAs($noView)->get(route('operational.delivery-notes.show', $note))->assertForbidden();
+
+    $admin = User::factory()->create(['is_active' => true]);
+    $adminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $admin->roles()->attach($adminRole->id);
+    $adminRole->permissions()->detach(Permission::query()->where('slug', 'operational_delivery_notes.create')->value('id'));
+    $this->actingAs($admin)->get(route('operational.delivery-notes.create'))->assertForbidden();
+    $adminRole->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', [
+        'operational_schedules.view',
+        'operational_delivery_notes.view',
+        'operational_delivery_notes.create',
+    ])->pluck('id'));
+    $this->actingAs($admin)->post(route('operational.delivery-notes.store'), operationalDeliveryPayload($schedule))->assertRedirect();
+});
+
+it('shows Schedule-linked Delivery Notes only in authorized Operational Schedule detail', function () {
+    $actor = fulfillmentUser(operationalDeliveryPermissions(), 'OPS');
+    $customer = fulfillmentCustomer('Schedule Delivery Link Customer');
+    $schedule = operationalDeliverySchedule($actor, $customer);
+    $this->actingAs($actor)->post(route('operational.delivery-notes.store'), operationalDeliveryPayload($schedule))->assertRedirect();
+    $note = DeliveryNote::query()->firstOrFail();
+
+    $this->actingAs($actor)->get(route('operational.schedules.show', $schedule))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('schedule.deliveryNotes.0.delivery_uuid', $note->delivery_uuid)
+        ->where('schedule.canViewDeliveryNotes', true)
+        ->where('schedule.canCreateDeliveryNote', true));
 });

@@ -44,4 +44,10 @@ class CustomerInvoice extends Model
             ->withPivot('purchase_order_snapshot')
             ->withTimestamps();
     }
+
+    /** @return BelongsToMany<OperationalReconciliation, $this> */
+    public function operationalReconciliations(): BelongsToMany
+    {
+        return $this->belongsToMany(OperationalReconciliation::class, 'customer_invoice_operational_reconciliation')->withTimestamps();
+    }
 }

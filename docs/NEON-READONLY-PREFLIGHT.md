@@ -88,6 +88,6 @@ After all administrator and role verification gates pass, run from a reviewed lo
 PGSSLROOTCERT=system php scripts/preflight-neon-operational.php
 ```
 
-The script requests the direct Neon hostname and hidden `neondb_readonly` password, then requires the exact `READONLY PREFLIGHT <host> neondb` confirmation. It reports identity and migration state only. Stop on any identity mismatch, pending migration outside the two allowlisted Operational files, or inconsistent table/migration state. Do not add `--apply` during this read-only step.
+The script requests the direct Neon hostname and hidden `neondb_readonly` password, then requires the exact `READONLY PREFLIGHT <host> neondb` confirmation. It reports identity and migration state only. Stop on any identity mismatch, pending migration outside the six allowlisted Operational files, or inconsistent table/migration/reference-column state. Do not add `--apply` during this read-only step.
 
 No Neon connection, role SQL, migration, or provisioning was performed while preparing this procedure.

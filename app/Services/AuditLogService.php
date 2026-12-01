@@ -10,6 +10,7 @@ use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
 use App\Models\FleetUnit;
+use App\Models\OperationalReconciliation;
 use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
 use App\Models\PurchaseRequest;
@@ -32,6 +33,24 @@ use InvalidArgumentException;
 
 class AuditLogService
 {
+    /** @param list<int> $deliveryNoteIds */
+    public function recordOperationalReconciliationCreated(OperationalReconciliation $subject, User $actor, array $deliveryNoteIds, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'operational_reconciliation.recorded',
+            'new_values' => ['operational_reconciliation_id' => $subject->getKey(), 'customer_id' => $subject->customer_id, 'delivery_note_ids' => $deliveryNoteIds],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
     private const USER_ACTIONS = [
         'user.created',
         'user.updated',
@@ -86,10 +105,15 @@ class AuditLogService
     }
 
     /** Record schedule draft creation without implying dispatch or completion. */
-    public function recordOperationalScheduleCreated(OperationalSchedule $subject, User $actor, ?Request $request = null): AuditLog
+    public function recordOperationalScheduleCreated(OperationalSchedule $subject, User $actor, ?Request $request = null, ?int $quotationId = null): AuditLog
     {
         if (! $subject->exists) {
             throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        $newValues = ['operational_schedule_id' => $subject->getKey()];
+        if ($quotationId !== null) {
+            $newValues['quotation_id'] = $quotationId;
         }
 
         return AuditLog::create([
@@ -97,7 +121,7 @@ class AuditLogService
             'subject_type' => $subject->getMorphClass(),
             'subject_id' => $subject->getKey(),
             'action' => 'operational_schedule.created',
-            'new_values' => ['operational_schedule_id' => $subject->getKey()],
+            'new_values' => $newValues,
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);
@@ -389,19 +413,28 @@ class AuditLogService
             throw new InvalidArgumentException('Audit subject must be saved first.');
         }
 
+        $newValues = [
+            'delivery_uuid' => $subject->delivery_uuid,
+            'customer_id' => $subject->customer_id,
+            'delivery_date' => $subject->getRawOriginal('delivery_date'),
+            'status' => $subject->status,
+            'item_count' => $subject->items()->count(),
+        ];
+        $purchaseOrderId = $subject->getRawOriginal('customer_purchase_order_id');
+        if ($purchaseOrderId !== null) {
+            $newValues['customer_purchase_order_id'] = (int) $purchaseOrderId;
+        }
+        $scheduleId = $subject->getRawOriginal('operational_schedule_id');
+        if ($scheduleId !== null) {
+            $newValues['operational_schedule_id'] = (int) $scheduleId;
+        }
+
         return AuditLog::create([
             'actor_id' => $actor->getKey(),
             'subject_type' => $subject->getMorphClass(),
             'subject_id' => $subject->getKey(),
             'action' => 'delivery_note.recorded',
-            'new_values' => [
-                'delivery_uuid' => $subject->delivery_uuid,
-                'customer_purchase_order_id' => $subject->customer_purchase_order_id,
-                'customer_id' => $subject->customer_id,
-                'delivery_date' => $subject->getRawOriginal('delivery_date'),
-                'status' => $subject->status,
-                'item_count' => $subject->items()->count(),
-            ],
+            'new_values' => $newValues,
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);
@@ -432,7 +465,8 @@ class AuditLogService
     }
 
     /** Record creation of an unissued customer invoice draft. */
-    public function recordCustomerInvoiceDraftCreated(CustomerInvoice $subject, User $actor, ?Request $request = null): AuditLog
+    /** @param list<int> $operationalReconciliationIds */
+    public function recordCustomerInvoiceDraftCreated(CustomerInvoice $subject, User $actor, ?Request $request = null, array $operationalReconciliationIds = []): AuditLog
     {
         if (! $subject->exists) {
             throw new InvalidArgumentException('Audit subject must be saved first.');
@@ -451,6 +485,7 @@ class AuditLogService
                 'currency' => $subject->currency,
                 'total_amount' => $subject->total_amount,
                 'status' => $subject->status,
+                'operational_reconciliation_ids' => $operationalReconciliationIds,
             ],
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\FleetUnit;
 use App\Models\OperationalSchedule;
+use App\Models\Quotation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -36,6 +37,20 @@ class OperationalScheduleService
                 throw ValidationException::withMessages(['customer_id' => 'Customer tidak tersedia untuk Schedule ini.']);
             }
 
+            $quotation = null;
+            if (isset($data['quotation_id']) && $data['quotation_id'] !== '') {
+                $quotation = $this->authorization->quotationReferenceQuery($actor)
+                    ->whereKey((int) $data['quotation_id'])
+                    ->lockForUpdate()
+                    ->first();
+                if (! $quotation instanceof Quotation) {
+                    throw ValidationException::withMessages(['quotation_id' => 'Quotation tidak tersedia sebagai referensi Schedule.']);
+                }
+                if ((int) $quotation->customer_id !== $customerId) {
+                    throw ValidationException::withMessages(['quotation_id' => 'Customer Schedule harus sama dengan Customer pada Quotation.']);
+                }
+            }
+
             $fleetUnit = FleetUnit::query()->find((int) $data['fleet_unit_id']);
             if (! $fleetUnit instanceof FleetUnit || ! $this->fleetUnitAuthorization->canView($actor, $fleetUnit)) {
                 throw ValidationException::withMessages(['fleet_unit_id' => 'Unit tidak tersedia untuk Schedule ini.']);
@@ -45,6 +60,7 @@ class OperationalScheduleService
                 'schedule_reference' => 'SCH-'.strtoupper((string) Str::uuid()),
                 'scheduled_at' => CarbonImmutable::parse((string) $data['scheduled_at'])->utc(),
                 'customer_id' => $customerId,
+                'quotation_id' => $quotation?->getKey(),
                 'fleet_unit_id' => $fleetUnit->getKey(),
                 'driver_name' => trim((string) $data['driver_name']),
                 'route_description' => trim((string) $data['route_description']),
@@ -52,7 +68,7 @@ class OperationalScheduleService
                 'created_by' => $actor->getKey(),
             ]);
 
-            $this->auditLogService->recordOperationalScheduleCreated($schedule, $actor, $request);
+            $this->auditLogService->recordOperationalScheduleCreated($schedule, $actor, $request, $quotation?->getKey());
 
             return $schedule;
         });

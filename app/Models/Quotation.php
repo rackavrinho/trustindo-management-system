@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'quotation_uuid', 'customer_id', 'trucking_calculation_id', 'trading_calculation_id', 'created_by', 'status',
@@ -61,5 +62,11 @@ class Quotation extends Model
             ->using(CustomerPurchaseOrderQuotation::class)
             ->withPivot(['quotation_snapshot', 'amount_difference'])
             ->withTimestamps();
+    }
+
+    /** @return HasMany<OperationalSchedule, $this> */
+    public function operationalSchedules(): HasMany
+    {
+        return $this->hasMany(OperationalSchedule::class);
     }
 }

@@ -25,6 +25,16 @@ class DeliveryNotePolicy
         return $this->authorization->canCreate($user);
     }
 
+    public function createOperational(User $user): bool
+    {
+        return $this->authorization->canCreateOperational($user);
+    }
+
+    public function viewOperational(User $user, DeliveryNote $deliveryNote): bool
+    {
+        return $this->authorization->canViewOperational($user, $deliveryNote);
+    }
+
     public function update(User $user, DeliveryNote $deliveryNote): bool
     {
         return false;

@@ -29,6 +29,7 @@ class StoreOperationalScheduleRequest extends FormRequest
         return [
             'scheduled_at' => ['required', 'string', 'date_format:Y-m-d\TH:i:s.v\Z'],
             'customer_id' => ['required', 'integer', Rule::exists('customers', 'id')],
+            'quotation_id' => ['nullable', 'integer', 'min:1'],
             'fleet_unit_id' => ['required', 'integer', Rule::exists('fleet_units', 'id')],
             'driver_name' => ['required', 'string', 'max:160'],
             'route_description' => ['required', 'string', 'max:2000'],

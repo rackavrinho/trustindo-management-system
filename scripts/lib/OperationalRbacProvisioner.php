@@ -40,6 +40,42 @@ final class OperationalRbacProvisioner
             'module' => 'operational_monitoring',
             'description' => 'Melihat ringkasan Unit dan Schedule draft pada Operasional',
         ],
+        [
+            'name' => 'Reference Released Trucking Quotations in Operational Schedules',
+            'slug' => 'operational_schedules.quotation_reference',
+            'module' => 'operational_schedules',
+            'description' => 'Memilih ringkasan Quotation Trucking released sebagai referensi manual Schedule',
+        ],
+        [
+            'name' => 'View Operational Customer Delivery Notes',
+            'slug' => 'operational_delivery_notes.view',
+            'module' => 'operational_delivery_notes',
+            'description' => 'Melihat Surat Jalan yang terhubung dengan Schedule dalam scope Operasional',
+        ],
+        [
+            'name' => 'Create Operational Customer Delivery Notes',
+            'slug' => 'operational_delivery_notes.create',
+            'module' => 'operational_delivery_notes',
+            'description' => 'Mencatat Surat Jalan Customer dari Schedule yang diizinkan',
+        ],
+        [
+            'name' => 'View Operational Reconciliations',
+            'slug' => 'operational_reconciliations.view',
+            'module' => 'operational_reconciliations',
+            'description' => 'Melihat pencatatan Rekonsil Operational',
+        ],
+        [
+            'name' => 'Create Operational Reconciliations',
+            'slug' => 'operational_reconciliations.create',
+            'module' => 'operational_reconciliations',
+            'description' => 'Mencatat Rekonsil dari Surat Jalan Operational yang sesuai',
+        ],
+        [
+            'name' => 'Reference Operational Reconciliations in Customer Invoices',
+            'slug' => 'customer_invoices.operational_reconciliation_reference',
+            'module' => 'customer_invoices',
+            'description' => 'Memilih referensi Rekonsil Operational yang sesuai Customer pada draft Invoice',
+        ],
     ];
 
     /**
@@ -51,6 +87,7 @@ final class OperationalRbacProvisioner
         if ($source === false
             || ! preg_match('/\$permissions\s*=\s*\[(.*?)\n\s{12}\];/s', $source, $permissionBlock)
             || ! preg_match('/\$superAdminOperationalPermissionSlugs\s*=\s*\[(.*?)\n\s{12}\];/s', $source, $grantBlock)
+            || ! preg_match('/\$superAdminSalesPermissionSlugs\s*=\s*\[(.*?)\n\s{12}\];/s', $source, $salesGrantBlock)
             || ! preg_match('/!\s*in_array\(\$data\[\'module\'\],\s*\[(.*?)\],\s*true\)/s', $source, $excludedBlock)) {
             throw new RuntimeException('Could not parse the audited Operational definitions in RbacSeeder.');
         }
@@ -58,7 +95,8 @@ final class OperationalRbacProvisioner
         preg_match_all("/\[\s*'name'\s*=>\s*'([^']*)',\s*'slug'\s*=>\s*'([^']+)',\s*'module'\s*=>\s*'([^']+)',\s*'description'\s*=>\s*'([^']*)',\s*\]/s", $permissionBlock[1], $matches, PREG_SET_ORDER);
         $operationalRows = [];
         foreach ($matches as $match) {
-            if (in_array($match[3], ['fleet_units', 'operational_schedules', 'operational_monitoring'], true)) {
+            if (in_array($match[3], ['fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations'], true)
+                || $match[2] === 'customer_invoices.operational_reconciliation_reference') {
                 $operationalRows[] = [
                     'name' => $match[1],
                     'slug' => $match[2],
@@ -69,13 +107,17 @@ final class OperationalRbacProvisioner
         }
 
         preg_match_all("/'([^']+)'/", $grantBlock[1], $grantMatches);
+        preg_match_all("/'([^']+)'/", $salesGrantBlock[1], $salesGrantMatches);
         preg_match_all("/'([^']+)'/", $excludedBlock[1], $excludedMatches);
         $expected = self::PERMISSIONS;
         $actual = $operationalRows;
         usort($expected, fn (array $a, array $b): int => $a['slug'] <=> $b['slug']);
         usort($actual, fn (array $a, array $b): int => $a['slug'] <=> $b['slug']);
         $expectedSlugs = array_column(self::PERMISSIONS, 'slug');
-        $actualGrants = $grantMatches[1];
+        $actualGrants = array_merge($grantMatches[1], ['customer_invoices.operational_reconciliation_reference']);
+        if (! in_array('customer_invoices.operational_reconciliation_reference', $salesGrantMatches[1], true)) {
+            $actualGrants = [];
+        }
         $excludedModules = $excludedMatches[1];
         sort($expectedSlugs, SORT_STRING);
         sort($actualGrants, SORT_STRING);
@@ -83,13 +125,13 @@ final class OperationalRbacProvisioner
 
         if ($actual !== $expected
             || $actualGrants !== $expectedSlugs
-            || array_diff(['fleet_units', 'operational_schedules', 'operational_monitoring'], $excludedModules) !== []) {
+            || array_diff(['fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations'], $excludedModules) !== []) {
             throw new RuntimeException('Operational permission definitions/grants differ from the reviewed RbacSeeder.');
         }
     }
 
     /**
-     * Add only the five operational permissions and Super Admin grants.
+     * Add only the Operational reconciliation and invoice-reference permissions and Super Admin grants.
      * Existing rows must match reviewed metadata; no existing row is updated or removed.
      *
      * @return array{permissions_added: int, grants_added: int}

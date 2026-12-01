@@ -6,7 +6,9 @@ use App\Models\Department;
 use App\Models\FleetUnit;
 use App\Models\OperationalSchedule;
 use App\Models\Permission;
+use App\Models\Quotation;
 use App\Models\Role;
+use App\Models\TruckingCalculation;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Database\QueryException;
@@ -70,6 +72,79 @@ function operationalSchedulePayload(Customer $customer, FleetUnit $unit, array $
     ], $overrides);
 }
 
+function operationalScheduleTruckingQuotation(User $creator, Customer $customer, string $status = 'released'): Quotation
+{
+    $calculation = TruckingCalculation::query()->create([
+        'calculation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'created_by' => $creator->id,
+        'status' => 'calculated',
+        'currency' => 'IDR',
+        'vehicle_unit' => 'truck',
+        'input_snapshot' => ['route' => 'A-B'],
+        'cost_breakdown_snapshot' => ['fuel' => 100],
+        'result_snapshot' => ['selling_price' => 120],
+        'total_capital' => 100,
+        'markup_percent' => 20,
+        'markup_amount' => 20,
+        'selling_price' => 120,
+    ]);
+    $quotation = Quotation::query()->create([
+        'quotation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'trucking_calculation_id' => $calculation->id,
+        'created_by' => $creator->id,
+        'status' => 'draft',
+        'currency' => 'IDR',
+        'title' => 'Trucking reference test',
+        'customer_snapshot' => ['name' => $customer->name],
+        'source_snapshot' => ['type' => 'trucking', 'price' => 100],
+        'price_snapshot' => ['currency' => 'IDR', 'total' => 120],
+        'total_amount' => 120,
+    ]);
+    if ($status === 'released') {
+        $quotation->forceFill(['status' => 'released', 'released_at' => now(), 'released_by' => $creator->id])->save();
+    }
+
+    return $quotation->refresh();
+}
+
+function operationalScheduleTradingQuotation(User $creator, Customer $customer): Quotation
+{
+    $calculationId = DB::table('trading_calculations')->insertGetId([
+        'calculation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'created_by' => $creator->id,
+        'transaction_name' => 'Trading reference test',
+        'status' => 'calculated',
+        'currency' => 'IDR',
+        'input_snapshot' => json_encode([]),
+        'items_snapshot' => json_encode([]),
+        'costs_snapshot' => json_encode([]),
+        'result_snapshot' => json_encode([]),
+        'total_capital' => 100,
+        'markup_percent' => 20,
+        'markup_amount' => 20,
+        'selling_price' => 120,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    return Quotation::query()->create([
+        'quotation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'trading_calculation_id' => $calculationId,
+        'created_by' => $creator->id,
+        'status' => 'released',
+        'currency' => 'IDR',
+        'title' => 'Trading reference test',
+        'customer_snapshot' => ['name' => $customer->name],
+        'source_snapshot' => ['type' => 'trading'],
+        'price_snapshot' => ['currency' => 'IDR', 'total' => 120],
+        'total_amount' => 120,
+    ]);
+}
+
 it('creates a shared draft schedule linked to existing Customer and Unit with minimal audit', function () {
     $actor = operationalScheduleActor(operationalSchedulePermissions());
     $customer = operationalScheduleCustomer();
@@ -84,6 +159,7 @@ it('creates a shared draft schedule linked to existing Customer and Unit with mi
     expect($schedule->status)->toBe('draft')
         ->and($schedule->schedule_reference)->toMatch('/\ASCH-[0-9A-F-]{36}\z/')
         ->and($schedule->customer_id)->toBe($customer->id)
+        ->and($schedule->quotation_id)->toBeNull()
         ->and($schedule->fleet_unit_id)->toBe($unit->id)
         ->and($schedule->created_by)->toBe($actor->id)
         ->and($schedule->scheduled_at->utc()->format('Y-m-d H:i:s'))->toBe('2026-11-15 03:30:00')
@@ -93,6 +169,97 @@ it('creates a shared draft schedule linked to existing Customer and Unit with mi
         ->and(Customer::query()->count())->toBe(1)
         ->and(FleetUnit::query()->count())->toBe(1)
         ->and(OperationalSchedule::query()->distinct('schedule_reference')->count('schedule_reference'))->toBe(1);
+});
+
+it('links a released Trucking Quotation manually without changing quotation data and allows multiple schedules', function () {
+    $actor = operationalScheduleActor([
+        'operational_schedules.create', 'fleet_units.view', 'operational_schedules.quotation_reference',
+    ]);
+    $customer = operationalScheduleCustomer();
+    $unit = operationalScheduleUnit($actor);
+    $quotation = operationalScheduleTruckingQuotation($actor, $customer);
+    $before = $quotation->only(['status', 'currency', 'total_amount', 'customer_snapshot', 'source_snapshot', 'price_snapshot']);
+
+    $this->actingAs($actor)->get(route('operational.schedules.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('canReferenceQuotation', true)
+        ->where('quotations.0.id', $quotation->id)
+        ->missing('quotations.0.source_snapshot')
+        ->missing('quotations.0.price_snapshot'));
+
+    foreach ([1, 2] as $trip) {
+        $this->actingAs($actor)->post(route('operational.schedules.store'), operationalSchedulePayload($customer, $unit, [
+            'quotation_id' => $quotation->id,
+            'driver_name' => 'Driver '.$trip,
+        ]))->assertRedirect();
+    }
+
+    $quotation->refresh();
+    $schedules = OperationalSchedule::query()->where('quotation_id', $quotation->id)->get();
+    expect($schedules)->toHaveCount(2)
+        ->and($quotation->only(array_keys($before)))->toBe($before)
+        ->and($quotation->operationalSchedules()->count())->toBe(2)
+        ->and(DB::table('customer_purchase_orders')->count())->toBe(0)
+        ->and(AuditLog::query()->where('action', 'operational_schedule.created')->whereJsonContains('new_values->quotation_id', $quotation->id)->count())->toBe(2);
+
+    $viewer = operationalScheduleActor(['operational_schedules.view']);
+    $this->actingAs($viewer)->get(route('operational.schedules.show', $schedules->first()))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('schedule.quotation.id', $quotation->id)
+        ->where('schedule.quotation.quotation_uuid', $quotation->quotation_uuid));
+});
+
+it('rejects draft, Trading, and mismatched-customer Quotation references', function () {
+    $actor = operationalScheduleActor([
+        'operational_schedules.create', 'fleet_units.view', 'operational_schedules.quotation_reference',
+    ]);
+    $customer = operationalScheduleCustomer();
+    $otherCustomer = operationalScheduleCustomer('PT Other Schedule Customer');
+    $unit = operationalScheduleUnit($actor);
+    $draft = operationalScheduleTruckingQuotation($actor, $customer, 'draft');
+    $trading = operationalScheduleTradingQuotation($actor, $customer);
+    $otherCustomerQuotation = operationalScheduleTruckingQuotation($actor, $otherCustomer);
+
+    foreach ([$draft, $trading, $otherCustomerQuotation] as $quotation) {
+        $this->actingAs($actor)->post(route('operational.schedules.store'), operationalSchedulePayload($customer, $unit, [
+            'quotation_id' => $quotation->id,
+        ]))->assertSessionHasErrors('quotation_id');
+    }
+    $this->actingAs($actor)->post(route('operational.schedules.store'), operationalSchedulePayload($customer, $unit, [
+        'quotation_id' => 999999,
+    ]))->assertSessionHasErrors('quotation_id');
+
+    expect(OperationalSchedule::query()->count())->toBe(0);
+});
+
+it('keeps Quotation selection permission and OPS scope separate from legacy schedule creation', function () {
+    $creator = operationalScheduleActor(['operational_schedules.create', 'fleet_units.view']);
+    $customer = operationalScheduleCustomer();
+    $unit = operationalScheduleUnit($creator);
+    $quotation = operationalScheduleTruckingQuotation($creator, $customer);
+
+    $this->actingAs($creator)->get(route('operational.schedules.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('canReferenceQuotation', false)->has('quotations', 0));
+    $this->actingAs($creator)->post(route('operational.schedules.store'), operationalSchedulePayload($customer, $unit, [
+        'quotation_id' => $quotation->id,
+    ]))->assertSessionHasErrors('quotation_id');
+    $this->actingAs($creator)->post(route('operational.schedules.store'), operationalSchedulePayload($customer, $unit))
+        ->assertRedirect();
+
+    $sales = operationalScheduleActor([
+        'operational_schedules.create', 'fleet_units.view', 'operational_schedules.quotation_reference',
+    ], 'SALES');
+    $salesUnit = operationalScheduleUnit($sales, 'OPS-SCHED-UNIT-02');
+    $this->actingAs($sales)->get(route('operational.schedules.create'))->assertForbidden();
+    $this->actingAs($sales)->post(route('operational.schedules.store'), operationalSchedulePayload($customer, $salesUnit, [
+        'quotation_id' => $quotation->id,
+    ]))->assertForbidden();
+
+    $superAdmin = operationalScheduleActor([
+        'operational_schedules.create', 'fleet_units.view', 'operational_schedules.quotation_reference',
+    ], 'OPS', true);
+    $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $superAdminRole->permissions()->detach(Permission::query()->where('slug', 'operational_schedules.quotation_reference')->pluck('id'));
+    $this->actingAs($superAdmin)->get(route('operational.schedules.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('canReferenceQuotation', false)->has('quotations', 0));
 });
 
 it('requires schedule permission, OPS scope, and Fleet Unit view permission', function () {

@@ -2,7 +2,7 @@
 
 ## Scope and result
 
-Audited the 43 PHP files currently in `database/migrations/`. The migration `up()` set is approved for a first install into an empty PostgreSQL 18 `neondb` schema, subject to the runtime identity and empty-schema guards in `scripts/migrate-neon-demo.php`. No migration was executed as part of this audit.
+The earlier review covered the then-current 49 PHP migration files. Phase 3C adds two new additive migrations for Operational Reconciliation references, bringing the current manifest to 51 files. The two new migrations create reference tables/pivots with foreign keys, indexes, unique pairs, and restrictive deletes; they contain no backfill. The manifest verifies file integrity, but this note does not replace a production release review. No migration was executed as part of this work.
 
 ## Findings
 
@@ -19,6 +19,6 @@ Laravel migrations include database-backed sessions/cache/queue tables. For the 
 
 ## Safe invocation
 
-From the repository root, run `php scripts/migrate-neon-demo.php`. The script asks for a direct Neon hostname and hidden password. It does not read `.env`, does not use cached Laravel app config, clears process-local `DB_URL` and `DATABASE_URL` overrides, rejects non-Neon and pooler hosts, requires explicit confirmation, verifies TLS connection identity (`neondb` / `neondb_owner`) twice, and requires zero existing base tables before creating the Laravel migration repository or schema. It then runs only the exact 43 audited files on the explicit `pgsql` connection. Never substitute another endpoint or relax the identity checks.
+From the repository root, run `php scripts/migrate-neon-demo.php`. The script asks for a direct Neon hostname and hidden password. It does not read `.env`, does not use cached Laravel app config, clears process-local `DB_URL` and `DATABASE_URL` overrides, rejects non-Neon and pooler hosts, requires explicit confirmation, verifies TLS connection identity (`neondb` / `neondb_owner`) twice, and requires zero existing base tables before creating the Laravel migration repository or schema. It then runs only the exact 51 audited files on the explicit `pgsql` connection. Never substitute another endpoint or relax the identity checks.
 
-The migration target is hardcoded as `neondb` and role as `neondb_owner`; development/test/UAT names (`trustindo_ai`, `trustindo_ai_test`, `trustindo_ai_uat`) are not valid targets. The script does not read or change Vercel configuration, `.env`, source module files, or seeders.
+The migration target is hardcoded as `neondb` and role as `neondb_owner`; development/test/UAT names (`trustindo_ai`, `trustindo_ai_test`, `trustindo_ai_uat`) are not valid targets. The manifest includes additive Phase 2A–2C and Phase 3A–3C changes, including optional references between Schedule and Trucking Quotation, Schedule and the existing Customer Delivery Note table, and Operational Reconciliation pivots to Delivery Notes and Customer Invoice. These changes do not create linked documents automatically or copy business snapshots. The script does not read or change Vercel configuration, `.env`, source module files, or seeders.

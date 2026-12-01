@@ -231,6 +231,33 @@ export function getPageBreadcrumbs(
         ];
     }
 
+    if (pathname.startsWith('/operational/reconciliations')) {
+        return [
+            workspace,
+            page('Operasional', '/operational/schedules'),
+            page('Rekonsil Operasional', '/operational/reconciliations'),
+            ...(pathname.endsWith('/create')
+                ? [page('Catat Rekonsil', pathname)]
+                : /^\/operational\/reconciliations\/\d+$/.test(pathname)
+                  ? [page('Detail Rekonsil', pathname)]
+                  : []),
+        ];
+    }
+
+    if (
+        pathname === '/operational/delivery-notes/create' ||
+        /^\/operational\/delivery-notes\/\d+$/.test(pathname)
+    ) {
+        return [
+            workspace,
+            page('Operasional', '/operational/schedules'),
+            page('Surat Jalan Customer', pathname),
+            ...(pathname.endsWith('/create')
+                ? [page('Tambah Surat Jalan', pathname)]
+                : [page('Detail Surat Jalan', pathname)]),
+        ];
+    }
+
     const salesPage = [
         {
             base: '/sales/trucking',

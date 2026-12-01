@@ -377,10 +377,46 @@ class RbacSeeder extends Seeder
                     'description' => 'Mencatat draft Schedule pada Operasional',
                 ],
                 [
+                    'name' => 'Reference Released Trucking Quotations in Operational Schedules',
+                    'slug' => 'operational_schedules.quotation_reference',
+                    'module' => 'operational_schedules',
+                    'description' => 'Memilih ringkasan Quotation Trucking released sebagai referensi manual Schedule',
+                ],
+                [
                     'name' => 'View Operational Fleet Monitoring',
                     'slug' => 'operational_monitoring.view',
                     'module' => 'operational_monitoring',
                     'description' => 'Melihat ringkasan Unit dan Schedule draft pada Operasional',
+                ],
+                [
+                    'name' => 'View Operational Customer Delivery Notes',
+                    'slug' => 'operational_delivery_notes.view',
+                    'module' => 'operational_delivery_notes',
+                    'description' => 'Melihat Surat Jalan yang terhubung dengan Schedule dalam scope Operasional',
+                ],
+                [
+                    'name' => 'Create Operational Customer Delivery Notes',
+                    'slug' => 'operational_delivery_notes.create',
+                    'module' => 'operational_delivery_notes',
+                    'description' => 'Mencatat Surat Jalan Customer dari Schedule yang diizinkan',
+                ],
+                [
+                    'name' => 'View Operational Reconciliations',
+                    'slug' => 'operational_reconciliations.view',
+                    'module' => 'operational_reconciliations',
+                    'description' => 'Melihat pencatatan Rekonsil Operational',
+                ],
+                [
+                    'name' => 'Create Operational Reconciliations',
+                    'slug' => 'operational_reconciliations.create',
+                    'module' => 'operational_reconciliations',
+                    'description' => 'Mencatat Rekonsil dari Surat Jalan Operational yang sesuai',
+                ],
+                [
+                    'name' => 'Reference Operational Reconciliations in Customer Invoices',
+                    'slug' => 'customer_invoices.operational_reconciliation_reference',
+                    'module' => 'customer_invoices',
+                    'description' => 'Memilih referensi Rekonsil Operational yang sesuai Customer pada draft Invoice',
                 ],
             ];
 
@@ -401,6 +437,7 @@ class RbacSeeder extends Seeder
                 'service_completions.create',
                 'customer_invoices.view',
                 'customer_invoices.create',
+                'customer_invoices.operational_reconciliation_reference',
             ];
             $superAdminAccountingPermissionSlugs = [
                 'purchase_requests.view',
@@ -437,7 +474,12 @@ class RbacSeeder extends Seeder
                 'fleet_units.create',
                 'operational_schedules.view',
                 'operational_schedules.create',
+                'operational_schedules.quotation_reference',
                 'operational_monitoring.view',
+                'operational_delivery_notes.view',
+                'operational_delivery_notes.create',
+                'operational_reconciliations.view',
+                'operational_reconciliations.create',
             ];
 
             foreach ($permissions as $data) {
@@ -446,7 +488,7 @@ class RbacSeeder extends Seeder
                     $data
                 );
 
-                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring'], true)
+                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations'], true)
                     || in_array($data['slug'], $superAdminSalesPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminAccountingPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminPurchasingPermissionSlugs, true)

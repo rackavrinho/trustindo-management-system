@@ -24,6 +24,7 @@ export type Auth = {
     canViewDeliveryNotes: boolean;
     canViewFleetUnits: boolean;
     canViewOperationalSchedules: boolean;
+    canViewOperationalReconciliations: boolean;
     canViewOperationalMonitoring: boolean;
     canViewServiceCompletions: boolean;
     canViewCustomerInvoices: boolean;

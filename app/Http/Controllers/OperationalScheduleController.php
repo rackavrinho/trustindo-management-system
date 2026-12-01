@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\OperationalSchedules\StoreOperationalScheduleRequest;
 use App\Models\OperationalSchedule;
 use App\Models\User;
+use App\Services\DeliveryNoteAuthorization;
 use App\Services\FleetUnitAuthorization;
 use App\Services\OperationalScheduleAuthorization;
 use App\Services\OperationalScheduleService;
@@ -63,6 +64,18 @@ class OperationalScheduleController extends Controller
         return Inertia::render('operational/schedules/create', [
             'customers' => $authorization->customerReferenceQuery($actor)
                 ->orderBy('name')->get(),
+            'quotations' => $authorization->canReferenceQuotation($actor)
+                ? $authorization->quotationReferenceQuery($actor)
+                    ->select(['id', 'quotation_uuid', 'customer_id', 'title'])
+                    ->orderByDesc('released_at')->get()
+                    ->map(fn ($quotation): array => [
+                        'id' => $quotation->id,
+                        'quotation_uuid' => $quotation->quotation_uuid,
+                        'customer_id' => $quotation->customer_id,
+                        'title' => $quotation->title,
+                    ])->values()
+                : [],
+            'canReferenceQuotation' => $authorization->canReferenceQuotation($actor),
             'units' => $fleetUnitAuthorization->visibleQuery($actor)
                 ->select(['id', 'unit_code', 'license_plate', 'unit_name'])
                 ->orderBy('unit_code')->get(),
@@ -79,13 +92,19 @@ class OperationalScheduleController extends Controller
         return to_route('operational.schedules.show', $schedule)->with('status', 'Draft Schedule berhasil dicatat.');
     }
 
-    public function show(OperationalSchedule $operationalSchedule): Response
-    {
+    public function show(
+        Request $request,
+        OperationalSchedule $operationalSchedule,
+        DeliveryNoteAuthorization $deliveryNoteAuthorization,
+    ): Response {
         Gate::authorize('view', $operationalSchedule);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
         $operationalSchedule->load([
             'customer:id,customer_code,name',
             'fleetUnit:id,unit_code,license_plate,unit_name',
             'creator:id,name',
+            'quotation:id,quotation_uuid,title,customer_id',
         ]);
 
         return Inertia::render('operational/schedules/show', [
@@ -94,6 +113,17 @@ class OperationalScheduleController extends Controller
                 'route_description' => $operationalSchedule->route_description,
                 'created_by' => $operationalSchedule->creator?->name,
                 'created_at' => $operationalSchedule->created_at,
+                'quotation' => $operationalSchedule->quotation?->only(['id', 'quotation_uuid', 'title', 'customer_id']),
+                'deliveryNotes' => $deliveryNoteAuthorization->deliveryNotesForSchedule($actor, $operationalSchedule)
+                    ->orderByDesc('delivery_date')->get(['id', 'delivery_uuid', 'delivery_date', 'status'])
+                    ->map(fn ($deliveryNote): array => [
+                        'id' => $deliveryNote->id,
+                        'delivery_uuid' => $deliveryNote->delivery_uuid,
+                        'delivery_date' => $deliveryNote->getRawOriginal('delivery_date'),
+                        'status' => $deliveryNote->status,
+                    ])->values(),
+                'canViewDeliveryNotes' => $deliveryNoteAuthorization->canViewOperationalAny($actor),
+                'canCreateDeliveryNote' => $deliveryNoteAuthorization->canCreateOperational($actor),
             ],
         ]);
     }

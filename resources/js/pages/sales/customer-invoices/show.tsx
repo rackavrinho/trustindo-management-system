@@ -21,6 +21,7 @@ type Invoice = {
     billing_snapshot: Record<string, unknown>;
     invoice_snapshot: Record<string, unknown>;
     purchase_orders: PurchaseOrder[];
+    operational_reconciliations: { reconciliation_uuid: string }[];
     created_at: string;
 };
 export default function CustomerInvoiceShow({ invoice }: { invoice: Invoice }) {
@@ -70,6 +71,24 @@ export default function CustomerInvoiceShow({ invoice }: { invoice: Invoice }) {
                     </p>
                 </div>
             </section>
+            {!!invoice.operational_reconciliations.length && (
+                <section className="panel p-5">
+                    <h2 className="mb-3 font-semibold">
+                        Referensi Rekonsil Operational
+                    </h2>
+                    <ul className="list-disc space-y-1 pl-5 text-sm">
+                        {invoice.operational_reconciliations.map((item) => (
+                            <li key={item.reconciliation_uuid}>
+                                {item.reconciliation_uuid}
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-3 text-xs text-muted-foreground">
+                        Referensi tidak membuktikan approval, penerbitan, atau
+                        pembayaran.
+                    </p>
+                </section>
+            )}
             <section className="panel p-5">
                 <h2 className="mb-3 font-semibold">PO sumber</h2>
                 <ul className="space-y-3">

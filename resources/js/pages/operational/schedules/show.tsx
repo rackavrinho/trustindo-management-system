@@ -17,6 +17,20 @@ type Schedule = {
     status: 'draft';
     created_by: string | null;
     created_at: string;
+    deliveryNotes: {
+        id: number;
+        delivery_uuid: string;
+        delivery_date: string;
+        status: string;
+    }[];
+    canViewDeliveryNotes: boolean;
+    canCreateDeliveryNote: boolean;
+    quotation: {
+        id: number;
+        quotation_uuid: string;
+        title: string | null;
+        customer_id: number;
+    } | null;
 };
 
 function formatScheduledAt(value: string): string {
@@ -37,6 +51,12 @@ export default function OperationalScheduleShow({
         [
             'Customer',
             `${schedule.customer.customer_code ? `${schedule.customer.customer_code} — ` : ''}${schedule.customer.name}`,
+        ],
+        [
+            'Quotation Trucking',
+            schedule.quotation
+                ? `${schedule.quotation.quotation_uuid}${schedule.quotation.title ? ` — ${schedule.quotation.title}` : ''}`
+                : '—',
         ],
         [
             'Unit',
@@ -74,6 +94,63 @@ export default function OperationalScheduleShow({
                     </div>
                 ))}
             </section>
+            {schedule.canViewDeliveryNotes && (
+                <section className="panel space-y-4 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 className="font-semibold">
+                                Surat Jalan Customer
+                            </h2>
+                            <p className="text-sm text-muted-foreground">
+                                Catatan dibuat terpisah dan tidak mengubah
+                                status Schedule atau Quotation.
+                            </p>
+                        </div>
+                        {schedule.canCreateDeliveryNote && (
+                            <Button asChild>
+                                <Link
+                                    href={`/operational/delivery-notes/create?schedule=${schedule.id}`}
+                                >
+                                    Catat Surat Jalan
+                                </Link>
+                            </Button>
+                        )}
+                    </div>
+                    {schedule.deliveryNotes.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                            Belum ada Surat Jalan yang merujuk Schedule ini.
+                        </p>
+                    ) : (
+                        <ul className="divide-y divide-divider">
+                            {schedule.deliveryNotes.map((note) => (
+                                <li
+                                    key={note.id}
+                                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                                >
+                                    <div>
+                                        <p className="font-medium">
+                                            {note.delivery_uuid}
+                                        </p>
+                                        <p className="text-sm text-muted-foreground">
+                                            {new Date(
+                                                note.delivery_date,
+                                            ).toLocaleDateString('id-ID')}{' '}
+                                            · {note.status}
+                                        </p>
+                                    </div>
+                                    <Button asChild variant="outline" size="sm">
+                                        <Link
+                                            href={`/operational/delivery-notes/${note.id}`}
+                                        >
+                                            Lihat detail
+                                        </Link>
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </section>
+            )}
         </div>
     );
 }

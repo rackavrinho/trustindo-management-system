@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\OperationalSchedule;
+use App\Models\Quotation;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -23,6 +24,33 @@ class OperationalScheduleAuthorization
     {
         return $this->hasAccess($user, 'operational_schedules.create')
             && $this->fleetUnitAuthorization->canViewAny($user);
+    }
+
+    public function canReferenceQuotation(User $user): bool
+    {
+        return $this->canCreate($user) && $this->hasAccess($user, 'operational_schedules.quotation_reference');
+    }
+
+    public function canViewOperationalDeliveryNotes(User $user): bool
+    {
+        return $this->hasAccess($user, 'operational_schedules.view')
+            && $this->hasAccess($user, 'operational_delivery_notes.view');
+    }
+
+    public function canCreateOperationalDeliveryNotes(User $user): bool
+    {
+        return $this->canViewOperationalDeliveryNotes($user)
+            && $this->hasAccess($user, 'operational_delivery_notes.create');
+    }
+
+    /** @return Builder<Quotation> */
+    public function quotationReferenceQuery(User $user): Builder
+    {
+        return Quotation::query()
+            ->where('status', 'released')
+            ->whereNotNull('trucking_calculation_id')
+            ->whereNull('trading_calculation_id')
+            ->when(! $this->canReferenceQuotation($user), fn (Builder $query) => $query->whereRaw('1 = 0'));
     }
 
     public function canView(User $user, OperationalSchedule $schedule): bool

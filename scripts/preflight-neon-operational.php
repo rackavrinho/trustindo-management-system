@@ -173,6 +173,8 @@ if (($identity['db'] ?? null) !== 'neondb' || ($identity['role'] ?? null) !== $u
 $files = array_map('basename', glob($root.'/database/migrations/*.php') ?: []);
 $available = array_map(static fn (string $file): string => substr($file, 0, -4), $files);
 $tables = $pdo->query('SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = current_schema()')->fetchAll(PDO::FETCH_COLUMN);
+$columnRows = $pdo->query('SELECT c.relname AS table_name, a.attname AS column_name FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND a.attnum > 0 AND NOT a.attisdropped')->fetchAll(PDO::FETCH_ASSOC);
+$columns = array_map(static fn (array $row): string => $row['table_name'].'.'.$row['column_name'], $columnRows);
 if (! in_array('migrations', $tables, true)) {
     $abort('Laravel migrations repository is missing; this is not an incremental target.');
 }
@@ -180,13 +182,13 @@ $applied = $pdo->query('SELECT migration FROM migrations ORDER BY migration')->f
 
 try {
     $pending = NeonOperationalMigrationPlan::pending($available, $applied);
-    NeonOperationalMigrationPlan::assertSchemaState($applied, $tables);
+    NeonOperationalMigrationPlan::assertSchemaState($applied, $tables, $columns);
 } catch (Throwable $exception) {
     $abort($exception->getMessage());
 }
 
 fwrite(STDOUT, 'Database identity PASS: neondb / role '.($identity['role'] ?? 'unknown')."; host is a direct Neon endpoint.\n");
-fwrite(STDOUT, 'Applied target migrations: '.count(array_intersect(NeonOperationalMigrationPlan::MIGRATIONS, $applied))."/2\n");
+fwrite(STDOUT, 'Applied target migrations: '.count(array_intersect(NeonOperationalMigrationPlan::MIGRATIONS, $applied)).'/'.count(NeonOperationalMigrationPlan::MIGRATIONS)."\n");
 fwrite(STDOUT, 'Pending migrations: '.($pending === [] ? 'none' : implode(', ', $pending))."\n");
 if (! $apply) {
     fwrite(STDOUT, "READ-ONLY PREFLIGHT PASS; no database writes were performed.\n");
@@ -207,8 +209,10 @@ try {
 
     $applied = $pdo->query('SELECT migration FROM migrations ORDER BY migration')->fetchAll(PDO::FETCH_COLUMN);
     $tables = $pdo->query('SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = current_schema()')->fetchAll(PDO::FETCH_COLUMN);
+    $columnRows = $pdo->query('SELECT c.relname AS table_name, a.attname AS column_name FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND a.attnum > 0 AND NOT a.attisdropped')->fetchAll(PDO::FETCH_ASSOC);
+    $columns = array_map(static fn (array $row): string => $row['table_name'].'.'.$row['column_name'], $columnRows);
     $pending = NeonOperationalMigrationPlan::pending($available, $applied);
-    NeonOperationalMigrationPlan::assertSchemaState($applied, $tables);
+    NeonOperationalMigrationPlan::assertSchemaState($applied, $tables, $columns);
 
     if ($pending === []) {
         fwrite(STDOUT, "Nothing to migrate after locked recheck.\n");
@@ -267,8 +271,10 @@ try {
 
     $appliedAfter = $pdo->query('SELECT migration FROM migrations ORDER BY migration')->fetchAll(PDO::FETCH_COLUMN);
     $tablesAfter = $pdo->query('SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = current_schema()')->fetchAll(PDO::FETCH_COLUMN);
+    $columnRowsAfter = $pdo->query('SELECT c.relname AS table_name, a.attname AS column_name FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema() AND a.attnum > 0 AND NOT a.attisdropped')->fetchAll(PDO::FETCH_ASSOC);
+    $columnsAfter = array_map(static fn (array $row): string => $row['table_name'].'.'.$row['column_name'], $columnRowsAfter);
     $stillPending = NeonOperationalMigrationPlan::pending($available, $appliedAfter);
-    NeonOperationalMigrationPlan::assertSchemaState($appliedAfter, $tablesAfter);
+    NeonOperationalMigrationPlan::assertSchemaState($appliedAfter, $tablesAfter, $columnsAfter);
     if ($stillPending !== []) {
         throw new RuntimeException('Post-migration verification found target migrations still pending.');
     }

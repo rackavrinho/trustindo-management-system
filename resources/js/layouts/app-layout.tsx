@@ -195,6 +195,12 @@ const operationalNavigation: NestedSidebarItem = {
                     href: '/operational/schedules',
                 },
                 {
+                    id: 'operational-reconciliations',
+                    label: 'Rekonsil Operasional',
+                    icon: ClipboardList,
+                    href: '/operational/reconciliations',
+                },
+                {
                     id: 'fleet-monitoring',
                     label: 'Monitoring Armada',
                     icon: Truck,
@@ -317,6 +323,11 @@ function filterOperationalNavigation(
     if (
         item.id === 'operational-schedules' &&
         !auth.canViewOperationalSchedules
+    )
+        return null;
+    if (
+        item.id === 'operational-reconciliations' &&
+        !auth.canViewOperationalReconciliations
     )
         return null;
     if (item.id === 'fleet-monitoring' && !auth.canViewOperationalMonitoring)
