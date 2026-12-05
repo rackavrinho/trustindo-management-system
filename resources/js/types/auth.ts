@@ -41,6 +41,9 @@ export type Auth = {
     canViewGoodsReceipts: boolean;
     canViewReconciliation: boolean;
     canAccessHrga: boolean;
+    canAccessQms: boolean;
+    canViewInternalAudits: boolean;
+    canViewProblemRecords: boolean;
     canViewEmployees: boolean;
     canViewAttendance: boolean;
     canViewLeave: boolean;

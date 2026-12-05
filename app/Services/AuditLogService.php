@@ -15,10 +15,12 @@ use App\Models\EmployeeAttendanceRecord;
 use App\Models\EmployeeLeaveRecord;
 use App\Models\EmployeeTrainingRecord;
 use App\Models\FleetUnit;
+use App\Models\InternalAudit;
 use App\Models\MedicalAdministrationRecord;
 use App\Models\OperationalReconciliation;
 use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
+use App\Models\ProblemRecord;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\ServiceCompletionRecord;
@@ -39,6 +41,82 @@ use InvalidArgumentException;
 
 class AuditLogService
 {
+    /** @param list<string> $changedFields */
+    public function recordProblemRecordAction(
+        ProblemRecord $subject,
+        User $actor,
+        string $action,
+        array $changedFields = [],
+        ?Request $request = null,
+        ?string $oldStatus = null,
+        ?string $newStatus = null,
+    ): AuditLog {
+        if (! $subject->exists || ! in_array($action, ['created', 'updated', 'status_changed'], true)) {
+            throw new InvalidArgumentException('Unsupported action or unsaved Problem Record subject.');
+        }
+
+        $oldValues = [];
+        $newValues = ['problem_record_id' => $subject->getKey()];
+        if ($action === 'status_changed') {
+            if ($oldStatus === null || $newStatus === null) {
+                throw new InvalidArgumentException('Status audit requires previous and current status.');
+            }
+            $oldValues = ['status' => $oldStatus];
+            $newValues['status'] = $newStatus;
+        } else {
+            $newValues['changed_fields'] = array_values(array_unique($changedFields));
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'problem_record.'.$action,
+            'old_values' => $oldValues,
+            'new_values' => $newValues,
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** @param list<string> $changedFields */
+    public function recordInternalAuditAction(
+        InternalAudit $subject,
+        User $actor,
+        string $action,
+        array $changedFields = [],
+        ?Request $request = null,
+        ?string $oldStatus = null,
+        ?string $newStatus = null,
+    ): AuditLog {
+        if (! $subject->exists || ! in_array($action, ['created', 'updated', 'status_changed'], true)) {
+            throw new InvalidArgumentException('Unsupported action or unsaved Internal Audit subject.');
+        }
+
+        $oldValues = [];
+        $newValues = ['internal_audit_id' => $subject->getKey()];
+        if ($action === 'status_changed') {
+            if ($oldStatus === null || $newStatus === null) {
+                throw new InvalidArgumentException('Status audit requires previous and current status.');
+            }
+            $oldValues = ['status' => $oldStatus];
+            $newValues['status'] = $newStatus;
+        } else {
+            $newValues['changed_fields'] = array_values(array_unique($changedFields));
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'internal_audit.'.$action,
+            'old_values' => $oldValues,
+            'new_values' => $newValues,
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
     /**
      * @param  array<string, mixed>  $oldValues
      * @param  array<string, mixed>  $newValues

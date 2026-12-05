@@ -46,6 +46,41 @@ export function getPageBreadcrumbs(
         return [workspace, page('AI Manager', '/ai')];
     }
 
+    if (pathname === '/qms') {
+        return [workspace, page('QMS', '/qms')];
+    }
+
+    if (pathname.startsWith('/qms/internal-audits')) {
+        const base = [
+            workspace,
+            page('QMS', '/qms'),
+            page('Internal Audit', '/qms/internal-audits'),
+        ];
+        if (pathname.endsWith('/create'))
+            return [...base, page('Tambah data', pathname)];
+        if (/^\/qms\/internal-audits\/\d+\/edit$/.test(pathname))
+            return [...base, page('Edit audit', pathname)];
+        if (/^\/qms\/internal-audits\/\d+$/.test(pathname))
+            return [...base, page('Detail audit', pathname)];
+
+        return base;
+    }
+
+    if (pathname.startsWith('/qms/problem-records')) {
+        const base = [
+            workspace,
+            page('QMS', '/qms'),
+            page('Problem Record', '/qms/problem-records'),
+        ];
+        if (pathname.endsWith('/create'))
+            return [...base, page('Tambah data', pathname)];
+        if (/^\/qms\/problem-records\/\d+\/edit$/.test(pathname))
+            return [...base, page('Edit problem record', pathname)];
+        if (/^\/qms\/problem-records\/\d+$/.test(pathname))
+            return [...base, page('Detail problem record', pathname)];
+        return base;
+    }
+
     if (pathname === '/purchasing/suppliers') {
         return [
             workspace,

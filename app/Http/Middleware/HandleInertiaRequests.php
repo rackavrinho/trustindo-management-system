@@ -15,10 +15,12 @@ use App\Models\EmployeeAttendanceRecord;
 use App\Models\EmployeeLeaveRecord;
 use App\Models\EmployeeTrainingRecord;
 use App\Models\FleetUnit;
+use App\Models\InternalAudit;
 use App\Models\MedicalAdministrationRecord;
 use App\Models\OperationalReconciliation;
 use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
+use App\Models\ProblemRecord;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\ServiceCompletionRecord;
@@ -132,6 +134,9 @@ class HandleInertiaRequests extends Middleware
                 'canViewGoodsReceipts' => $request->user()?->can('viewAny', VendorGoodsReceipt::class) ?? false,
                 'canViewReconciliation' => $request->user()?->can('viewAny', BankMovementReference::class) ?? false,
                 'canAccessHrga' => $request->user()?->hasPermission('hr_ga.access') ?? false,
+                'canAccessQms' => $request->user()?->hasPermission('qms.access') ?? false,
+                'canViewInternalAudits' => $request->user()?->can('viewAny', InternalAudit::class) ?? false,
+                'canViewProblemRecords' => $request->user()?->can('viewAny', ProblemRecord::class) ?? false,
                 'canViewEmployees' => $request->user()?->can('viewAny', Employee::class) ?? false,
                 'canViewAttendance' => $request->user()?->can('viewAny', EmployeeAttendanceRecord::class) ?? false,
                 'canViewLeave' => $request->user()?->can('viewAny', EmployeeLeaveRecord::class) ?? false,

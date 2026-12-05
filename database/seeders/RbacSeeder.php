@@ -562,6 +562,72 @@ class RbacSeeder extends Seeder
                     'module' => 'customer_invoices',
                     'description' => 'Memilih referensi Rekonsil Operational yang sesuai Customer pada draft Invoice',
                 ],
+                [
+                    'name' => 'Access QMS',
+                    'slug' => 'qms.access',
+                    'module' => 'qms',
+                    'description' => 'Mengakses area QMS yang telah diberikan melalui Role',
+                ],
+                [
+                    'name' => 'View Internal Audits',
+                    'slug' => 'internal_audits.view',
+                    'module' => 'qms',
+                    'description' => 'Melihat Internal Audit dalam cakupan department yang diizinkan',
+                ],
+                [
+                    'name' => 'Create Internal Audits',
+                    'slug' => 'internal_audits.create',
+                    'module' => 'qms',
+                    'description' => 'Mencatat Internal Audit dalam cakupan department yang diizinkan',
+                ],
+                [
+                    'name' => 'Update Internal Audits',
+                    'slug' => 'internal_audits.update',
+                    'module' => 'qms',
+                    'description' => 'Memperbarui data administratif Internal Audit yang diizinkan',
+                ],
+                [
+                    'name' => 'Change Internal Audit Status',
+                    'slug' => 'internal_audits.change_status',
+                    'module' => 'qms',
+                    'description' => 'Mengubah status administratif Internal Audit secara manual',
+                ],
+                [
+                    'name' => 'Access Internal Audits Across Departments',
+                    'slug' => 'internal_audits.cross_department',
+                    'module' => 'qms',
+                    'description' => 'Melihat dan mengelola Internal Audit lintas department dengan grant eksplisit',
+                ],
+                [
+                    'name' => 'View Problem Records',
+                    'slug' => 'problem_records.view',
+                    'module' => 'qms',
+                    'description' => 'Melihat Problem Record dalam cakupan department yang diizinkan',
+                ],
+                [
+                    'name' => 'Create Problem Records',
+                    'slug' => 'problem_records.create',
+                    'module' => 'qms',
+                    'description' => 'Mencatat Problem Record dalam cakupan department yang diizinkan',
+                ],
+                [
+                    'name' => 'Update Problem Records',
+                    'slug' => 'problem_records.update',
+                    'module' => 'qms',
+                    'description' => 'Memperbarui data administratif Problem Record',
+                ],
+                [
+                    'name' => 'Change Problem Record Status',
+                    'slug' => 'problem_records.change_status',
+                    'module' => 'qms',
+                    'description' => 'Mengubah status administratif Problem Record secara manual',
+                ],
+                [
+                    'name' => 'Access Problem Records Across Departments',
+                    'slug' => 'problem_records.cross_department',
+                    'module' => 'qms',
+                    'description' => 'Melihat dan mengelola Problem Record lintas department dengan grant eksplisit',
+                ],
             ];
 
             $superAdminDefaultPermissionIds = [];
@@ -655,7 +721,7 @@ class RbacSeeder extends Seeder
                     $data
                 );
 
-                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations', 'hr_ga'], true)
+                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations', 'hr_ga', 'qms'], true)
                     || in_array($data['slug'], $superAdminSalesPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminAccountingPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminPurchasingPermissionSlugs, true)

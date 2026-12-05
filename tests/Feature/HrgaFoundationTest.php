@@ -64,7 +64,9 @@ it('does not grant HRGA access from a Super Admin role name alone', function ():
     $this->actingAs($user)->get(route('hr-ga.index'))->assertForbidden();
 });
 
-it('enables HRGA module restriction without enabling QMS', function (): void {
+it('enables HRGA and QMS module restrictions independently', function (): void {
     expect(config('module_access.modules.hr_ga.available'))->toBeTrue()
-        ->and(config('module_access.modules.qms.available'))->toBeFalse();
+        ->and(config('module_access.modules.qms.available'))->toBeTrue()
+        ->and(config('module_access.permission_modules')['hr_ga.access'])->toBe('hr_ga')
+        ->and(config('module_access.permission_modules')['qms.access'])->toBe('qms');
 });

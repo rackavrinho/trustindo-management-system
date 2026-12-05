@@ -46,6 +46,27 @@ const departments = [
     { label: 'Accounting', icon: Calculator },
     { label: 'QMS', icon: ShieldCheck },
 ];
+const qmsNavigation: NestedSidebarItem = {
+    id: 'qms',
+    label: 'QMS',
+    icon: ShieldCheck,
+    href: '/qms',
+    children: [
+        {
+            id: 'qms-problem-records',
+            label: 'Problem Record',
+            icon: ClipboardList,
+            href: '/qms/problem-records',
+        },
+        {
+            id: 'qms-internal-audits',
+            label: 'Internal Audit',
+            icon: ClipboardList,
+            href: '/qms/internal-audits',
+            status: 'Belum tersedia',
+        },
+    ],
+};
 const salesNavigation: NestedSidebarItem = {
     id: 'sales-marketing',
     label: 'Sales & Marketing',
@@ -542,6 +563,22 @@ export default function AppLayout({
                   ),
           }
         : null;
+    const visibleQmsNavigation = auth.canAccessQms
+        ? {
+              ...qmsNavigation,
+              children: qmsNavigation.children
+                  ?.filter(
+                      (item) =>
+                          item.id !== 'qms-internal-audits' ||
+                          auth.canViewInternalAudits,
+                  )
+                  .filter(
+                      (item) =>
+                          item.id !== 'qms-problem-records' ||
+                          auth.canViewProblemRecords,
+                  ),
+          }
+        : null;
     const breadcrumbs = getPageBreadcrumbs(pathname, query, page.props);
     return (
         <div className="min-h-svh min-w-0 bg-background text-foreground transition-colors duration-150">
@@ -670,7 +707,15 @@ export default function AppLayout({
                                 collapsed={isSidebarCollapsed}
                                 onNavigate={() => setOpen(false)}
                             />
-                        ) : label === 'HR & GA' ? null : (
+                        ) : label === 'HR & GA' ? null : label === 'QMS' &&
+                          visibleQmsNavigation ? (
+                            <NestedSidebarNav
+                                key={label}
+                                item={visibleQmsNavigation}
+                                collapsed={isSidebarCollapsed}
+                                onNavigate={() => setOpen(false)}
+                            />
+                        ) : label === 'QMS' ? null : (
                             <button
                                 key={label}
                                 type="button"

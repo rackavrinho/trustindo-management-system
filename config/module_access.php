@@ -39,8 +39,8 @@ return [
         ],
         'qms' => [
             'label' => 'QMS',
-            'description' => 'Pembatas akses modul belum tersedia.',
-            'available' => false,
+            'description' => 'Membatasi permission QMS yang telah diberikan melalui Role.',
+            'available' => true,
         ],
         'settings' => [
             'label' => 'Settings',
@@ -117,5 +117,16 @@ return [
         'company_assets.assign' => 'hr_ga',
         'company_assets.deactivate' => 'hr_ga',
         'company_assets.reactivate' => 'hr_ga',
+        'qms.access' => 'qms',
+        'internal_audits.view' => 'qms',
+        'internal_audits.create' => 'qms',
+        'internal_audits.update' => 'qms',
+        'internal_audits.change_status' => 'qms',
+        'internal_audits.cross_department' => 'qms',
+        'problem_records.view' => 'qms',
+        'problem_records.create' => 'qms',
+        'problem_records.update' => 'qms',
+        'problem_records.change_status' => 'qms',
+        'problem_records.cross_department' => 'qms',
     ],
 ];

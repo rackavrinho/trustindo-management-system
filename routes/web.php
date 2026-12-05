@@ -17,12 +17,15 @@ use App\Http\Controllers\HrgaFoundationController;
 use App\Http\Controllers\HrgaLeaveController;
 use App\Http\Controllers\HrgaMedicalController;
 use App\Http\Controllers\HrgaTrainingController;
+use App\Http\Controllers\InternalAuditController;
 use App\Http\Controllers\OperationalMonitoringController;
 use App\Http\Controllers\OperationalReconciliationController;
 use App\Http\Controllers\OperationalScheduleController;
 use App\Http\Controllers\PaymentRequestController;
+use App\Http\Controllers\ProblemRecordController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\PurchasingVendorInvoiceController;
+use App\Http\Controllers\QmsFoundationController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\ServiceCompletionController;
 use App\Http\Controllers\SupplierController;
@@ -40,6 +43,25 @@ use Illuminate\Support\Facades\Route;
 Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth', 'verified'])->group(function () {
+    Route::get('qms', [QmsFoundationController::class, 'index'])->name('qms.index');
+    Route::prefix('qms/internal-audits')->name('qms.internal-audits.')->group(function (): void {
+        Route::get('/', [InternalAuditController::class, 'index'])->name('index');
+        Route::get('/create', [InternalAuditController::class, 'create'])->name('create');
+        Route::post('/', [InternalAuditController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{internalAudit}/edit', [InternalAuditController::class, 'edit'])->whereNumber('internalAudit')->name('edit');
+        Route::put('/{internalAudit}', [InternalAuditController::class, 'update'])->whereNumber('internalAudit')->middleware('throttle:10,1')->name('update');
+        Route::patch('/{internalAudit}/status', [InternalAuditController::class, 'changeStatus'])->whereNumber('internalAudit')->middleware('throttle:10,1')->name('change-status');
+        Route::get('/{internalAudit}', [InternalAuditController::class, 'show'])->whereNumber('internalAudit')->name('show');
+    });
+    Route::prefix('qms/problem-records')->name('qms.problem-records.')->group(function (): void {
+        Route::get('/', [ProblemRecordController::class, 'index'])->name('index');
+        Route::get('/create', [ProblemRecordController::class, 'create'])->name('create');
+        Route::post('/', [ProblemRecordController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{problemRecord}/edit', [ProblemRecordController::class, 'edit'])->whereNumber('problemRecord')->name('edit');
+        Route::put('/{problemRecord}', [ProblemRecordController::class, 'update'])->whereNumber('problemRecord')->middleware('throttle:10,1')->name('update');
+        Route::patch('/{problemRecord}/status', [ProblemRecordController::class, 'changeStatus'])->whereNumber('problemRecord')->middleware('throttle:10,1')->name('change-status');
+        Route::get('/{problemRecord}', [ProblemRecordController::class, 'show'])->whereNumber('problemRecord')->name('show');
+    });
     Route::get('hr-ga', [HrgaFoundationController::class, 'index'])->name('hr-ga.index');
     Route::prefix('hr-ga/employees')->name('hr-ga.employees.')->group(function (): void {
         Route::get('/', [HrgaEmployeeController::class, 'index'])->name('index');

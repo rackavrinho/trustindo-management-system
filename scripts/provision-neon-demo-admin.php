@@ -44,8 +44,8 @@ foreach ($permissionMatches as $permissionMatch) {
 if (count($permissionRows) < 1) {
     $abort('No permission definitions were found in RbacSeeder.');
 }
-if (count($permissionMatches) !== 89 || count($permissionRows) !== 89) {
-    $abort('Expected exactly 89 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
+if (count($permissionMatches) !== 100 || count($permissionRows) !== 100) {
+    $abort('Expected exactly 100 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
 }
 $excludedModules = [];
 preg_match_all("/'([^']+)'/", $excludedBlock[1], $excludedMatches);

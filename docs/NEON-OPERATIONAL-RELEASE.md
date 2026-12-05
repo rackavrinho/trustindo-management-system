@@ -2,7 +2,7 @@
 
 This procedure prepares the six additive Operational migrations and the eleven Operational RBAC permissions for an already-migrated Neon Production database. It does not run automatically during a Vercel build or container startup.
 
-This procedure remains restricted to its reviewed Operational allowlist and RBAC slice. It does not provision HR & GA permissions or apply the Phase 5D/5E/5F/5G Employee, Attendance, Leave, Training, Medical, Company Asset, or module-access migrations; it must not be used as deployment authorization for HR & GA.
+This procedure remains restricted to its reviewed Operational allowlist and RBAC slice. It does not provision HR & GA or QMS permissions or apply the Phase 5D/5E/5F/5G Employee, Attendance, Leave, Training, Medical, Company Asset, module-access, or Phase 6C/6D QMS domain migrations; it must not be used as deployment authorization for HR & GA or QMS. QMS migrations remain outside the six-migration Operational allowlist and require a separately reviewed deployment path.
 
 ## Guarded tools
 

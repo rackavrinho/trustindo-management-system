@@ -43,6 +43,10 @@ export function statusLabel(status: string): string {
                 approved: 'Disetujui',
                 revision_required: 'Perlu Revisi',
                 calculated: 'Dihitung',
+                scheduled: 'Terjadwal',
+                open: 'Terbuka',
+                in_progress: 'Berjalan',
+                completed: 'Selesai',
             } as Record<string, string>
         )[status] ?? status
     );
