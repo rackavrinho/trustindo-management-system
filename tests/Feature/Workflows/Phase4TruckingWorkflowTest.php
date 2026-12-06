@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
@@ -64,6 +65,11 @@ it('connects a released Trucking Quotation to Schedule, Operational Delivery Not
     $quotation = Quotation::query()->where('created_by', $sales->id)->firstOrFail();
     $this->actingAs($sales)->post(route('sales.quotations.release', $quotation))->assertRedirect();
     $quotation->refresh();
+    expect($quotation->status)->toBe('released')
+        ->and($quotation->released_by)->toBe($sales->id)
+        ->and($quotation->released_at)->not->toBeNull()
+        ->and(AuditLog::query()->where('action', 'quotation.released')->where('actor_id', $sales->id)->where('subject_id', $quotation->id)->exists())->toBeTrue()
+        ->and(CustomerPurchaseOrder::query()->count())->toBe(0);
 
     $unit = FleetUnit::query()->create([
         'unit_code' => 'P4CTK-'.Str::upper(Str::random(6)), 'license_plate' => 'B '.random_int(1000, 9999).' '.Str::upper(Str::random(3)),
@@ -74,7 +80,11 @@ it('connects a released Trucking Quotation to Schedule, Operational Delivery Not
         'fleet_unit_id' => $unit->id, 'driver_name' => 'Schedule Driver', 'route_description' => 'Planned route',
     ])->assertRedirect();
     $schedule = OperationalSchedule::query()->where('created_by', $operations->id)->firstOrFail();
-    expect(Schema::hasColumn('operational_schedules', 'customer_purchase_order_id'))->toBeFalse();
+    expect(Schema::hasColumn('operational_schedules', 'customer_purchase_order_id'))->toBeFalse()
+        ->and($schedule->quotation_id)->toBe($quotation->id)
+        ->and($schedule->status)->toBe('draft')
+        ->and(CustomerPurchaseOrder::query()->count())->toBe(0)
+        ->and(AuditLog::query()->where('action', 'operational_schedule.created')->where('actor_id', $operations->id)->where('subject_id', $schedule->id)->whereJsonContains('new_values->quotation_id', $quotation->id)->exists())->toBeTrue();
 
     $this->actingAs($sales)->post(route('sales.customer-pos.store'), [
         'customer_id' => $customer->id, 'external_po_number' => 'P4C-TRUCKING-PO', 'po_date' => '2026-12-01',
@@ -89,12 +99,20 @@ it('connects a released Trucking Quotation to Schedule, Operational Delivery Not
         'driver_name' => 'Actual driver', 'notes' => 'Actual trip data',
     ])->assertRedirect();
     $deliveryNote = DeliveryNote::query()->where('operational_schedule_id', $schedule->id)->firstOrFail();
+    expect($deliveryNote->status)->toBe('recorded')
+        ->and($deliveryNote->customer_id)->toBe($customer->id)
+        ->and(AuditLog::query()->where('action', 'delivery_note.recorded')->where('actor_id', $operations->id)->where('subject_id', $deliveryNote->id)->whereJsonContains('new_values->operational_schedule_id', $schedule->id)->exists())->toBeTrue();
 
     $this->actingAs($operations)->post(route('operational.reconciliations.store'), ['delivery_note_ids' => [$deliveryNote->id]])->assertRedirect();
     $reconciliation = OperationalReconciliation::query()->where('customer_id', $customer->id)->firstOrFail();
+    expect($reconciliation->created_by)->toBe($operations->id)
+        ->and($reconciliation->deliveryNotes()->whereKey($deliveryNote->id)->exists())->toBeTrue()
+        ->and(AuditLog::query()->where('action', 'operational_reconciliation.recorded')->where('actor_id', $operations->id)->where('subject_id', $reconciliation->id)->whereJsonContains('new_values->delivery_note_ids', $deliveryNote->id)->exists())
+        ->and(CustomerInvoice::query()->count())->toBe(0);
     $this->actingAs($operations)->get(route('operational.reconciliations.show', $reconciliation))
         ->assertInertia(fn ($page) => $page->where('canPrintPreview', true));
-    $this->actingAs($operations)->get(route('operational.reconciliations.print-preview', $reconciliation))->assertOk();
+    $this->actingAs($operations)->get(route('operational.reconciliations.print-preview', $reconciliation))
+        ->assertOk()->assertHeader('Cache-Control', 'max-age=0, no-store, private');
 
     $invoiceBefore = CustomerInvoice::query()->count();
     $this->actingAs($sales)->post(route('sales.customer-invoices.store'), [
@@ -108,6 +126,7 @@ it('connects a released Trucking Quotation to Schedule, Operational Delivery Not
     $this->actingAs($sales)->get(route('sales.customer-invoices.trucking-print-preview', $invoice))->assertOk();
 
     expect($invoice->status)->toBe('draft')
+        ->and($invoice->created_by)->toBe($sales->id)
         ->and($invoice->total_amount)->toBe($customerPo->order_amount)
         ->and($invoice->currency)->toBe($customerPo->currency)
         ->and($invoice->purchaseOrders->modelKeys())->toBe([$customerPo->id])
@@ -116,5 +135,6 @@ it('connects a released Trucking Quotation to Schedule, Operational Delivery Not
         ->and($schedule->quotation()->is($quotation))->toBeTrue()
         ->and($customerPo->quotations()->whereKey($quotation->id)->exists())->toBeTrue()
         ->and(OperationalSchedule::query()->where('quotation_id', $quotation->id)->count())->toBe(1)
-        ->and(CustomerInvoice::query()->count())->toBe($invoiceBefore + 1);
+        ->and(CustomerInvoice::query()->count())->toBe($invoiceBefore + 1)
+        ->and(AuditLog::query()->where('action', 'customer_invoice.draft_created')->where('actor_id', $sales->id)->where('subject_id', $invoice->id)->whereJsonContains('new_values->operational_reconciliation_ids', $reconciliation->id)->exists())->toBeTrue();
 });
