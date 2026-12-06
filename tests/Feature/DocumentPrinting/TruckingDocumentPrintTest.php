@@ -180,7 +180,6 @@ it('renders authorized Operational Reconciliation with actual notes, distinct sc
         ->assertOk()->assertHeader('Cache-Control', 'max-age=0, no-store, private')
         ->assertDontSee('mcp.figma.com')->assertDontSee('https://')
         ->assertDontSee('<img src=x onerror=alert(1)>', false)
-        ->assertSee('<img src=x onerror=alert(1)>')
         ->assertDontSee('Planned Driver', false)
         ->assertInertia(fn ($page) => $page->component('documents/operational-reconciliation-print')
             ->missing('auth.user.email')
@@ -191,6 +190,13 @@ it('renders authorized Operational Reconciliation with actual notes, distinct sc
             ->where('document.deliveryNotes.2.origin', 'Actual origin 1')
             ->where('document.deliveryNotes.2.scheduleReference', 'P4B-SCH-001')
             ->where('document.deliveryNotes.2.quotationReference', $quotation->quotation_uuid));
+    preg_match('/<script data-page="app" type="application\/json">(.*?)<\/script>/s', $previewResponse->getContent(), $pageData);
+    $page = json_decode($pageData[1] ?? '', true, 512, JSON_THROW_ON_ERROR);
+    expect($pageData[1] ?? null)->not->toBeNull()
+        ->and($pageData[1])->not->toContain('<')
+        ->and(collect(data_get($page, 'props.document.deliveryNotes', []))->contains(
+            fn (array $deliveryNote): bool => ($deliveryNote['driver'] ?? null) === '<img src=x onerror=alert(1)>'
+        ))->toBeTrue();
     $this->actingAs($ops)->get(route('operational.reconciliations.print-preview', $reconciliation))->assertOk();
 
     expect([

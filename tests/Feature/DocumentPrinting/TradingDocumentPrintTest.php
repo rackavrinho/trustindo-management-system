@@ -130,7 +130,6 @@ it('renders an authorized Trading delivery note from snapshots and does not muta
         ->assertDontSee('mcp.figma.com')
         ->assertDontSee('https://')
         ->assertDontSee('<img src=x onerror=alert(1)>', false)
-        ->assertSee('<img src=x onerror=alert(1)>')
         ->assertInertia(fn ($page) => $page->component('documents/sales-delivery-note-print')
             ->missing('auth.user.email')
             ->missing('auth.canViewCustomerPos')
@@ -142,6 +141,11 @@ it('renders an authorized Trading delivery note from snapshots and does not muta
             ->where('document.driver', 'Snapshot driver')
             ->where('document.notes', '<img src=x onerror=alert(1)>')
             ->where('document.items.0.quantity', '2.5000'));
+    preg_match('/<script data-page="app" type="application\/json">(.*?)<\/script>/s', $previewResponse->getContent(), $pageData);
+    expect($pageData[1] ?? null)->not->toBeNull()
+        ->and($pageData[1])->not->toContain('<')
+        ->and(data_get(json_decode($pageData[1], true, 512, JSON_THROW_ON_ERROR), 'props.document.notes'))
+        ->toBe('<img src=x onerror=alert(1)>');
     $this->actingAs($user)->get(route('sales.delivery-notes.print-preview', $note))->assertOk();
 
     expect([$note->fresh()->status, $note->fresh()->delivery_snapshot, $note->items()->count(), DB::table('audit_logs')->count()])->toBe($before);
