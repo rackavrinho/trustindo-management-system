@@ -764,6 +764,20 @@ class AuditLogService
         ]);
     }
 
+    /** @param list<int> $purchaseRequestIds */
+    public function recordPaymentRequestPurchaseRequestsReferenced(PaymentRequest $subject, array $purchaseRequestIds, User $actor, ?Request $request = null): AuditLog
+    {
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'payment_request.purchase_requests_referenced',
+            'new_values' => ['purchase_request_ids' => $purchaseRequestIds],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
     /** Record a Vendor Quotation draft without auditing its quoted amount or notes. */
     public function recordVendorQuotationDraftCreated(VendorQuotation $subject, User $actor, ?Request $request = null): AuditLog
     {
@@ -874,6 +888,7 @@ class AuditLogService
                 'receipt_uuid' => $subject->receipt_uuid,
                 'vendor_purchase_order_id' => $subject->vendor_purchase_order_id,
                 'purchase_order_uuid' => $subject->purchase_order_uuid_snapshot,
+                'department_id' => $subject->department_id,
                 'item_count' => $itemCount,
                 'status' => $subject->status,
             ],

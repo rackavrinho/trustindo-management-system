@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Models\VendorPurchaseOrder;
 use App\Models\VendorQuotation;
 use App\Services\CustomerPurchaseOrderReferenceAuthorization;
-use App\Services\SupplierAuthorization;
 use App\Services\VendorPurchaseOrderAuthorization;
 use App\Services\VendorPurchaseOrderService;
 use App\Services\VendorQuotationAuthorization;
@@ -51,9 +50,9 @@ class VendorPurchaseOrderController extends Controller
 
     public function create(
         Request $request,
-        SupplierAuthorization $supplierAuthorization,
         VendorQuotationAuthorization $quotationAuthorization,
         CustomerPurchaseOrderReferenceAuthorization $customerPoAuthorization,
+        VendorPurchaseOrderAuthorization $authorization,
     ): Response {
         Gate::authorize('create', VendorPurchaseOrder::class);
         $actor = $request->user();
@@ -61,7 +60,7 @@ class VendorPurchaseOrderController extends Controller
             abort(401);
         }
 
-        $suppliers = $supplierAuthorization->visibleQuery($actor)->orderBy('name')->get(['id', 'name']);
+        $suppliers = $authorization->selectableSuppliersForCreate($actor)->orderBy('name')->get(['id', 'name']);
         $vendorQuotations = $actor->can('viewAny', VendorQuotation::class)
             ? $quotationAuthorization->visibleQuery($actor)
                 ->select(['id', 'supplier_id', 'supplier_name_snapshot', 'vendor_reference_number', 'quotation_date', 'currency'])
@@ -81,6 +80,12 @@ class VendorPurchaseOrderController extends Controller
             'vendorQuotations' => $vendorQuotations,
             'hasSuppliers' => $suppliers->isNotEmpty(),
             'customerPurchaseOrders' => $customerPurchaseOrders,
+            'departmentAssignmentRequired' => $authorization->requiresExplicitDepartment($actor),
+            'departments' => $authorization->selectableDepartments($actor)->map(fn ($department) => [
+                'id' => $department->id,
+                'name' => $department->name,
+                'code' => $department->code,
+            ])->values(),
         ]);
     }
 

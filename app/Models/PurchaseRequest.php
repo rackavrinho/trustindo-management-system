@@ -42,4 +42,10 @@ class PurchaseRequest extends Model
     {
         return $this->belongsToMany(CustomerPurchaseOrder::class, 'customer_purchase_order_purchase_request')->withTimestamps();
     }
+
+    /** @return BelongsToMany<PaymentRequest, $this> */
+    public function paymentRequests(): BelongsToMany
+    {
+        return $this->belongsToMany(PaymentRequest::class, 'payment_request_purchase_request')->withTimestamps();
+    }
 }

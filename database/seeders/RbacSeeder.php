@@ -239,6 +239,12 @@ class RbacSeeder extends Seeder
                     'description' => 'Membuat draft Purchase Order pada Purchasing',
                 ],
                 [
+                    'name' => 'Assign Department for Vendor Purchase Orders',
+                    'slug' => 'vendor_purchase_orders.assign_department',
+                    'module' => 'vendor_purchase_orders',
+                    'description' => 'Menetapkan Department Purchasing aktif saat membuat Vendor Purchase Order tanpa Department akun',
+                ],
+                [
                     'name' => 'Release Vendor Purchase Orders',
                     'slug' => 'vendor_purchase_orders.release',
                     'module' => 'vendor_purchase_orders',
@@ -261,6 +267,12 @@ class RbacSeeder extends Seeder
                     'slug' => 'goods_receipts.create',
                     'module' => 'goods_receipts',
                     'description' => 'Mencatat draft penerimaan sementara dari PO yang dapat diakses',
+                ],
+                [
+                    'name' => 'Assign Department for Goods Receipts',
+                    'slug' => 'goods_receipts.assign_department',
+                    'module' => 'goods_receipts',
+                    'description' => 'Menetapkan Department Purchasing aktif saat membuat Goods Receipt tanpa Department akun',
                 ],
                 [
                     'name' => 'View Own Payment Requests',

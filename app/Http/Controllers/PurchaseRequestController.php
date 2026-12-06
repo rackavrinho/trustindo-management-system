@@ -6,6 +6,7 @@ use App\Http\Requests\PurchaseRequests\StorePurchaseRequestRequest;
 use App\Models\PurchaseRequest;
 use App\Models\User;
 use App\Services\CustomerPurchaseOrderReferenceAuthorization;
+use App\Services\PaymentRequestAuthorization;
 use App\Services\PurchaseRequestAuthorization;
 use App\Services\PurchaseRequestService;
 use Illuminate\Http\RedirectResponse;
@@ -58,7 +59,7 @@ class PurchaseRequestController extends Controller
         return Inertia::render('accounting/purchase-requests/create', ['customerPurchaseOrders' => $customerPurchaseOrders]);
     }
 
-    public function show(PurchaseRequest $purchaseRequest, Request $request, CustomerPurchaseOrderReferenceAuthorization $referenceAuthorization): Response
+    public function show(PurchaseRequest $purchaseRequest, Request $request, CustomerPurchaseOrderReferenceAuthorization $referenceAuthorization, PaymentRequestAuthorization $paymentRequestAuthorization): Response
     {
         Gate::authorize('view', $purchaseRequest);
         $purchaseRequest->load(['requester:id,name', 'department:id,name,code', 'items']);
@@ -67,6 +68,11 @@ class PurchaseRequestController extends Controller
         if ($canViewReferences) {
             $purchaseRequest->load('customerPurchaseOrders:id,external_po_number,po_date,customer_snapshot');
         }
+        $paymentRequests = $actor instanceof User
+            ? $paymentRequestAuthorization->visibleQuery($actor)->where('status', 'draft')
+                ->whereHas('purchaseRequests', fn ($query) => $query->whereKey($purchaseRequest->getKey()))
+                ->orderBy('payment_requests.id')->get(['payment_requests.id', 'request_uuid', 'payment_purpose', 'amount', 'currency', 'status'])
+            : collect();
 
         return Inertia::render('accounting/purchase-requests/show', [
             'purchaseRequest' => $this->summary($purchaseRequest) + [
@@ -91,6 +97,15 @@ class PurchaseRequestController extends Controller
                     'po_date' => $purchaseOrder->getRawOriginal('po_date'),
                     'customer_name' => $referenceAuthorization->customerName($purchaseOrder),
                 ])->values() : [],
+                'payment_requests' => $paymentRequests->map(fn ($paymentRequest) => [
+                    'id' => $paymentRequest->id,
+                    'request_uuid' => $paymentRequest->request_uuid,
+                    'payment_purpose' => $paymentRequest->payment_purpose,
+                    'amount' => $paymentRequest->amount,
+                    'currency' => $paymentRequest->currency,
+                    'status' => $paymentRequest->status,
+                    'url' => route('accounting.payment-requests.show', $paymentRequest),
+                ])->values(),
             ],
         ]);
     }

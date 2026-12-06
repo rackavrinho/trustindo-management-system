@@ -46,6 +46,17 @@ it('allows only the planned Operational migrations and rejects any other pending
         operationalMigrationFiles(),
         [],
     ))->toThrow(RuntimeException::class, 'Unexpected migration(s) are pending');
+
+    $referenceMigration = '2026_12_05_130000_create_payment_request_purchase_request_pivot';
+    $available = [...operationalMigrationFiles(), $referenceMigration];
+    expect(NeonOperationalMigrationPlan::pending(
+        $available,
+        ['2026_11_13_150000_create_suppliers_table', $referenceMigration],
+    ))->toBe(NeonOperationalMigrationPlan::MIGRATIONS);
+    expect(fn () => NeonOperationalMigrationPlan::pending(
+        $available,
+        ['2026_11_13_150000_create_suppliers_table'],
+    ))->toThrow(RuntimeException::class, 'Unexpected migration(s) are pending');
 });
 
 it('rejects migration history and table states that could indicate partial manual changes', function () {
@@ -115,6 +126,11 @@ it('keeps Operational migration files aligned with the audited SHA-256 manifest'
         $filename = $migration.'.php';
         expect($hashes[$filename] ?? null)->toBe(hash_file('sha256', $root.'/database/migrations/'.$filename));
     }
+
+    foreach (glob($root.'/database/migrations/*.php') ?: [] as $migrationPath) {
+        $filename = basename($migrationPath);
+        expect($hashes[$filename] ?? null)->toBe(hash_file('sha256', $migrationPath));
+    }
 });
 
 it('adds only the operational permissions and grants while preserving existing rows and accounts', function () {
@@ -170,4 +186,44 @@ it('fails closed if the provisioner definitions drift from RbacSeeder', function
         'operational_reconciliations.create',
         'customer_invoices.operational_reconciliation_reference',
     ]);
+});
+
+it('keeps Purchasing department-assignment permissions mapped but outside automatic grants and the Operational allowlist', function () {
+    $root = dirname(__DIR__, 2);
+    $seeder = file_get_contents($root.'/database/seeders/RbacSeeder.php');
+    $moduleAccess = file_get_contents($root.'/config/module_access.php');
+    expect($seeder)->toBeString()->and($moduleAccess)->toBeString();
+
+    preg_match('/\$permissions\s*=\s*\[(.*?)\n\s{12}\];/s', $seeder, $permissionBlock);
+    preg_match_all("/\[\s*'name'\s*=>\s*'[^']*',\s*'slug'\s*=>\s*'([^']+)',\s*'module'\s*=>\s*'([^']+)'/s", $permissionBlock[1] ?? '', $permissionMatches, PREG_SET_ORDER);
+    $permissionModules = [];
+    foreach ($permissionMatches as $permissionMatch) {
+        $permissionModules[$permissionMatch[1]] = $permissionMatch[2];
+    }
+
+    preg_match('/in_array\(\$data\[\'module\'\],\s*\[(.*?)\],\s*true\)/s', $seeder, $excludedBlock);
+    preg_match_all("/'([^']+)'/", $excludedBlock[1] ?? '', $excludedMatches);
+    preg_match_all('/\$superAdmin\w+PermissionSlugs\s*=\s*\[(.*?)\n\s{12}\];/s', $seeder, $grantBlocks);
+    $automaticGrantSlugs = [];
+    foreach ($grantBlocks[1] as $grantBlock) {
+        preg_match_all("/'([^']+)'/", $grantBlock, $grantMatches);
+        $automaticGrantSlugs = [...$automaticGrantSlugs, ...$grantMatches[1]];
+    }
+
+    $assignmentModules = [
+        'vendor_purchase_orders.assign_department' => 'vendor_purchase_orders',
+        'goods_receipts.assign_department' => 'goods_receipts',
+    ];
+    foreach ($assignmentModules as $slug => $module) {
+        expect($permissionModules[$slug] ?? null)->toBe($module)
+            ->and(preg_match("/'".preg_quote($slug, '/')."'\s*=>\s*'purchasing'/", $moduleAccess))->toBe(1)
+            ->and(in_array($module, $excludedMatches[1], true))->toBeTrue()
+            ->and(in_array($slug, $automaticGrantSlugs, true))->toBeFalse()
+            ->and(in_array($slug, array_column(OperationalRbacProvisioner::PERMISSIONS, 'slug'), true))->toBeFalse();
+    }
+
+    expect(array_diff(['hr_ga', 'qms'], $excludedMatches[1]))
+        ->toBe([])
+        ->and(array_filter($automaticGrantSlugs, fn (string $slug): bool => preg_match('/^(qms\.|internal_audits\.|problem_records\.|medical_records\.)/', $slug) === 1))
+        ->toBe([]);
 });

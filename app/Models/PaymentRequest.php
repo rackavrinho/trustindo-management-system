@@ -39,4 +39,10 @@ class PaymentRequest extends Model
     {
         return $this->belongsToMany(VendorInvoice::class, 'payment_request_vendor_invoice')->withTimestamps();
     }
+
+    /** @return BelongsToMany<PurchaseRequest, $this> */
+    public function purchaseRequests(): BelongsToMany
+    {
+        return $this->belongsToMany(PurchaseRequest::class, 'payment_request_purchase_request')->withTimestamps();
+    }
 }

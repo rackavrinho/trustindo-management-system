@@ -18,6 +18,9 @@ class StoreVendorGoodsReceiptRequest extends FormRequest
     {
         return [
             'vendor_purchase_order_id' => ['required', 'integer', Rule::exists('vendor_purchase_orders', 'id')],
+            'department_id' => $this->user()?->can('assignDepartment', VendorGoodsReceipt::class)
+                ? ['required', 'integer', Rule::exists('departments', 'id')->where(fn ($query) => $query->where('code', 'PURCHASING')->where('is_active', true))]
+                : ['prohibited'],
             'recorded_date' => ['required', 'date_format:Y-m-d'],
             'source_reference' => ['nullable', 'string', 'max:200'],
             'notes' => ['nullable', 'string', 'max:5000'],

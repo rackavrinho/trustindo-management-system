@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Errors, Field, PageTitle } from '@/components/workspace';
 
 type Supplier = { id: number; name: string };
+type Department = { id: number; name: string; code: string };
 type VendorQuotation = {
     id: number;
     supplier_id: number;
@@ -36,13 +37,18 @@ export default function VendorPurchaseOrderCreate({
     vendorQuotations,
     customerPurchaseOrders,
     hasSuppliers,
+    departmentAssignmentRequired,
+    departments,
 }: {
     suppliers: Supplier[];
     vendorQuotations: VendorQuotation[];
     customerPurchaseOrders: CustomerPurchaseOrder[];
     hasSuppliers: boolean;
+    departmentAssignmentRequired: boolean;
+    departments: Department[];
 }) {
     const form = useForm({
+        department_id: '',
         supplier_id: '',
         vendor_quotation_id: '',
         draft_date: localDate(),
@@ -65,6 +71,11 @@ export default function VendorPurchaseOrderCreate({
         );
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        form.transform((data) => {
+            if (departmentAssignmentRequired) return data;
+            const { department_id: _departmentId, ...payload } = data;
+            return payload;
+        });
         form.post('/purchasing/vendor-purchase-orders');
     };
     return (
@@ -82,6 +93,42 @@ export default function VendorPurchaseOrderCreate({
                     </Link>
                 </Button>
             </div>
+            {departmentAssignmentRequired && (
+                <section className="panel p-5">
+                    <Field
+                        label="Department Purchasing *"
+                        error={form.errors.department_id}
+                    >
+                        <select
+                            required
+                            className="field w-full"
+                            value={form.data.department_id}
+                            onChange={(event) =>
+                                form.setData(
+                                    'department_id',
+                                    event.target.value,
+                                )
+                            }
+                        >
+                            <option value="">
+                                Pilih Department Purchasing
+                            </option>
+                            {departments.map((department) => (
+                                <option
+                                    key={department.id}
+                                    value={department.id}
+                                >
+                                    {department.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                        Department wajib dipilih secara eksplisit untuk dokumen
+                        ini.
+                    </p>
+                </section>
+            )}
             {!hasSuppliers ? (
                 <section className="panel p-5">
                     <p className="font-medium">Supplier belum tersedia</p>

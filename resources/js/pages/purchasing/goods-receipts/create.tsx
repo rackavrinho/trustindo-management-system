@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ type PurchaseOrder = {
     status: string;
     items: PurchaseOrderItem[];
 };
+type Department = { id: number; name: string; code: string };
 type ReceiptItemInput = {
     vendor_purchase_order_item_id: string;
     quantity: string;
@@ -33,11 +34,18 @@ function localDate(): string {
 export default function GoodsReceiptCreate({
     purchaseOrders,
     hasPurchaseOrders,
+    departmentAssignmentRequired,
+    selectedDepartmentId,
+    departments,
 }: {
     purchaseOrders: PurchaseOrder[];
     hasPurchaseOrders: boolean;
+    departmentAssignmentRequired: boolean;
+    selectedDepartmentId: number | null;
+    departments: Department[];
 }) {
     const form = useForm({
+        department_id: selectedDepartmentId ? String(selectedDepartmentId) : '',
         vendor_purchase_order_id: '',
         recorded_date: localDate(),
         source_reference: '',
@@ -49,6 +57,11 @@ export default function GoodsReceiptCreate({
     );
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        form.transform((data) => {
+            if (departmentAssignmentRequired) return data;
+            const { department_id: _departmentId, ...payload } = data;
+            return payload;
+        });
         form.post('/purchasing/goods-receipts');
     };
     const toggleItem = (item: PurchaseOrderItem, checked: boolean) => {
@@ -94,10 +107,63 @@ export default function GoodsReceiptCreate({
                     </Link>
                 </Button>
             </div>
+            {departmentAssignmentRequired && (
+                <section className="panel p-5">
+                    <Field
+                        label="Department Purchasing *"
+                        error={form.errors.department_id}
+                    >
+                        <select
+                            required
+                            className="field w-full"
+                            value={form.data.department_id}
+                            onChange={(event) => {
+                                const departmentId = event.target.value;
+                                form.setData((current) => ({
+                                    ...current,
+                                    department_id: departmentId,
+                                    vendor_purchase_order_id: '',
+                                    items: [],
+                                }));
+                                router.get(
+                                    '/purchasing/goods-receipts/create',
+                                    {
+                                        department_id:
+                                            departmentId || undefined,
+                                    },
+                                    {
+                                        preserveState: true,
+                                        preserveScroll: true,
+                                        replace: true,
+                                    },
+                                );
+                            }}
+                        >
+                            <option value="">
+                                Pilih Department Purchasing
+                            </option>
+                            {departments.map((department) => (
+                                <option
+                                    key={department.id}
+                                    value={department.id}
+                                >
+                                    {department.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                        Pilih Department secara eksplisit. PO yang ditampilkan
+                        harus berada pada Department yang sama.
+                    </p>
+                </section>
+            )}
             {!hasPurchaseOrders ? (
                 <section className="panel p-5">
                     <p className="font-medium">
-                        Tidak ada Vendor PO released yang dapat dipilih
+                        {departmentAssignmentRequired && !selectedDepartmentId
+                            ? 'Pilih Department Purchasing terlebih dahulu'
+                            : 'Tidak ada Vendor PO released yang dapat dipilih'}
                     </p>
                     <p className="mt-1 text-sm text-muted-foreground">
                         Pilihannya hanya mencakup Vendor PO released yang dapat

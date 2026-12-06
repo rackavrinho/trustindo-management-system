@@ -96,6 +96,28 @@ function vendorGoodsReceiptPayload(VendorPurchaseOrder $purchaseOrder, array $ov
     ], $overrides);
 }
 
+function unassignedVendorGoodsReceiptActor(array $permissions, bool $configured = false, array $modules = ['purchasing']): User
+{
+    $role = Role::query()->create(['name' => 'Unassigned receipt role '.Str::random(6), 'slug' => 'unassigned_gr_'.Str::lower(Str::random(12))]);
+    $permissionIds = collect($permissions)->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug],
+        ['name' => $slug, 'module' => str_starts_with($slug, 'vendor_purchase_orders.') ? 'vendor_purchase_orders' : 'goods_receipts'],
+    )->getKey());
+    $role->permissions()->sync($permissionIds);
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'position_id' => null,
+        'module_access_configured' => $configured,
+    ]);
+    $user->roles()->attach($role->getKey());
+    if ($configured) {
+        $user->configureModuleAccess($modules);
+    }
+
+    return $user;
+}
+
 it('links a Purchasing invoice draft to an accessible released PO and its matching draft receipt', function () {
     $actor = vendorGoodsReceiptActor([
         ...vendorGoodsReceiptPermissions(), 'purchasing.vendor_invoices.view', 'purchasing.vendor_invoices.create', 'suppliers.view',
@@ -169,7 +191,7 @@ it('creates a temporary receipt draft with snapshots and metadata-only audit', f
         ->and($receipt->items->first()->description_snapshot)->toBe('Kertas A4')
         ->and($receipt->items->first()->unit_snapshot)->toBe('rim')
         ->and($receipt->items->first()->quantity)->toBe('1.250')
-        ->and($audit->new_values)->toHaveKeys(['receipt_uuid', 'vendor_purchase_order_id', 'purchase_order_uuid', 'item_count', 'status'])
+        ->and($audit->new_values)->toHaveKeys(['receipt_uuid', 'vendor_purchase_order_id', 'purchase_order_uuid', 'department_id', 'item_count', 'status'])
         ->and($audit->new_values)->not->toHaveKey('items')
         ->and($audit->new_values)->not->toHaveKey('notes')
         ->and($purchaseOrder->fresh()->status)->toBe('released')
@@ -219,6 +241,118 @@ it('assigns Super Admin receipt and PO view permissions while preserving explici
     $adminRole->permissions()->attach($permissions);
     $admin = vendorGoodsReceiptActor([], 'OPS', true);
     $this->actingAs($admin)->get(route('purchasing.goods-receipts.index'))->assertOk();
+});
+
+it('requires explicit create and Department assignment permissions for a user without a Department', function () {
+    $actor = unassignedVendorGoodsReceiptActor(['goods_receipts.view', 'goods_receipts.create', 'vendor_purchase_orders.view']);
+    expect($actor->can('create', VendorGoodsReceipt::class))->toBeFalse();
+    $this->actingAs($actor)->get(route('purchasing.goods-receipts.create'))->assertForbidden();
+
+    $assignmentOnly = unassignedVendorGoodsReceiptActor(['goods_receipts.view', 'goods_receipts.assign_department', 'vendor_purchase_orders.view']);
+    expect($assignmentOnly->can('create', VendorGoodsReceipt::class))->toBeFalse();
+    $this->actingAs($assignmentOnly)->get(route('purchasing.goods-receipts.create'))->assertForbidden();
+});
+
+it('creates Goods Receipt for an unassigned user only after explicit Department selection and matching PO scope', function () {
+    $actor = unassignedVendorGoodsReceiptActor([
+        'suppliers.view', 'vendor_purchase_orders.view', 'vendor_purchase_orders.create', 'vendor_purchase_orders.assign_department',
+        'goods_receipts.view', 'goods_receipts.create', 'goods_receipts.assign_department',
+    ]);
+    Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $department = Department::query()->where('code', 'PURCHASING')->firstOrFail();
+    $supplierCreator = User::factory()->create(['is_active' => true]);
+    $supplier = Supplier::query()->create(['name' => 'Explicit Receipt Supplier', 'created_by' => $supplierCreator->id]);
+    $purchaseOrder = app(VendorPurchaseOrderService::class)->createDraft([
+        'supplier_id' => $supplier->id,
+        'department_id' => $department->id,
+        'draft_date' => '2026-11-10',
+        'currency' => 'IDR',
+        'items' => [[
+            'description' => 'Kertas A4',
+            'quantity' => '2.000',
+            'unit' => 'rim',
+            'unit_price' => '10000.00',
+        ]],
+    ], $actor);
+    $releaser = vendorGoodsReceiptActor(['vendor_purchase_orders.release'], 'PURCHASING', true);
+    app(VendorPurchaseOrderService::class)->release($purchaseOrder, $releaser);
+    $purchaseOrder = $purchaseOrder->fresh()->load('items');
+
+    $this->actingAs($actor)->get(route('purchasing.goods-receipts.create'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('departmentAssignmentRequired', true)->where('hasPurchaseOrders', false)->has('departments', 1));
+    $this->actingAs($actor)->get(route('purchasing.goods-receipts.create', ['department_id' => $department->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('selectedDepartmentId', $department->id)->where('hasPurchaseOrders', true)->has('purchaseOrders', 1));
+
+    $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder, [
+        'department_id' => $department->id,
+        'items' => [['vendor_purchase_order_item_id' => $purchaseOrder->items->first()->id, 'quantity' => '1.250']],
+    ]))->assertRedirect();
+
+    $receipt = VendorGoodsReceipt::query()->with('items')->firstOrFail();
+    $audit = AuditLog::query()->where('action', 'goods_receipt.draft_created')->firstOrFail();
+    expect($receipt->status)->toBe('draft')
+        ->and($receipt->department_id)->toBe($department->id)
+        ->and($receipt->department_name_snapshot)->toBe($department->name)
+        ->and($receipt->created_by)->toBe($actor->id)
+        ->and($receipt->items->first()->quantity)->toBe('1.250')
+        ->and($audit->actor_id)->toBe($actor->id)
+        ->and($audit->new_values['department_id'])->toBe($department->id)
+        ->and($purchaseOrder->fresh()->status)->toBe('released');
+    $this->actingAs($actor)->get(route('purchasing.goods-receipts.show', $receipt))->assertOk();
+    $this->actingAs($actor)->get(route('purchasing.goods-receipts.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('receipts.total', 1));
+});
+
+it('rejects non-Purchasing or inactive Department submissions for Goods Receipt', function () {
+    $poCreator = vendorGoodsReceiptActor([...vendorGoodsReceiptPermissions(), 'vendor_purchase_orders.create']);
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($poCreator);
+    $actor = unassignedVendorGoodsReceiptActor([
+        'goods_receipts.view', 'goods_receipts.create', 'goods_receipts.assign_department', 'vendor_purchase_orders.view',
+    ]);
+    $other = Department::query()->create(['code' => 'OPS', 'name' => 'Operational', 'is_active' => true]);
+    $inactive = Department::query()->create(['code' => 'INACTIVE', 'name' => 'Inactive', 'is_active' => false]);
+
+    foreach ([$other->id, $inactive->id, 999999] as $departmentId) {
+        $this->actingAs($actor)->from(route('purchasing.goods-receipts.create'))
+            ->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder, ['department_id' => $departmentId]))
+            ->assertSessionHasErrors('department_id');
+    }
+    expect(VendorGoodsReceipt::query()->count())->toBe(0);
+});
+
+it('rejects a released PO whose Department does not match the explicitly selected Goods Receipt Department', function () {
+    $poCreator = vendorGoodsReceiptActor(vendorGoodsReceiptPermissions());
+    $purchaseOrder = vendorGoodsReceiptReleasedPurchaseOrder($poCreator);
+    $other = Department::query()->create(['code' => 'OPS', 'name' => 'Operational', 'is_active' => true]);
+    $purchaseOrder->forceFill(['department_id' => $other->id])->save();
+    $actor = unassignedVendorGoodsReceiptActor([
+        'goods_receipts.view', 'goods_receipts.create', 'goods_receipts.assign_department', 'vendor_purchase_orders.view',
+    ]);
+    $purchasing = Department::query()->where('code', 'PURCHASING')->firstOrFail();
+
+    $this->actingAs($actor)->post(route('purchasing.goods-receipts.store'), vendorGoodsReceiptPayload($purchaseOrder, [
+        'department_id' => $purchasing->id,
+    ]))->assertForbidden();
+    expect(VendorGoodsReceipt::query()->count())->toBe(0);
+});
+
+it('keeps explicit Goods Receipt Department assignment subject to module access', function () {
+    $actor = unassignedVendorGoodsReceiptActor([
+        'goods_receipts.view', 'goods_receipts.create', 'goods_receipts.assign_department', 'vendor_purchase_orders.view',
+    ], true, ['accounting']);
+
+    expect($actor->hasPermission('goods_receipts.create'))->toBeFalse()
+        ->and($actor->hasPermission('goods_receipts.assign_department'))->toBeFalse();
+    $this->actingAs($actor)->get(route('purchasing.goods-receipts.create'))->assertForbidden();
+});
+
+it('registers receipt Department assignment without automatic grants', function () {
+    expect(Permission::query()->where('slug', 'goods_receipts.assign_department')->value('module'))->toBe('goods_receipts')
+        ->and(config('module_access.permission_modules')['goods_receipts.assign_department'])->toBe('purchasing');
+    $role = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    expect($role->permissions()->where('slug', 'goods_receipts.assign_department')->exists())->toBeFalse();
 });
 
 it('rejects PO or PO item references outside the accessible selected PO', function () {

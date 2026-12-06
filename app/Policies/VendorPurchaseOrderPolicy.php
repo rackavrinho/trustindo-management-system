@@ -31,6 +31,11 @@ class VendorPurchaseOrderPolicy
         return $this->authorization->canCreate($user);
     }
 
+    public function assignDepartment(User $user): bool
+    {
+        return $this->authorization->canCreate($user) && $this->authorization->canAssignDepartment($user);
+    }
+
     public function createForSupplier(User $user, Supplier $supplier): bool
     {
         return $this->authorization->canCreateForSupplier($user, $supplier);

@@ -4,10 +4,13 @@ use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\PaymentRequest;
 use App\Models\Permission;
+use App\Models\PurchaseRequest;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\VendorInvoice;
 use Database\Seeders\RbacSeeder;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -38,6 +41,23 @@ function paymentRequestPayload(array $overrides = []): array
     ], $overrides);
 }
 
+function paymentRequestPurchaseRequest(User $owner, string $amount = '75.00'): PurchaseRequest
+{
+    $department = $owner->position()->firstOrFail()->department()->firstOrFail();
+
+    return PurchaseRequest::query()->create([
+        'request_uuid' => (string) Str::uuid(),
+        'requester_id' => $owner->id,
+        'department_id' => $department->id,
+        'requester_name_snapshot' => $owner->name,
+        'department_name_snapshot' => $department->name,
+        'department_code_snapshot' => $department->code,
+        'description' => 'Administrative reference test',
+        'status' => 'draft',
+        'total_estimated' => $amount,
+    ]);
+}
+
 it('creates a draft with explicit currency and audit payload that omits sensitive payment details', function () {
     $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create']);
 
@@ -59,7 +79,8 @@ it('creates a draft with explicit currency and audit payload that omits sensitiv
 });
 
 it('references an authorized Purchasing invoice without changing either document status or amount', function () {
-    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference']);
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference', 'purchase_requests.view']);
+    $purchaseRequest = paymentRequestPurchaseRequest($actor, '400.00');
     $purchasing = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
     $owner = User::factory()->create(['is_active' => true]);
     $invoice = VendorInvoice::query()->create([
@@ -70,14 +91,131 @@ it('references an authorized Purchasing invoice without changing either document
         'requester_name_snapshot' => $owner->name, 'department_name_snapshot' => $purchasing->name,
         'department_code_snapshot' => 'PURCHASING', 'status' => 'draft',
     ]);
-    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['vendor_invoice_ids' => [$invoice->id]]))->assertRedirect();
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+        'vendor_invoice_ids' => [$invoice->id], 'purchase_request_ids' => [$purchaseRequest->id],
+    ]))->assertRedirect();
     $request = PaymentRequest::query()->firstOrFail();
     expect($request->status)->toBe('draft')
         ->and($request->vendorInvoices()->firstOrFail()->id)->toBe($invoice->id)
+        ->and($request->purchaseRequests()->firstOrFail()->id)->toBe($purchaseRequest->id)
         ->and($invoice->fresh()->status)->toBe('draft')
         ->and($invoice->fresh()->amount)->toBe('80.00')
         ->and($request->fresh()->amount)->toBe('123456789012345.67')
         ->and(AuditLog::query()->where('action', 'payment_request.vendor_invoices_referenced')->firstOrFail()->new_values)->toBe(['vendor_invoice_ids' => [$invoice->id]]);
+});
+
+it('optionally references one or multiple owned draft Purchase Requests and records actor audit', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'purchase_requests.view']);
+    $first = paymentRequestPurchaseRequest($actor, '75.00');
+    $second = paymentRequestPurchaseRequest($actor, '125.00');
+
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+        'purchase_request_ids' => [$first->id, $second->id],
+    ]))->assertRedirect();
+
+    $paymentRequest = PaymentRequest::query()->firstOrFail();
+    $audit = AuditLog::query()->where('action', 'payment_request.purchase_requests_referenced')->firstOrFail();
+    expect($paymentRequest->status)->toBe('draft')
+        ->and($paymentRequest->purchaseRequests()->orderBy('purchase_requests.id')->pluck('purchase_requests.id')->all())->toBe([$first->id, $second->id])
+        ->and($first->fresh()->status)->toBe('draft')
+        ->and($first->fresh()->total_estimated)->toBe('75.00')
+        ->and($paymentRequest->amount)->toBe('123456789012345.67')
+        ->and($audit->actor_id)->toBe($actor->id)
+        ->and($audit->subject_id)->toBe($paymentRequest->id)
+        ->and($audit->new_values)->toBe(['purchase_request_ids' => [$first->id, $second->id]]);
+});
+
+it('allows a Purchase Request to be referenced by more than one Payment Request without allocating amounts', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'purchase_requests.view']);
+    $purchaseRequest = paymentRequestPurchaseRequest($actor, '900.00');
+
+    foreach (['100.00', '200.00'] as $amount) {
+        $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+            'amount' => $amount,
+            'purchase_request_ids' => [$purchaseRequest->id],
+        ]))->assertRedirect();
+    }
+
+    expect($purchaseRequest->paymentRequests()->count())->toBe(2)
+        ->and($purchaseRequest->fresh()->status)->toBe('draft')
+        ->and($purchaseRequest->fresh()->total_estimated)->toBe('900.00')
+        ->and(PaymentRequest::query()->pluck('amount')->all())->toBe(['100.00', '200.00']);
+});
+
+it('rejects duplicate, missing, inaccessible, and unpermitted Purchase Request references atomically', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'purchase_requests.view']);
+    $other = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'purchase_requests.view']);
+    $owned = paymentRequestPurchaseRequest($actor);
+    $foreign = paymentRequestPurchaseRequest($other);
+
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['purchase_request_ids' => [$owned->id, $owned->id]]))
+        ->assertSessionHasErrors('purchase_request_ids.1');
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['purchase_request_ids' => [99999999]]))
+        ->assertSessionHasErrors('purchase_request_ids');
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['purchase_request_ids' => [$foreign->id]]))
+        ->assertSessionHasErrors('purchase_request_ids');
+
+    $withoutPurchaseRequestView = paymentRequestActor(['payment_requests.view', 'payment_requests.create']);
+    $unavailable = paymentRequestPurchaseRequest($withoutPurchaseRequestView);
+    $this->actingAs($withoutPurchaseRequestView)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['purchase_request_ids' => [$unavailable->id]]))
+        ->assertSessionHasErrors('purchase_request_ids');
+
+    expect(PaymentRequest::query()->count())->toBe(0)
+        ->and(AuditLog::query()->where('action', 'payment_request.draft_created')->count())->toBe(0)
+        ->and(AuditLog::query()->where('action', 'payment_request.purchase_requests_referenced')->count())->toBe(0);
+});
+
+it('shows only authorized references on create and detail pages and hides reverse links without permissions', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'purchase_requests.view']);
+    $other = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'purchase_requests.view']);
+    $owned = paymentRequestPurchaseRequest($actor);
+    $foreign = paymentRequestPurchaseRequest($other);
+
+    $this->actingAs($actor)->get(route('accounting.payment-requests.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page->component('accounting/payment-requests/create')
+        ->has('purchaseRequests', 1)->where('purchaseRequests.0.id', $owned->id));
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['purchase_request_ids' => [$owned->id]]))->assertRedirect();
+    $paymentRequest = PaymentRequest::query()->firstOrFail();
+    $this->actingAs($actor)->get(route('accounting.payment-requests.show', $paymentRequest))
+        ->assertOk()->assertInertia(fn ($page) => $page->component('accounting/payment-requests/show')
+        ->has('paymentRequest.purchase_requests', 1)->where('paymentRequest.purchase_requests.0.id', $owned->id));
+    $this->actingAs($actor)->get(route('accounting.purchase-requests.show', $owned))
+        ->assertOk()->assertInertia(fn ($page) => $page->component('accounting/purchase-requests/show')
+        ->has('purchaseRequest.payment_requests', 1)->where('purchaseRequest.payment_requests.0.id', $paymentRequest->id));
+    $this->actingAs($actor)->get(route('accounting.purchase-requests.show', $foreign))->assertForbidden();
+
+    $withoutPurchaseRequestView = paymentRequestActor(['payment_requests.view', 'payment_requests.create']);
+    $unviewableRequest = paymentRequestPurchaseRequest($withoutPurchaseRequestView);
+    $this->actingAs($withoutPurchaseRequestView)->get(route('accounting.payment-requests.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('purchaseRequests', []));
+    $this->actingAs($withoutPurchaseRequestView)->post(route('accounting.payment-requests.store'), paymentRequestPayload())->assertRedirect();
+    $unlinkedByAuthorization = PaymentRequest::query()->where('requester_id', $withoutPurchaseRequestView->id)->firstOrFail();
+    $unlinkedByAuthorization->purchaseRequests()->attach($unviewableRequest->id);
+    $this->actingAs($withoutPurchaseRequestView)->get(route('accounting.payment-requests.show', $unlinkedByAuthorization))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('paymentRequest.purchase_requests', []));
+    $withoutPaymentView = paymentRequestActor(['purchase_requests.view']);
+    $ownRequest = paymentRequestPurchaseRequest($withoutPaymentView);
+    $this->actingAs($withoutPaymentView)->get(route('accounting.purchase-requests.show', $ownRequest))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('purchaseRequest.payment_requests', []));
+});
+
+it('enforces pivot uniqueness and restrictive foreign keys', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'purchase_requests.view']);
+    $purchaseRequest = paymentRequestPurchaseRequest($actor);
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['purchase_request_ids' => [$purchaseRequest->id]]))->assertRedirect();
+    $paymentRequest = PaymentRequest::query()->firstOrFail();
+
+    expect(fn () => DB::transaction(fn () => DB::table('payment_request_purchase_request')->insert([
+        'payment_request_id' => $paymentRequest->id,
+        'purchase_request_id' => $purchaseRequest->id,
+        'created_at' => now(), 'updated_at' => now(),
+    ])))->toThrow(QueryException::class)
+        ->and(fn () => DB::transaction(fn () => DB::table('purchase_requests')->where('id', $purchaseRequest->id)->delete()))
+        ->toThrow(QueryException::class);
+
+    $migration = require dirname(__DIR__, 3).'/database/migrations/2026_12_05_130000_create_payment_request_purchase_request_pivot.php';
+    expect(fn () => $migration->down())->toThrow(RuntimeException::class, 'Cannot roll back')
+        ->and(DB::getSchemaBuilder()->hasTable('payment_request_purchase_request'))->toBeTrue();
 });
 
 it('rejects unauthorized invoice references in a Payment Request', function () {

@@ -22,6 +22,9 @@ class StoreVendorPurchaseOrderRequest extends FormRequest
     {
         return [
             'supplier_id' => ['required', 'integer', Rule::exists('suppliers', 'id')],
+            'department_id' => $this->user()?->can('assignDepartment', VendorPurchaseOrder::class)
+                ? ['required', 'integer', Rule::exists('departments', 'id')->where(fn ($query) => $query->where('code', 'PURCHASING')->where('is_active', true))]
+                : ['prohibited'],
             'vendor_quotation_id' => ['nullable', 'integer', Rule::exists('vendor_quotations', 'id')],
             'draft_date' => ['required', 'date_format:Y-m-d'],
             'currency' => ['required', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],

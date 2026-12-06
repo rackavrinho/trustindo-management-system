@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Department;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\VendorPurchaseOrder;
@@ -16,8 +17,8 @@ use Illuminate\Validation\ValidationException;
 class VendorPurchaseOrderService
 {
     public function __construct(
-        private readonly PurchaseRequestAuthorization $departmentAuthorization,
         private readonly CustomerPurchaseOrderReferenceAuthorization $customerPoAuthorization,
+        private readonly PurchasingDepartmentResolver $departmentResolver,
         private readonly AuditLogService $auditLogService,
     ) {}
 
@@ -27,14 +28,25 @@ class VendorPurchaseOrderService
         $supplier = Supplier::query()->whereKey((int) $data['supplier_id'])->firstOrFail();
         Gate::forUser($actor)->authorize('createForSupplier', [VendorPurchaseOrder::class, $supplier]);
 
-        $department = $this->departmentAuthorization->activeDepartment($actor);
-        abort_if($department === null, 403);
+        $departmentId = isset($data['department_id']) && $data['department_id'] !== '' ? (int) $data['department_id'] : null;
         $items = $data['items'];
         abort_unless(is_array($items) && $items !== [], 422);
 
-        return DB::transaction(function () use ($data, $actor, $request, $supplier, $department, $items): VendorPurchaseOrder {
+        return DB::transaction(function () use ($data, $actor, $request, $supplier, $departmentId, $items): VendorPurchaseOrder {
             $supplier = Supplier::query()->lockForUpdate()->whereKey($supplier->getKey())->firstOrFail();
             Gate::forUser($actor)->authorize('createForSupplier', [VendorPurchaseOrder::class, $supplier]);
+
+            $department = $this->departmentResolver->resolve(
+                $actor,
+                $departmentId,
+                'vendor_purchase_orders.create',
+                'vendor_purchase_orders.assign_department',
+            );
+            $department = Department::query()->lockForUpdate()
+                ->whereKey($department->getKey())
+                ->where('code', 'PURCHASING')
+                ->where('is_active', true)
+                ->firstOrFail();
 
             $quotation = null;
             $quotationId = $data['vendor_quotation_id'] ?? null;

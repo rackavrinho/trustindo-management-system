@@ -117,19 +117,32 @@ it('connects Trading Sales, Accounting, and Purchasing documents through authori
 
     $this->actingAs($purchasing)->post(route('purchasing.goods-receipts.store'), [
         'vendor_purchase_order_id' => $vendorPo->id, 'recorded_date' => '2026-12-03',
-        'items' => [['vendor_purchase_order_item_id' => $vendorPo->items->firstOrFail()->id, 'quantity' => '2.000']],
+        'items' => [['vendor_purchase_order_item_id' => $vendorPo->items->firstOrFail()->id, 'quantity' => '1.000']],
     ])->assertRedirect();
-    $receipt = VendorGoodsReceipt::query()->where('vendor_purchase_order_id', $vendorPo->id)->firstOrFail();
+    $firstReceipt = VendorGoodsReceipt::query()->where('vendor_purchase_order_id', $vendorPo->id)->firstOrFail();
+
+    $this->actingAs($purchasing)->post(route('purchasing.goods-receipts.store'), [
+        'vendor_purchase_order_id' => $vendorPo->id, 'recorded_date' => '2026-12-04',
+        'items' => [['vendor_purchase_order_item_id' => $vendorPo->items->firstOrFail()->id, 'quantity' => '1.000']],
+    ])->assertRedirect();
+    $secondReceipt = VendorGoodsReceipt::query()->where('vendor_purchase_order_id', $vendorPo->id)->latest('id')->firstOrFail();
+
+    $this->actingAs($purchasing)->from(route('purchasing.goods-receipts.create'))
+        ->post(route('purchasing.goods-receipts.store'), [
+            'vendor_purchase_order_id' => $vendorPo->id, 'recorded_date' => '2026-12-05',
+            'items' => [['vendor_purchase_order_item_id' => $vendorPo->items->firstOrFail()->id, 'quantity' => '0.001']],
+        ])->assertSessionHasErrors();
 
     $this->actingAs($purchasing)->post(route('purchasing.vendor-invoices.store'), [
         'supplier_id' => $supplier->id, 'vendor_invoice_number' => 'P4C-VI-001', 'invoice_date' => '2026-12-04',
-        'amount' => '200.00', 'currency' => 'IDR', 'vendor_purchase_order_ids' => [$vendorPo->id], 'goods_receipt_ids' => [$receipt->id],
+        'amount' => '200.00', 'currency' => 'IDR', 'vendor_purchase_order_ids' => [$vendorPo->id], 'goods_receipt_ids' => [$firstReceipt->id, $secondReceipt->id],
     ])->assertRedirect();
     $vendorInvoice = VendorInvoice::query()->where('requester_id', $purchasing->id)->firstOrFail();
 
     $this->actingAs($accounting)->post(route('accounting.payment-requests.store'), [
         'payment_purpose' => 'Phase 4C linked invoice reference', 'recipient' => $supplier->name,
-        'amount' => '200.00', 'currency' => 'IDR', 'requested_at' => '2026-12-05', 'vendor_invoice_ids' => [$vendorInvoice->id],
+        'amount' => '200.00', 'currency' => 'IDR', 'requested_at' => '2026-12-05',
+        'vendor_invoice_ids' => [$vendorInvoice->id], 'purchase_request_ids' => [$purchaseRequest->id],
     ])->assertRedirect();
     $paymentRequest = PaymentRequest::query()->where('requester_id', $accounting->id)->firstOrFail();
 
@@ -141,10 +154,13 @@ it('connects Trading Sales, Accounting, and Purchasing documents through authori
         ->and($vendorPo->fresh()->status)->toBe('released')
         ->and($vendorPo->vendorQuotation()->is($vendorQuotation))->toBeTrue()
         ->and($vendorPo->customerPurchaseOrders()->whereKey($customerPo->id)->exists())->toBeTrue()
-        ->and($receipt->vendor_purchase_order_id)->toBe($vendorPo->id)
+        ->and($firstReceipt->vendor_purchase_order_id)->toBe($vendorPo->id)
+        ->and($secondReceipt->vendor_purchase_order_id)->toBe($vendorPo->id)
         ->and($vendorInvoice->vendorPurchaseOrders()->whereKey($vendorPo->id)->exists())->toBeTrue()
-        ->and($vendorInvoice->goodsReceipts()->whereKey($receipt->id)->exists())->toBeTrue()
+        ->and($vendorInvoice->goodsReceipts()->whereKey([$firstReceipt->id, $secondReceipt->id])->count())->toBe(2)
         ->and($paymentRequest->vendorInvoices()->whereKey($vendorInvoice->id)->exists())->toBeTrue()
+        ->and($paymentRequest->purchaseRequests()->whereKey($purchaseRequest->id)->exists())->toBeTrue()
+        ->and($purchaseRequest->fresh()->status)->toBe('draft')
         ->and($customerInvoice->fresh()->status)->toBe('draft')
         ->and($vendorInvoice->fresh()->status)->toBe('draft')
         ->and($paymentRequest->fresh()->status)->toBe('draft');

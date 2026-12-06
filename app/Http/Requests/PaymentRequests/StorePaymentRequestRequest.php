@@ -25,6 +25,8 @@ class StorePaymentRequestRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:2000'],
             'vendor_invoice_ids' => ['sometimes', 'array', 'max:20'],
             'vendor_invoice_ids.*' => ['required', 'integer', 'distinct'],
+            'purchase_request_ids' => ['sometimes', 'array', 'max:20'],
+            'purchase_request_ids.*' => ['required', 'integer', 'distinct'],
         ];
     }
 

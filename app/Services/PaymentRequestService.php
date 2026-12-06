@@ -16,6 +16,7 @@ class PaymentRequestService
         private readonly PurchaseRequestAuthorization $departmentAuthorization,
         private readonly AuditLogService $auditLogService,
         private readonly VendorInvoiceAuthorization $invoiceAuthorization,
+        private readonly PurchaseRequestAuthorization $purchaseRequestAuthorization,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -26,6 +27,15 @@ class PaymentRequestService
         abort_unless($department !== null, 403);
 
         return DB::transaction(function () use ($data, $actor, $department, $request): PaymentRequest {
+            $purchaseRequestIds = array_values(array_unique(array_map('intval', $data['purchase_request_ids'] ?? [])));
+            $purchaseRequests = $this->purchaseRequestAuthorization->visibleQuery($actor)
+                ->where('status', 'draft')
+                ->whereIn('id', $purchaseRequestIds)->lockForUpdate()->get();
+            if (count($purchaseRequestIds) !== $purchaseRequests->count()) {
+                throw ValidationException::withMessages([
+                    'purchase_request_ids' => 'Purchase Request tidak tersedia atau tidak dapat direferensikan.',
+                ]);
+            }
             $invoiceIds = array_values(array_unique(array_map('intval', $data['vendor_invoice_ids'] ?? [])));
             $invoices = $this->invoiceAuthorization->paymentRequestSelectableQuery($actor)
                 ->whereIn('id', $invoiceIds)->lockForUpdate()->get();
@@ -61,8 +71,12 @@ class PaymentRequestService
                 'status' => 'draft',
             ]);
             $paymentRequest->vendorInvoices()->sync($invoiceIds);
+            $paymentRequest->purchaseRequests()->sync($purchaseRequestIds);
 
             $this->auditLogService->recordPaymentRequestDraftCreated($paymentRequest, $actor, $request);
+            if ($purchaseRequestIds !== []) {
+                $this->auditLogService->recordPaymentRequestPurchaseRequestsReferenced($paymentRequest, $purchaseRequestIds, $actor, $request);
+            }
             if ($invoiceIds !== []) {
                 $this->auditLogService->recordPaymentRequestInvoicesReferenced($paymentRequest, $invoiceIds, $actor, $request);
             }

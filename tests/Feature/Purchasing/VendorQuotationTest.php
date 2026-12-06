@@ -113,6 +113,21 @@ it('requires explicit permissions active Purchasing scope and supplier view perm
     $this->actingAs($admin)->get(route('purchasing.vendor-quotations.index'))->assertForbidden();
 });
 
+it('denies Vendor Quotation creation consistently when Super Admin has no active Department', function () {
+    $admin = vendorQuotationActor(['suppliers.view', 'vendor_quotations.view', 'vendor_quotations.create'], 'PURCHASING', true);
+    $admin->forceFill(['position_id' => null])->save();
+    $supplier = vendorQuotationSupplier();
+
+    $this->actingAs($admin)->get(route('purchasing.vendor-quotations.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('canCreate', false));
+    $this->actingAs($admin)->get(route('purchasing.vendor-quotations.create'))->assertForbidden();
+    $this->actingAs($admin)->post(route('purchasing.vendor-quotations.store'), vendorQuotationPayload($supplier))->assertForbidden();
+
+    expect(VendorQuotation::query()->count())->toBe(0)
+        ->and(AuditLog::query()->where('action', 'vendor_quotation.draft_created')->count())->toBe(0);
+});
+
 it('validates supplier date currency positive amount precision and field lengths', function () {
     $actor = vendorQuotationActor(['suppliers.view', 'vendor_quotations.view', 'vendor_quotations.create']);
     $supplier = vendorQuotationSupplier();

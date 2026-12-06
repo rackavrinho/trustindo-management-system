@@ -78,8 +78,10 @@ return [
         'purchasing.vendor_invoices.view' => 'purchasing',
         'vendor_purchase_orders.view' => 'purchasing',
         'vendor_purchase_orders.create' => 'purchasing',
+        'vendor_purchase_orders.assign_department' => 'purchasing',
         'goods_receipts.view' => 'purchasing',
         'goods_receipts.create' => 'purchasing',
+        'goods_receipts.assign_department' => 'purchasing',
 
         'purchase_requests.view' => 'accounting',
         'purchase_requests.create' => 'accounting',

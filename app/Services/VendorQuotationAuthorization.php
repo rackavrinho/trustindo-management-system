@@ -22,6 +22,7 @@ class VendorQuotationAuthorization
     public function canCreate(User $user): bool
     {
         return $this->hasAccess($user, 'vendor_quotations.create')
+            && $this->departmentAuthorization->activeDepartment($user) !== null
             && $this->supplierAuthorization->canViewAny($user);
     }
 

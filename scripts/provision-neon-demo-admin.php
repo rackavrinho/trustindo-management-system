@@ -44,8 +44,26 @@ foreach ($permissionMatches as $permissionMatch) {
 if (count($permissionRows) < 1) {
     $abort('No permission definitions were found in RbacSeeder.');
 }
-if (count($permissionMatches) !== 100 || count($permissionRows) !== 100) {
-    $abort('Expected exactly 100 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
+if (count($permissionMatches) !== 102 || count($permissionRows) !== 102) {
+    $abort('Expected exactly 102 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
+}
+$purchasingAssignmentPermissions = [
+    'vendor_purchase_orders.assign_department' => 'vendor_purchase_orders',
+    'goods_receipts.assign_department' => 'goods_receipts',
+];
+foreach ($purchasingAssignmentPermissions as $slug => $module) {
+    if (($permissionRows[$slug] ?? null) !== $module) {
+        $abort('A required Purchasing department-assignment permission is missing or has changed module.');
+    }
+}
+$moduleAccessSource = file_get_contents($root.'/config/module_access.php');
+if ($moduleAccessSource === false) {
+    $abort('Could not read the permission-to-module configuration.');
+}
+foreach (array_keys($purchasingAssignmentPermissions) as $slug) {
+    if (! preg_match("/'".preg_quote($slug, '/')."'\\s*=>\\s*'purchasing'/", $moduleAccessSource)) {
+        $abort('A Purchasing department-assignment permission is not mapped to the Purchasing module.');
+    }
 }
 $excludedModules = [];
 preg_match_all("/'([^']+)'/", $excludedBlock[1], $excludedMatches);
@@ -66,6 +84,18 @@ foreach ($permissionRows as $slug => $module) {
 }
 if (array_diff($explicitGrantSlugs, array_keys($permissionRows)) !== []) {
     $abort('RbacSeeder references a Super Admin grant without a permission definition.');
+}
+if (array_intersect(array_keys($purchasingAssignmentPermissions), $explicitGrantSlugs) !== []) {
+    $abort('Purchasing department-assignment permissions must remain explicitly granted, not default-granted.');
+}
+foreach ($explicitGrantSlugs as $slug) {
+    if (preg_match('/^(qms\\.|internal_audits\\.|problem_records\\.|medical_records\\.)/', $slug)) {
+        $abort('QMS and Medical permissions must not be added to automatic Super Admin grants.');
+    }
+}
+$requiredExcludedModules = ['vendor_purchase_orders', 'goods_receipts', 'hr_ga', 'qms'];
+if (array_diff($requiredExcludedModules, $excludedModules) !== []) {
+    $abort('A restricted module is no longer excluded from broad automatic Super Admin grants.');
 }
 if (count(array_unique($explicitGrantSlugs)) !== count($explicitGrantSlugs) || count($expectedPermissionSlugs) !== 85) {
     $abort('Expected exactly 85 unique default Super Admin grants; audit the seeder before provisioning.');

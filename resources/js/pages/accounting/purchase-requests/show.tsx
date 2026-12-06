@@ -31,6 +31,15 @@ type PurchaseRequest = {
     status: string;
     created_at: string;
     customer_purchase_orders: CustomerPurchaseOrder[];
+    payment_requests?: {
+        id: number;
+        request_uuid: string;
+        payment_purpose: string;
+        amount: string;
+        currency: string;
+        status: string;
+        url: string;
+    }[];
 };
 function formatEstimate(value: string): string {
     const [integer, fraction] = value.split('.');
@@ -114,6 +123,37 @@ export default function PurchaseRequestShow({
                     </ul>
                 </section>
             )}
+            {request.payment_requests &&
+                request.payment_requests.length > 0 && (
+                    <section className="panel space-y-3 p-5">
+                        <h2 className="font-semibold">
+                            Referensi Payment Request
+                        </h2>
+                        <ul className="space-y-2 text-sm">
+                            {request.payment_requests.map((paymentRequest) => (
+                                <li key={paymentRequest.id}>
+                                    <Link
+                                        className="text-primary underline-offset-4 hover:underline"
+                                        href={paymentRequest.url}
+                                    >
+                                        {paymentRequest.request_uuid}
+                                    </Link>
+                                    {' · '}
+                                    {paymentRequest.payment_purpose}
+                                    {' · '}
+                                    {paymentRequest.currency}{' '}
+                                    {formatEstimate(paymentRequest.amount)}
+                                    {' · '}
+                                    {paymentRequest.status}
+                                </li>
+                            ))}
+                        </ul>
+                        <p className="text-xs text-muted-foreground">
+                            Referensi ini tidak membuktikan persetujuan atau
+                            pembayaran.
+                        </p>
+                    </section>
+                )}
             <section className="panel space-y-4 p-5">
                 <div>
                     <h2 className="font-semibold">Deskripsi kebutuhan</h2>
