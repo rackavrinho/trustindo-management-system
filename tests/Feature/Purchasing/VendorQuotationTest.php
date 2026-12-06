@@ -30,6 +30,16 @@ function vendorQuotationActor(array $permissions, string $department = 'PURCHASI
     return $user;
 }
 
+function unassignedVendorQuotationActor(array $permissions): User
+{
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => null]);
+    $role = Role::query()->create(['name' => 'Unassigned VQ '.Str::random(5), 'slug' => 'uvq_'.Str::lower(Str::random(12))]);
+    $role->permissions()->sync(Permission::query()->whereIn('slug', $permissions)->pluck('id'));
+    $user->roles()->attach($role->id);
+
+    return $user;
+}
+
 function vendorQuotationSupplier(string $name = 'PT Supplier Penawaran'): Supplier
 {
     $creator = User::factory()->create(['is_active' => true]);
@@ -126,6 +136,45 @@ it('denies Vendor Quotation creation consistently when Super Admin has no active
 
     expect(VendorQuotation::query()->count())->toBe(0)
         ->and(AuditLog::query()->where('action', 'vendor_quotation.draft_created')->count())->toBe(0);
+});
+
+it('allows an explicitly assigned Purchasing department for an unassigned quotation creator without broadening record scope', function () {
+    $department = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $permissions = ['suppliers.view', 'vendor_quotations.view', 'vendor_quotations.create', 'vendor_quotations.assign_department'];
+    $actor = unassignedVendorQuotationActor($permissions);
+    $supplier = vendorQuotationSupplier();
+
+    $this->actingAs($actor)->get(route('purchasing.vendor-quotations.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('canCreate', true));
+    $this->actingAs($actor)->get(route('purchasing.vendor-quotations.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('departmentAssignmentRequired', true)
+        ->has('departments', 1)
+        ->where('departments.0.id', $department->id)
+        ->has('suppliers', 1));
+    $this->actingAs($actor)->post(route('purchasing.vendor-quotations.store'), vendorQuotationPayload($supplier, ['department_id' => $department->id]))
+        ->assertRedirect();
+    $created = VendorQuotation::query()->firstOrFail();
+    expect($created->department_id)->toBe($department->id)
+        ->and($created->department_code_snapshot)->toBe('PURCHASING')
+        ->and($created->created_by)->toBe($actor->id);
+
+    $other = unassignedVendorQuotationActor($permissions);
+    $this->actingAs($other)->get(route('purchasing.vendor-quotations.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('quotations.total', 0));
+    $this->actingAs($other)->get(route('purchasing.vendor-quotations.show', $created))->assertForbidden();
+
+    $accounting = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $this->actingAs($actor)->post(route('purchasing.vendor-quotations.store'), vendorQuotationPayload($supplier, ['department_id' => $accounting->id]))
+        ->assertSessionHasErrors('department_id');
+    $wrongScope = vendorQuotationActor([...$permissions], 'OPS');
+    $this->actingAs($wrongScope)->get(route('purchasing.vendor-quotations.create'))->assertForbidden();
+});
+
+it('keeps Vendor Quotation department assignment out of default grants', function () {
+    $superAdmin = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    expect($superAdmin->permissions()->where('slug', 'vendor_quotations.assign_department')->exists())->toBeFalse()
+        ->and(config('module_access.permission_modules')['vendor_quotations.assign_department'])->toBe('purchasing');
 });
 
 it('validates supplier date currency positive amount precision and field lengths', function () {

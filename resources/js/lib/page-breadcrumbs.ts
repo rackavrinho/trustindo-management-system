@@ -128,13 +128,16 @@ export function getPageBreadcrumbs(
         ];
     }
 
-    if (pathname === '/purchasing/approved-purchase-requests') {
-        return [
+    if (pathname.startsWith('/purchasing/approved-purchase-requests')) {
+        const base = [
             workspace,
             page('Purchasing', pathname),
             page('Proses Pembelian', pathname),
             page('Purchase Request Disetujui', pathname),
         ];
+        return pathname === '/purchasing/approved-purchase-requests'
+            ? base
+            : [...base, page('Detail Purchase Request', pathname)];
     }
 
     if (
@@ -355,9 +358,19 @@ export function getPageBreadcrumbs(
                     ? '/accounting/purchase-requests'
                     : pathname,
             ),
-            ...(pathname.match(/^\/accounting\/purchase-requests\/\d+$/)
-                ? [page('Detail Draft', pathname)]
-                : []),
+            ...(pathname === '/accounting/purchase-requests/review'
+                ? [page('Review Purchase Request', pathname)]
+                : pathname.startsWith('/accounting/purchase-requests/review/')
+                  ? [
+                        page(
+                            'Review Purchase Request',
+                            '/accounting/purchase-requests/review',
+                        ),
+                        page('Detail Pengajuan', pathname),
+                    ]
+                  : pathname.match(/^\/accounting\/purchase-requests\/\d+$/)
+                    ? [page('Detail Purchase Request', pathname)]
+                    : []),
         ];
     }
 

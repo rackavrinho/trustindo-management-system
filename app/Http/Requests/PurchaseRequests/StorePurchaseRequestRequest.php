@@ -5,8 +5,10 @@ namespace App\Http\Requests\PurchaseRequests;
 use App\Models\PurchaseRequest;
 use App\Models\User;
 use App\Services\CustomerPurchaseOrderReferenceAuthorization;
+use App\Services\PurchaseRequestAuthorization;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StorePurchaseRequestRequest extends FormRequest
 {
@@ -18,7 +20,14 @@ class StorePurchaseRequestRequest extends FormRequest
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
+        $actor = $this->user();
+        $departmentAssignmentRequired = $actor instanceof User
+            && app(PurchaseRequestAuthorization::class)->requiresExplicitDepartment($actor);
+
         return [
+            'department_id' => $departmentAssignmentRequired
+                ? ['required', 'integer', Rule::exists('departments', 'id')->where(fn ($query) => $query->where('code', 'ACC')->where('is_active', true))]
+                : ['prohibited'],
             'description' => ['required', 'string', 'max:5000'],
             'customer_purchase_order_ids' => ['sometimes', 'array', 'max:50'],
             'customer_purchase_order_ids.*' => ['required', 'integer', 'distinct', 'exists:customer_purchase_orders,id'],

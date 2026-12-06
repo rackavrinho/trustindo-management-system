@@ -688,6 +688,38 @@ class AuditLogService
         ]);
     }
 
+    /** Record a Purchase Request state transition without including its rejection reason. */
+    public function recordPurchaseRequestWorkflowTransition(
+        PurchaseRequest $subject,
+        string $action,
+        string $oldStatus,
+        string $newStatus,
+        User $actor,
+        ?Request $request = null,
+    ): AuditLog {
+        if (! $subject->exists || ! in_array($action, [
+            'purchase_request.submitted',
+            'purchase_request.approved',
+            'purchase_request.rejected',
+        ], true)) {
+            throw new InvalidArgumentException('Invalid Purchase Request workflow audit event.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => $action,
+            'old_values' => ['status' => $oldStatus],
+            'new_values' => [
+                'status' => $newStatus,
+                'department_id' => $subject->department_id,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
     /** Record a Payment Request draft without storing its financial or recipient details in the audit payload. */
     public function recordPaymentRequestDraftCreated(PaymentRequest $subject, User $actor, ?Request $request = null): AuditLog
     {

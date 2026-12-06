@@ -30,6 +30,7 @@ export type Auth = {
     canViewCustomerInvoices: boolean;
     canViewAccountingCustomerInvoices: boolean;
     canViewPurchaseRequests: boolean;
+    canReviewPurchaseRequests: boolean;
     canViewApprovedPurchaseRequests: boolean;
     canViewPaymentRequests: boolean;
     canViewAccountingAccounts: boolean;

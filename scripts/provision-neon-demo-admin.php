@@ -44,25 +44,45 @@ foreach ($permissionMatches as $permissionMatch) {
 if (count($permissionRows) < 1) {
     $abort('No permission definitions were found in RbacSeeder.');
 }
-if (count($permissionMatches) !== 102 || count($permissionRows) !== 102) {
-    $abort('Expected exactly 102 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
+if (count($permissionMatches) !== 109 || count($permissionRows) !== 109) {
+    $abort('Expected exactly 109 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
 }
-$purchasingAssignmentPermissions = [
+$departmentAssignmentPermissions = [
     'vendor_purchase_orders.assign_department' => 'vendor_purchase_orders',
     'goods_receipts.assign_department' => 'goods_receipts',
+    'vendor_quotations.assign_department' => 'vendor_quotations',
+    'purchase_requests.assign_department' => 'purchase_requests',
+    'payment_requests.assign_department' => 'payment_requests',
 ];
-foreach ($purchasingAssignmentPermissions as $slug => $module) {
+foreach ($departmentAssignmentPermissions as $slug => $module) {
     if (($permissionRows[$slug] ?? null) !== $module) {
-        $abort('A required Purchasing department-assignment permission is missing or has changed module.');
+        $abort('A required department-assignment permission is missing or has changed module.');
+    }
+}
+$purchaseRequestWorkflowPermissions = [
+    'purchase_requests.submit',
+    'purchase_requests.review',
+    'purchase_requests.approve',
+    'purchase_requests.reject',
+];
+foreach ($purchaseRequestWorkflowPermissions as $slug) {
+    if (($permissionRows[$slug] ?? null) !== 'purchase_requests') {
+        $abort('A required Purchase Request workflow permission is missing or has changed module.');
     }
 }
 $moduleAccessSource = file_get_contents($root.'/config/module_access.php');
 if ($moduleAccessSource === false) {
     $abort('Could not read the permission-to-module configuration.');
 }
-foreach (array_keys($purchasingAssignmentPermissions) as $slug) {
-    if (! preg_match("/'".preg_quote($slug, '/')."'\\s*=>\\s*'purchasing'/", $moduleAccessSource)) {
-        $abort('A Purchasing department-assignment permission is not mapped to the Purchasing module.');
+foreach ($departmentAssignmentPermissions as $slug => $module) {
+    $expectedAccessModule = in_array($module, ['purchase_requests', 'payment_requests'], true) ? 'accounting' : 'purchasing';
+    if (! preg_match("/'".preg_quote($slug, '/')."'\\s*=>\\s*'".preg_quote($expectedAccessModule, '/')."'/", $moduleAccessSource)) {
+        $abort('A department-assignment permission is not mapped to its owning module.');
+    }
+}
+foreach ($purchaseRequestWorkflowPermissions as $slug) {
+    if (! preg_match("/'".preg_quote($slug, '/')."'\\s*=>\\s*'accounting'/", $moduleAccessSource)) {
+        $abort('A Purchase Request workflow permission is not mapped to Accounting.');
     }
 }
 $excludedModules = [];
@@ -85,8 +105,11 @@ foreach ($permissionRows as $slug => $module) {
 if (array_diff($explicitGrantSlugs, array_keys($permissionRows)) !== []) {
     $abort('RbacSeeder references a Super Admin grant without a permission definition.');
 }
-if (array_intersect(array_keys($purchasingAssignmentPermissions), $explicitGrantSlugs) !== []) {
-    $abort('Purchasing department-assignment permissions must remain explicitly granted, not default-granted.');
+if (array_intersect($purchaseRequestWorkflowPermissions, $explicitGrantSlugs) !== []) {
+    $abort('Purchase Request workflow permissions must not be granted automatically.');
+}
+if (array_intersect(array_keys($departmentAssignmentPermissions), $explicitGrantSlugs) !== []) {
+    $abort('Department-assignment permissions must remain explicitly granted, not default-granted.');
 }
 foreach ($explicitGrantSlugs as $slug) {
     if (preg_match('/^(qms\\.|internal_audits\\.|problem_records\\.|medical_records\\.)/', $slug)) {

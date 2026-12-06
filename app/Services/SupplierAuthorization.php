@@ -46,6 +46,21 @@ class SupplierAuthorization
             || ($explicitDepartmentAssignment && $user->is_active && $user->hasPermission('suppliers.view'));
     }
 
+    /** @return Builder<Supplier> */
+    public function vendorQuotationCreateQuery(User $user, bool $explicitDepartmentAssignment): Builder
+    {
+        $allowed = $this->canViewAny($user)
+            || ($explicitDepartmentAssignment && $user->is_active && $user->hasPermission('suppliers.view'));
+
+        return Supplier::query()->when(! $allowed, fn (Builder $query) => $query->whereRaw('1 = 0'));
+    }
+
+    public function canSelectForVendorQuotationCreate(User $user, bool $explicitDepartmentAssignment): bool
+    {
+        return $this->canViewAny($user)
+            || ($explicitDepartmentAssignment && $user->is_active && $user->hasPermission('suppliers.view'));
+    }
+
     private function hasAccess(User $user, string $permission): bool
     {
         if (! $user->is_active || ! $user->hasPermission($permission)) {

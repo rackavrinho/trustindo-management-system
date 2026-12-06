@@ -6,14 +6,20 @@ import { Input } from '@/components/ui/input';
 import { Errors, Field, PageTitle } from '@/components/workspace';
 
 type Supplier = { id: number; name: string };
+type Department = { id: number; name: string; code: string };
 export default function VendorQuotationCreate({
     suppliers,
     hasSuppliers,
+    departmentAssignmentRequired,
+    departments,
 }: {
     suppliers: Supplier[];
     hasSuppliers: boolean;
+    departmentAssignmentRequired: boolean;
+    departments: Department[];
 }) {
     const form = useForm({
+        department_id: '',
         supplier_id: '',
         vendor_reference_number: '',
         quotation_date: new Date().toISOString().slice(0, 10),
@@ -23,6 +29,11 @@ export default function VendorQuotationCreate({
     });
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        form.transform((data) => {
+            if (departmentAssignmentRequired) return data;
+            const { department_id: _departmentId, ...payload } = data;
+            return payload;
+        });
         form.post('/purchasing/vendor-quotations');
     };
     return (
@@ -55,6 +66,36 @@ export default function VendorQuotationCreate({
             ) : (
                 <form onSubmit={submit} className="panel space-y-5 p-5">
                     <Errors errors={form.errors} />
+                    {departmentAssignmentRequired && (
+                        <Field
+                            label="Department Purchasing *"
+                            error={form.errors.department_id}
+                        >
+                            <select
+                                required
+                                className="field w-full"
+                                value={form.data.department_id}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'department_id',
+                                        event.target.value,
+                                    )
+                                }
+                            >
+                                <option value="">
+                                    Pilih Department Purchasing
+                                </option>
+                                {departments.map((department) => (
+                                    <option
+                                        key={department.id}
+                                        value={department.id}
+                                    >
+                                        {department.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                    )}
                     <Field
                         label="Supplier/Vendor *"
                         error={form.errors.supplier_id}

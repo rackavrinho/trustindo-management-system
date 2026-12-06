@@ -48,11 +48,17 @@ class VendorQuotationController extends Controller
         if (! $actor instanceof User) {
             abort(401);
         }
-        $suppliers = $authorization->selectableSuppliers($actor)->orderBy('name')->get(['id', 'name']);
+        $suppliers = $authorization->selectableSuppliersForCreate($actor)->orderBy('name')->get(['id', 'name']);
 
         return Inertia::render('purchasing/vendor-quotations/create', [
             'suppliers' => $suppliers,
             'hasSuppliers' => $suppliers->isNotEmpty(),
+            'departmentAssignmentRequired' => $authorization->requiresExplicitDepartment($actor),
+            'departments' => $authorization->selectableDepartments($actor)->map(fn ($department) => [
+                'id' => $department->id,
+                'name' => $department->name,
+                'code' => $department->code,
+            ])->values(),
         ]);
     }
 

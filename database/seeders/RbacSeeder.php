@@ -119,6 +119,12 @@ class RbacSeeder extends Seeder
                     'description' => 'Mencatat draft Quotation Vendor pada Purchasing',
                 ],
                 [
+                    'name' => 'Assign Department for Vendor Quotations',
+                    'slug' => 'vendor_quotations.assign_department',
+                    'module' => 'vendor_quotations',
+                    'description' => 'Menetapkan Department Purchasing aktif saat membuat Quotation Vendor tanpa Department akun',
+                ],
+                [
                     'name' => 'Update Customers',
                     'slug' => 'customers.update',
                     'module' => 'customers',
@@ -203,6 +209,36 @@ class RbacSeeder extends Seeder
                     'description' => 'Membuat draft Purchase Request pada departemen pengguna',
                 ],
                 [
+                    'name' => 'Submit Purchase Requests',
+                    'slug' => 'purchase_requests.submit',
+                    'module' => 'purchase_requests',
+                    'description' => 'Mengajukan Purchase Request milik sendiri untuk ditinjau',
+                ],
+                [
+                    'name' => 'Review Purchase Requests',
+                    'slug' => 'purchase_requests.review',
+                    'module' => 'purchase_requests',
+                    'description' => 'Membuka antrean review Purchase Request dalam Department Accounting aktif',
+                ],
+                [
+                    'name' => 'Approve Purchase Requests',
+                    'slug' => 'purchase_requests.approve',
+                    'module' => 'purchase_requests',
+                    'description' => 'Menyetujui Purchase Request setelah memiliki permission review',
+                ],
+                [
+                    'name' => 'Reject Purchase Requests',
+                    'slug' => 'purchase_requests.reject',
+                    'module' => 'purchase_requests',
+                    'description' => 'Menolak Purchase Request setelah memiliki permission review',
+                ],
+                [
+                    'name' => 'Assign Department for Purchase Requests',
+                    'slug' => 'purchase_requests.assign_department',
+                    'module' => 'purchase_requests',
+                    'description' => 'Menetapkan Department Accounting aktif saat membuat Purchase Request tanpa Department akun',
+                ],
+                [
                     'name' => 'Reference Trading Customer POs in Purchase Requests',
                     'slug' => 'purchase_requests.customer_po_reference',
                     'module' => 'purchase_requests',
@@ -285,6 +321,12 @@ class RbacSeeder extends Seeder
                     'slug' => 'payment_requests.create',
                     'module' => 'payment_requests',
                     'description' => 'Membuat draft Payment Request pada departemen pengguna',
+                ],
+                [
+                    'name' => 'Assign Department for Payment Requests',
+                    'slug' => 'payment_requests.assign_department',
+                    'module' => 'payment_requests',
+                    'description' => 'Menetapkan Department Accounting aktif saat membuat Payment Request tanpa Department akun',
                 ],
                 [
                     'name' => 'View Company Bank Accounts',

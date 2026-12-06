@@ -165,6 +165,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
     Route::get('purchasing/approved-purchase-requests', [ApprovedPurchaseRequestController::class, 'index'])
         ->name('purchasing.approved-purchase-requests.index');
+    Route::get('purchasing/approved-purchase-requests/{purchaseRequest}', [ApprovedPurchaseRequestController::class, 'show'])
+        ->whereNumber('purchaseRequest')->name('purchasing.approved-purchase-requests.show');
     Route::prefix('purchasing/vendor-invoices')->name('purchasing.vendor-invoices.')->group(function () {
         Route::get('/', [PurchasingVendorInvoiceController::class, 'index'])->name('index');
         Route::get('/create', [PurchasingVendorInvoiceController::class, 'create'])->name('create');
@@ -248,7 +250,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('accounting/purchase-requests')->name('accounting.purchase-requests.')->group(function () {
         Route::get('/', [PurchaseRequestController::class, 'index'])->name('index');
         Route::get('/create', [PurchaseRequestController::class, 'create'])->name('create');
+        Route::get('/review', [PurchaseRequestController::class, 'reviewIndex'])->name('review.index');
+        Route::get('/review/{purchaseRequest}', [PurchaseRequestController::class, 'reviewShow'])->whereNumber('purchaseRequest')->name('review.show');
         Route::post('/', [PurchaseRequestController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::post('/{purchaseRequest}/submit', [PurchaseRequestController::class, 'submit'])->whereNumber('purchaseRequest')->middleware('throttle:10,1')->name('submit');
+        Route::post('/{purchaseRequest}/approve', [PurchaseRequestController::class, 'approve'])->whereNumber('purchaseRequest')->middleware('throttle:10,1')->name('approve');
+        Route::post('/{purchaseRequest}/reject', [PurchaseRequestController::class, 'reject'])->whereNumber('purchaseRequest')->middleware('throttle:10,1')->name('reject');
         Route::get('/{purchaseRequest}', [PurchaseRequestController::class, 'show'])->whereNumber('purchaseRequest')->name('show');
     });
     Route::prefix('accounting/payment-requests')->name('accounting.payment-requests.')->group(function () {

@@ -43,14 +43,14 @@ class PaymentRequestController extends Controller
         ]);
     }
 
-    public function create(Request $request, VendorInvoiceAuthorization $invoiceAuthorization, PurchaseRequestAuthorization $purchaseRequestAuthorization): Response
+    public function create(Request $request, VendorInvoiceAuthorization $invoiceAuthorization, PurchaseRequestAuthorization $purchaseRequestAuthorization, PaymentRequestAuthorization $authorization): Response
     {
         Gate::authorize('create', PaymentRequest::class);
 
         $actor = $request->user();
         $invoices = $actor instanceof User ? $invoiceAuthorization->paymentRequestSelectableQuery($actor)->orderByDesc('id')->get(['id', 'invoice_uuid', 'vendor_name', 'vendor_invoice_number', 'amount', 'currency', 'status']) : collect();
         $purchaseRequests = $actor instanceof User
-            ? $purchaseRequestAuthorization->visibleQuery($actor)->where('status', 'draft')->with('department:id,name')->orderByDesc('id')->get(['id', 'request_uuid', 'department_id', 'department_name_snapshot', 'total_estimated', 'status', 'created_at'])
+            ? $purchaseRequestAuthorization->visibleQuery($actor)->whereIn('status', ['draft', 'approved'])->with('department:id,name')->orderByDesc('id')->get(['id', 'request_uuid', 'department_id', 'department_name_snapshot', 'total_estimated', 'status', 'created_at'])
             : collect();
 
         return Inertia::render('accounting/payment-requests/create', [
@@ -64,6 +64,12 @@ class PaymentRequestController extends Controller
                 'status' => $purchaseRequest->status,
                 'total_estimated' => $purchaseRequest->total_estimated,
             ])->values(),
+            'departmentAssignmentRequired' => $actor instanceof User && $authorization->requiresExplicitDepartment($actor),
+            'departments' => $actor instanceof User ? $authorization->selectableDepartments($actor)->map(fn ($department) => [
+                'id' => $department->id,
+                'name' => $department->name,
+                'code' => $department->code,
+            ])->values() : collect(),
         ]);
     }
 
@@ -76,7 +82,7 @@ class PaymentRequestController extends Controller
             ? $paymentRequest->vendorInvoices()->get()->filter(fn ($invoice) => $invoiceAuthorization->canReferenceForPaymentRequest($actor, $invoice))->values()
             : collect();
         $authorizedPurchaseRequests = $actor instanceof User
-            ? $purchaseRequestAuthorization->visibleQuery($actor)->where('status', 'draft')
+            ? $purchaseRequestAuthorization->visibleQuery($actor)
                 ->whereHas('paymentRequests', fn ($query) => $query->whereKey($paymentRequest->getKey()))
                 ->orderBy('purchase_requests.id')->get(['purchase_requests.id', 'request_uuid', 'department_name_snapshot', 'total_estimated', 'status'])
             : collect();

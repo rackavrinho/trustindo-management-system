@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 class PaymentRequestService
 {
     public function __construct(
-        private readonly PurchaseRequestAuthorization $departmentAuthorization,
+        private readonly PaymentRequestAuthorization $authorization,
         private readonly AuditLogService $auditLogService,
         private readonly VendorInvoiceAuthorization $invoiceAuthorization,
         private readonly PurchaseRequestAuthorization $purchaseRequestAuthorization,
@@ -23,13 +23,13 @@ class PaymentRequestService
     public function createDraft(array $data, User $actor, ?Request $request = null): PaymentRequest
     {
         Gate::forUser($actor)->authorize('create', PaymentRequest::class);
-        $department = $this->departmentAuthorization->activeDepartment($actor);
-        abort_unless($department !== null, 403);
+        $departmentId = isset($data['department_id']) && $data['department_id'] !== '' ? (int) $data['department_id'] : null;
+        $department = $this->authorization->resolveDepartment($actor, $departmentId);
 
         return DB::transaction(function () use ($data, $actor, $department, $request): PaymentRequest {
             $purchaseRequestIds = array_values(array_unique(array_map('intval', $data['purchase_request_ids'] ?? [])));
             $purchaseRequests = $this->purchaseRequestAuthorization->visibleQuery($actor)
-                ->where('status', 'draft')
+                ->whereIn('status', ['draft', 'approved'])
                 ->whereIn('id', $purchaseRequestIds)->lockForUpdate()->get();
             if (count($purchaseRequestIds) !== $purchaseRequests->count()) {
                 throw ValidationException::withMessages([

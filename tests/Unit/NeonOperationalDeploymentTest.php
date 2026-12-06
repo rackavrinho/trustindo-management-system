@@ -188,7 +188,7 @@ it('fails closed if the provisioner definitions drift from RbacSeeder', function
     ]);
 });
 
-it('keeps Purchasing department-assignment permissions mapped but outside automatic grants and the Operational allowlist', function () {
+it('keeps department-assignment permissions mapped but outside automatic grants and the Operational allowlist', function () {
     $root = dirname(__DIR__, 2);
     $seeder = file_get_contents($root.'/database/seeders/RbacSeeder.php');
     $moduleAccess = file_get_contents($root.'/config/module_access.php');
@@ -211,13 +211,24 @@ it('keeps Purchasing department-assignment permissions mapped but outside automa
     }
 
     $assignmentModules = [
-        'vendor_purchase_orders.assign_department' => 'vendor_purchase_orders',
-        'goods_receipts.assign_department' => 'goods_receipts',
+        'vendor_purchase_orders.assign_department' => ['vendor_purchase_orders', 'purchasing'],
+        'goods_receipts.assign_department' => ['goods_receipts', 'purchasing'],
+        'vendor_quotations.assign_department' => ['vendor_quotations', 'purchasing'],
+        'purchase_requests.assign_department' => ['purchase_requests', 'accounting'],
+        'payment_requests.assign_department' => ['payment_requests', 'accounting'],
     ];
-    foreach ($assignmentModules as $slug => $module) {
+    foreach ($assignmentModules as $slug => [$module, $accessModule]) {
         expect($permissionModules[$slug] ?? null)->toBe($module)
-            ->and(preg_match("/'".preg_quote($slug, '/')."'\s*=>\s*'purchasing'/", $moduleAccess))->toBe(1)
+            ->and(preg_match("/'".preg_quote($slug, '/')."'\s*=>\s*'".preg_quote($accessModule, '/')."'/", $moduleAccess))->toBe(1)
             ->and(in_array($module, $excludedMatches[1], true))->toBeTrue()
+            ->and(in_array($slug, $automaticGrantSlugs, true))->toBeFalse()
+            ->and(in_array($slug, array_column(OperationalRbacProvisioner::PERMISSIONS, 'slug'), true))->toBeFalse();
+    }
+
+    foreach (['purchase_requests.submit', 'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject'] as $slug) {
+        expect($permissionModules[$slug] ?? null)->toBe('purchase_requests')
+            ->and(preg_match("/'".preg_quote($slug, '/')."'\\s*=>\\s*'accounting'/", $moduleAccess))->toBe(1)
+            ->and(in_array('purchase_requests', $excludedMatches[1], true))->toBeTrue()
             ->and(in_array($slug, $automaticGrantSlugs, true))->toBeFalse()
             ->and(in_array($slug, array_column(OperationalRbacProvisioner::PERMISSIONS, 'slug'), true))->toBeFalse();
     }

@@ -22,6 +22,7 @@ type Props = {
     purchaseRequests: Paginated<PurchaseRequest>;
     filters: { search: string };
     canCreate: boolean;
+    canReview: boolean;
 };
 function formatEstimate(value: string): string {
     const [integer, fraction] = value.split('.');
@@ -32,6 +33,7 @@ export default function PurchaseRequestsIndex({
     purchaseRequests,
     filters,
     canCreate,
+    canReview,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
@@ -50,6 +52,15 @@ export default function PurchaseRequestsIndex({
                 title="Purchase Request"
                 description="Draft kebutuhan pengadaan milik Anda. Estimasi dihitung server; mata uang belum ditetapkan."
             />
+            {canReview && (
+                <div className="flex justify-end">
+                    <Button asChild variant="outline">
+                        <Link href="/accounting/purchase-requests/review">
+                            Antrean Persetujuan
+                        </Link>
+                    </Button>
+                </div>
+            )}
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
                     <FilterSheet
@@ -165,8 +176,8 @@ export default function PurchaseRequestsIndex({
                         }
                         description={
                             filters.search
-                                ? 'Tidak ada draft milik Anda yang cocok dengan pencarian.'
-                                : 'Draft Purchase Request yang Anda buat akan muncul di sini.'
+                                ? 'Tidak ada Purchase Request milik Anda yang cocok dengan pencarian.'
+                                : 'Purchase Request yang Anda buat akan muncul di sini.'
                         }
                         createHref={
                             canCreate

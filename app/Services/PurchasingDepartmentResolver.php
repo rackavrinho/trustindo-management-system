@@ -11,16 +11,16 @@ class PurchasingDepartmentResolver
 {
     public function __construct(private readonly PurchaseRequestAuthorization $departmentAuthorization) {}
 
-    public function canAssignDepartment(User $user, string $createPermission, string $assignPermission): bool
+    public function canAssignDepartment(User $user, string $createPermission, string $assignPermission, string $departmentCode = 'PURCHASING'): bool
     {
         return $user->is_active
             && $user->position_id === null
             && $user->hasPermission($createPermission)
             && $user->hasPermission($assignPermission)
-            && Department::query()->where('code', 'PURCHASING')->where('is_active', true)->exists();
+            && Department::query()->where('code', $departmentCode)->where('is_active', true)->exists();
     }
 
-    public function canCreateInPurchasing(User $user, string $createPermission, string $assignPermission): bool
+    public function canCreateInPurchasing(User $user, string $createPermission, string $assignPermission, string $departmentCode = 'PURCHASING'): bool
     {
         if (! $user->is_active || ! $user->hasPermission($createPermission)) {
             return false;
@@ -28,38 +28,44 @@ class PurchasingDepartmentResolver
 
         $department = $this->departmentAuthorization->activeDepartment($user);
         if ($department !== null) {
-            return $department->code === 'PURCHASING';
+            return $department->code === $departmentCode;
         }
 
         // An inactive or invalid existing position is not treated as an unassigned account.
-        return $this->canAssignDepartment($user, $createPermission, $assignPermission);
+        return $this->canAssignDepartment($user, $createPermission, $assignPermission, $departmentCode);
     }
 
-    public function requiresExplicitDepartment(User $user, string $createPermission, string $assignPermission): bool
+    public function requiresExplicitDepartment(User $user, string $createPermission, string $assignPermission, string $departmentCode = 'PURCHASING'): bool
     {
         return $this->departmentAuthorization->activeDepartment($user) === null
-            && $this->canAssignDepartment($user, $createPermission, $assignPermission);
+            && $this->canAssignDepartment($user, $createPermission, $assignPermission, $departmentCode);
     }
 
     /** @return Collection<int, Department> */
-    public function selectableDepartments(User $user, string $createPermission, string $assignPermission): Collection
+    public function selectableDepartments(User $user, string $createPermission, string $assignPermission, string $departmentCode = 'PURCHASING'): Collection
     {
-        if (! $this->canAssignDepartment($user, $createPermission, $assignPermission)) {
+        if (! $this->canAssignDepartment($user, $createPermission, $assignPermission, $departmentCode)) {
             return collect();
         }
 
         return Department::query()
-            ->where('code', 'PURCHASING')
+            ->where('code', $departmentCode)
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'code', 'name']);
     }
 
-    public function resolve(User $user, ?int $departmentId, string $createPermission, string $assignPermission): Department
-    {
+    public function resolve(
+        User $user,
+        ?int $departmentId,
+        string $createPermission,
+        string $assignPermission,
+        string $departmentCode = 'PURCHASING',
+        bool $allowAssignedDepartmentOutsideScope = false,
+    ): Department {
         $assignedDepartment = $this->departmentAuthorization->activeDepartment($user);
         if ($assignedDepartment !== null) {
-            abort_unless($assignedDepartment->code === 'PURCHASING', 403);
+            abort_unless($allowAssignedDepartmentOutsideScope || $assignedDepartment->code === $departmentCode, 403);
             if ($departmentId !== null && $departmentId !== $assignedDepartment->getKey()) {
                 throw ValidationException::withMessages(['department_id' => 'Department dokumen harus mengikuti Department aktif akun Anda.']);
             }
@@ -68,20 +74,20 @@ class PurchasingDepartmentResolver
         }
 
         abort_if($user->position_id !== null, 403, 'Akun dengan Position atau Department nonaktif tidak dapat menetapkan Department dokumen.');
-        abort_unless($this->canAssignDepartment($user, $createPermission, $assignPermission), 403);
+        abort_unless($this->canAssignDepartment($user, $createPermission, $assignPermission, $departmentCode), 403);
 
         if ($departmentId === null) {
-            throw ValidationException::withMessages(['department_id' => 'Pilih Department Purchasing aktif.']);
+            throw ValidationException::withMessages(['department_id' => 'Pilih Department dokumen yang aktif.']);
         }
 
         $department = Department::query()
             ->whereKey($departmentId)
-            ->where('code', 'PURCHASING')
+            ->where('code', $departmentCode)
             ->where('is_active', true)
             ->first();
 
         if ($department === null) {
-            throw ValidationException::withMessages(['department_id' => 'Department harus aktif dan berada dalam scope Purchasing.']);
+            throw ValidationException::withMessages(['department_id' => 'Department harus aktif dan sesuai dengan scope dokumen.']);
         }
 
         return $department;

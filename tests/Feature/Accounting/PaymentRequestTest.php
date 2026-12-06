@@ -29,6 +29,16 @@ function paymentRequestActor(array $permissions, string $department = 'ACC'): Us
     return $user;
 }
 
+function unassignedPaymentRequestActor(array $permissions): User
+{
+    $user = User::factory()->create(['is_active' => true, 'position_id' => null]);
+    $role = Role::query()->create(['name' => 'Unassigned payment '.Str::random(5), 'slug' => 'upay_'.Str::lower(Str::random(12))]);
+    $role->permissions()->sync(Permission::query()->whereIn('slug', $permissions)->pluck('id'));
+    $user->roles()->attach($role->id);
+
+    return $user;
+}
+
 function paymentRequestPayload(array $overrides = []): array
 {
     return array_replace([
@@ -76,6 +86,43 @@ it('creates a draft with explicit currency and audit payload that omits sensitiv
         ->and($audit->new_values)->not->toHaveKey('recipient')
         ->and($audit->new_values)->not->toHaveKey('payment_purpose')
         ->and($audit->new_values)->not->toHaveKey('notes');
+});
+
+it('requires explicit Accounting department assignment without broadening Payment Request ownership', function () {
+    $department = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $unassigned = unassignedPaymentRequestActor(['payment_requests.view', 'payment_requests.create', 'payment_requests.assign_department']);
+    $this->actingAs($unassigned)->get(route('accounting.payment-requests.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('departmentAssignmentRequired', true)
+        ->has('departments', 1)
+        ->where('departments.0.id', $department->id));
+    $this->actingAs($unassigned)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['department_id' => $department->id]))
+        ->assertRedirect();
+    $created = PaymentRequest::query()->firstOrFail();
+    expect($created->department_id)->toBe($department->id)
+        ->and($created->department_code_snapshot)->toBe('ACC')
+        ->and($created->requester_id)->toBe($unassigned->id);
+
+    $other = unassignedPaymentRequestActor(['payment_requests.view', 'payment_requests.create', 'payment_requests.assign_department']);
+    $this->actingAs($other)->get(route('accounting.payment-requests.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('paymentRequests.total', 0));
+    $this->actingAs($other)->get(route('accounting.payment-requests.show', $created))->assertForbidden();
+
+    $withoutAssignment = unassignedPaymentRequestActor(['payment_requests.view', 'payment_requests.create']);
+    $this->actingAs($withoutAssignment)->get(route('accounting.payment-requests.create'))->assertForbidden();
+    $this->actingAs($withoutAssignment)->post(route('accounting.payment-requests.store'), paymentRequestPayload())->assertForbidden();
+    $wrongDepartment = Department::query()->firstOrCreate(['code' => 'OPS'], ['name' => 'Operations', 'is_active' => true]);
+    $this->actingAs($other)->post(route('accounting.payment-requests.store'), paymentRequestPayload(['department_id' => $wrongDepartment->id]))
+        ->assertSessionHasErrors('department_id');
+    $wrongScopeActor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'payment_requests.assign_department'], 'OPS');
+    $this->actingAs($wrongScopeActor)->get(route('accounting.payment-requests.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('departmentAssignmentRequired', false));
+});
+
+it('keeps Payment Request department assignment out of default grants', function () {
+    $superAdmin = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    expect($superAdmin->permissions()->where('slug', 'payment_requests.assign_department')->exists())->toBeFalse()
+        ->and(config('module_access.permission_modules')['payment_requests.assign_department'])->toBe('accounting');
 });
 
 it('references an authorized Purchasing invoice without changing either document status or amount', function () {

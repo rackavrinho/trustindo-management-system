@@ -123,6 +123,7 @@ class HandleInertiaRequests extends Middleware
                 'canViewCustomerInvoices' => $request->user()?->can('viewAny', CustomerInvoice::class) ?? false,
                 'canViewAccountingCustomerInvoices' => $request->user()?->can('viewAnyForAccounting', CustomerInvoice::class) ?? false,
                 'canViewPurchaseRequests' => $request->user()?->can('viewAny', PurchaseRequest::class) ?? false,
+                'canReviewPurchaseRequests' => $request->user()?->can('reviewAny', PurchaseRequest::class) ?? false,
                 'canViewApprovedPurchaseRequests' => $request->user()?->can('viewApprovedAny', PurchaseRequest::class) ?? false,
                 'canViewPaymentRequests' => $request->user()?->can('viewAny', PaymentRequest::class) ?? false,
                 'canViewAccountingAccounts' => $request->user()?->can('viewAny', CompanyBankAccount::class) ?? false,

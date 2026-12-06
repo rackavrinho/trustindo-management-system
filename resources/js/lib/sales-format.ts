@@ -39,8 +39,10 @@ export function statusLabel(status: string): string {
         (
             {
                 draft: 'Draft',
+                submitted: 'Menunggu Persetujuan',
                 ready_for_review: 'Siap Ditinjau',
                 approved: 'Disetujui',
+                rejected: 'Ditolak',
                 revision_required: 'Perlu Revisi',
                 calculated: 'Dihitung',
                 scheduled: 'Terjadwal',

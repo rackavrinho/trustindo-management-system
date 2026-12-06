@@ -153,6 +153,12 @@ const accountingNavigation: NestedSidebarItem = {
                     href: '/accounting/purchase-requests',
                 },
                 {
+                    id: 'purchase-request-review',
+                    label: 'Review Purchase Request',
+                    icon: ClipboardList,
+                    href: '/accounting/purchase-requests/review',
+                },
+                {
                     id: 'payment-request',
                     label: 'Payment Request',
                     icon: HandCoins,
@@ -386,6 +392,7 @@ function filterAccountingNavigation(
 ): NestedSidebarItem | null {
     const access: Record<string, boolean> = {
         'purchase-request': auth.canViewPurchaseRequests,
+        'purchase-request-review': auth.canReviewPurchaseRequests,
         'payment-request': auth.canViewPaymentRequests,
         rekening: auth.canViewAccountingAccounts,
         'invoice-customer-accounting': auth.canViewAccountingCustomerInvoices,

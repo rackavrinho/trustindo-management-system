@@ -12,7 +12,10 @@ use Illuminate\Support\Str;
 
 class VendorQuotationService
 {
-    public function __construct(private readonly AuditLogService $auditLogService) {}
+    public function __construct(
+        private readonly AuditLogService $auditLogService,
+        private readonly VendorQuotationAuthorization $authorization,
+    ) {}
 
     /** @param array<string, mixed> $data */
     public function create(array $data, User $actor, ?Request $request = null): VendorQuotation
@@ -20,8 +23,8 @@ class VendorQuotationService
         $supplier = Supplier::query()->findOrFail((int) $data['supplier_id']);
         Gate::forUser($actor)->authorize('createForSupplier', [VendorQuotation::class, $supplier]);
 
-        $department = app(PurchaseRequestAuthorization::class)->activeDepartment($actor);
-        abort_if($department === null, 403);
+        $departmentId = isset($data['department_id']) && $data['department_id'] !== '' ? (int) $data['department_id'] : null;
+        $department = $this->authorization->resolveDepartment($actor, $departmentId);
 
         return DB::transaction(function () use ($data, $actor, $request, $supplier, $department): VendorQuotation {
             $quotation = VendorQuotation::query()->create([

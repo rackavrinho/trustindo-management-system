@@ -40,10 +40,87 @@ class PurchaseRequestController extends Controller
             'purchaseRequests' => $purchaseRequests,
             'filters' => ['search' => $search],
             'canCreate' => $request->user()?->can('create', PurchaseRequest::class) ?? false,
+            'canReview' => $request->user()?->can('reviewAny', PurchaseRequest::class) ?? false,
         ]);
     }
 
-    public function create(Request $request, CustomerPurchaseOrderReferenceAuthorization $referenceAuthorization): Response
+    public function reviewIndex(Request $request, PurchaseRequestAuthorization $authorization): Response
+    {
+        Gate::authorize('reviewAny', PurchaseRequest::class);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $search = trim((string) ($validated['search'] ?? ''));
+        $purchaseRequests = $authorization->reviewQuery($actor)
+            ->with(['requester:id,name', 'department:id,name,code'])
+            ->when($search !== '', fn ($query) => $query->where(function ($query) use ($search): void {
+                $query->where('request_uuid', 'ilike', "%{$search}%")
+                    ->orWhere('description', 'ilike', "%{$search}%");
+            }))
+            ->orderByDesc('submitted_at')->paginate(15)->withQueryString()
+            ->through(fn (PurchaseRequest $purchaseRequest) => $this->summary($purchaseRequest) + [
+                'requester' => $purchaseRequest->requester_name_snapshot,
+                'department' => $purchaseRequest->department_name_snapshot,
+                'submitted_at' => $purchaseRequest->submitted_at,
+            ]);
+
+        return Inertia::render('accounting/purchase-requests/review-index', [
+            'purchaseRequests' => $purchaseRequests,
+            'filters' => ['search' => $search],
+        ]);
+    }
+
+    public function reviewShow(Request $request, int $purchaseRequest, PurchaseRequestAuthorization $authorization): Response
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+
+        $record = $authorization->reviewQuery($actor)
+            ->with(['requester:id,name', 'department:id,name,code', 'items'])
+            ->whereKey($purchaseRequest)->firstOrFail();
+        Gate::authorize('review', $record);
+
+        return Inertia::render('accounting/purchase-requests/show', [
+            'purchaseRequest' => $this->reviewDetail($record),
+            'reviewMode' => true,
+            'canApprove' => $actor->can('approve', $record),
+            'canReject' => $actor->can('reject', $record),
+        ]);
+    }
+
+    public function submit(Request $request, PurchaseRequest $purchaseRequest, PurchaseRequestService $service): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $service->submit($purchaseRequest, $actor, $request);
+
+        return to_route('accounting.purchase-requests.show', $purchaseRequest)
+            ->with('status', 'Purchase Request berhasil diajukan untuk ditinjau.');
+    }
+
+    public function approve(Request $request, PurchaseRequest $purchaseRequest, PurchaseRequestService $service): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $service->approve($purchaseRequest, $actor, $request);
+
+        return to_route('accounting.purchase-requests.review.index')
+            ->with('status', 'Purchase Request berhasil disetujui.');
+    }
+
+    public function reject(Request $request, PurchaseRequest $purchaseRequest, PurchaseRequestService $service): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $validated = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:2000']]);
+        $service->reject($purchaseRequest, $validated['reason'], $actor, $request);
+
+        return to_route('accounting.purchase-requests.review.index')
+            ->with('status', 'Purchase Request berhasil ditolak.');
+    }
+
+    public function create(Request $request, CustomerPurchaseOrderReferenceAuthorization $referenceAuthorization, PurchaseRequestAuthorization $authorization): Response
     {
         Gate::authorize('create', PurchaseRequest::class);
         $actor = $request->user();
@@ -56,7 +133,15 @@ class PurchaseRequestController extends Controller
                 'customer_name' => $referenceAuthorization->customerName($purchaseOrder),
             ])->values();
 
-        return Inertia::render('accounting/purchase-requests/create', ['customerPurchaseOrders' => $customerPurchaseOrders]);
+        return Inertia::render('accounting/purchase-requests/create', [
+            'customerPurchaseOrders' => $customerPurchaseOrders,
+            'departmentAssignmentRequired' => $authorization->requiresExplicitDepartment($actor),
+            'departments' => $authorization->selectableDepartments($actor)->map(fn ($department) => [
+                'id' => $department->id,
+                'name' => $department->name,
+                'code' => $department->code,
+            ])->values(),
+        ]);
     }
 
     public function show(PurchaseRequest $purchaseRequest, Request $request, CustomerPurchaseOrderReferenceAuthorization $referenceAuthorization, PaymentRequestAuthorization $paymentRequestAuthorization): Response
@@ -134,6 +219,34 @@ class PurchaseRequestController extends Controller
             'total_estimated' => $purchaseRequest->total_estimated,
             'status' => $purchaseRequest->status,
             'created_at' => $purchaseRequest->created_at,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function reviewDetail(PurchaseRequest $purchaseRequest): array
+    {
+        return $this->summary($purchaseRequest) + [
+            'requester_id' => $purchaseRequest->requester_id,
+            'department_id' => $purchaseRequest->department_id,
+            'requester_name_snapshot' => $purchaseRequest->requester_name_snapshot,
+            'department_name_snapshot' => $purchaseRequest->department_name_snapshot,
+            'department_code_snapshot' => $purchaseRequest->department_code_snapshot,
+            'submitted_at' => $purchaseRequest->submitted_at,
+            'submitted_by' => $purchaseRequest->submitter?->name,
+            'approved_at' => $purchaseRequest->approved_at,
+            'approved_by' => $purchaseRequest->approver?->name,
+            'rejected_at' => $purchaseRequest->rejected_at,
+            'rejected_by' => $purchaseRequest->rejector?->name,
+            'rejection_reason' => $purchaseRequest->rejection_reason,
+            'customer_purchase_orders' => [],
+            'items' => $purchaseRequest->items->map(fn ($item) => [
+                'id' => $item->id,
+                'description' => $item->description,
+                'quantity' => $item->quantity,
+                'unit' => $item->unit,
+                'estimated_unit_price' => $item->estimated_unit_price,
+                'estimated_total' => $item->estimated_total,
+            ])->values(),
         ];
     }
 }
