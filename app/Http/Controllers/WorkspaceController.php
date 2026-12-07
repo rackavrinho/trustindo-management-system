@@ -19,6 +19,7 @@ class WorkspaceController extends Controller
     public function dashboard(Request $request, WorkspaceService $service): Response
     {
         $user = $this->actor($request);
+        abort_unless($user->hasModuleAccess('dashboard'), 403);
         $filters = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', Rule::in(['ACTIVE', 'WAITING', 'COMPLETED', 'ATTENTION'])]]);
         $query = $service->work($user);
         $counts = (clone $query)->selectRaw('status, count(*) as count')->groupBy('status')->pluck('count', 'status');
@@ -36,7 +37,7 @@ class WorkspaceController extends Controller
 
     public function ai(Request $request, WorkspaceService $service): Response
     {
-        return Inertia::render('ai', ['departments' => $service->departments($this->actor($request))]);
+        abort(404, 'AI Manager belum tersedia.');
     }
 
     public function company(Request $request, WorkspaceService $service): Response

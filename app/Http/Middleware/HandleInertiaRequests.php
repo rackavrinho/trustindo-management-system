@@ -99,6 +99,7 @@ class HandleInertiaRequests extends Middleware
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
+                'emailVerificationEnabled' => (bool) config('fortify.email_verification_enabled', true),
                 'user' => $request->user()?->only([
                     'id',
                     'name',
@@ -107,6 +108,8 @@ class HandleInertiaRequests extends Middleware
                     'is_active',
                 ]),
                 'canManageUsers' => $request->user()?->can('viewAny', User::class) ?? false,
+                'canViewDashboard' => $request->user()?->hasModuleAccess('dashboard') ?? false,
+                'canViewAiManager' => false,
                 'canViewAudit' => $request->user()?->can('viewAny', AuditLog::class) ?? false,
                 'canViewSettings' => $request->user()?->can('viewAny', SystemSetting::class) ?? false,
                 'canViewCustomers' => $request->user()?->can('viewAny', Customer::class) ?? false,

@@ -50,7 +50,6 @@ const qmsNavigation: NestedSidebarItem = {
     id: 'qms',
     label: 'QMS',
     icon: ShieldCheck,
-    href: '/qms',
     children: [
         {
             id: 'qms-problem-records',
@@ -63,7 +62,6 @@ const qmsNavigation: NestedSidebarItem = {
             label: 'Internal Audit',
             icon: ClipboardList,
             href: '/qms/internal-audits',
-            status: 'Belum tersedia',
         },
     ],
 };
@@ -485,12 +483,15 @@ export default function AppLayout({
     const { auth, flash } = page.props;
     const pageUrl = page.url;
     const [pathname, query = ''] = pageUrl.split('?');
+    const canAccessAdminSettings =
+        auth.canManageUsers || auth.canViewSettings || auth.canViewAudit;
     const isSettingsOverview =
+        canAccessAdminSettings &&
         pathname === '/dashboard' &&
         new URLSearchParams(query).get('panel') === 'settings';
     const isSettingsRoute =
         isSettingsOverview ||
-        isSettingsCategoryPath(pathname) ||
+        (canAccessAdminSettings && isSettingsCategoryPath(pathname)) ||
         [
             '/settings/profile',
             '/settings/security',
@@ -586,6 +587,14 @@ export default function AppLayout({
                   ),
           }
         : null;
+    const hasDepartmentNavigation = Boolean(
+        visibleSalesNavigation ||
+        visiblePurchasingNavigation ||
+        visibleOperationalNavigation ||
+        visibleAccountingNavigation ||
+        visibleHrgaNavigation ||
+        visibleQmsNavigation,
+    );
     const breadcrumbs = getPageBreadcrumbs(pathname, query, page.props);
     return (
         <div className="min-h-svh min-w-0 bg-background text-foreground transition-colors duration-150">
@@ -637,248 +646,275 @@ export default function AppLayout({
                     >
                         UTAMA
                     </p>
-                    {navigation.map((item) => (
-                        <Link
-                            key={item.href}
-                            href={item.href}
-                            prefetch="hover"
-                            aria-current={
-                                pathname === item.href && !isSettingsOverview
-                                    ? 'page'
-                                    : undefined
-                            }
-                            aria-label={item.label}
-                            onClick={() => {
-                                setOpen(false);
-                            }}
-                            title={isSidebarCollapsed ? item.label : undefined}
-                            className={`type-sidebar-menu mb-1 flex items-center gap-3 rounded-lg px-3 py-3 transition-colors ${isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''} ${pathname === item.href && !isSettingsOverview ? 'sidebar-parent-active font-semibold' : 'sidebar-parent-inactive'}`}
-                        >
-                            <item.icon
-                                size={item.href === '/ai' ? 19 : 17}
-                                strokeWidth={2}
-                            />
-                            <span
-                                className={
-                                    isSidebarCollapsed ? 'lg:hidden' : ''
+                    {navigation
+                        .filter((item) =>
+                            item.href === '/dashboard'
+                                ? auth.canViewDashboard
+                                : auth.canViewAiManager,
+                        )
+                        .map((item) => (
+                            <Link
+                                key={item.href}
+                                href={item.href}
+                                prefetch="hover"
+                                aria-current={
+                                    pathname === item.href &&
+                                    !isSettingsOverview
+                                        ? 'page'
+                                        : undefined
                                 }
-                            >
-                                {item.label}
-                            </span>
-                        </Link>
-                    ))}
-                    <p
-                        className={`sidebar-section-label mt-7 mb-2 px-3 text-xs font-bold tracking-[.2em] ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
-                    >
-                        DEPARTEMEN
-                    </p>
-                    {departments.map(({ label, icon: Icon }) =>
-                        label === 'Sales & Marketing' ? (
-                            visibleSalesNavigation && (
-                                <NestedSidebarNav
-                                    key={label}
-                                    item={visibleSalesNavigation}
-                                    collapsed={isSidebarCollapsed}
-                                    onNavigate={() => setOpen(false)}
-                                />
-                            )
-                        ) : label === 'Purchasing' &&
-                          visiblePurchasingNavigation ? (
-                            <NestedSidebarNav
-                                key={visiblePurchasingNavigation.id}
-                                item={visiblePurchasingNavigation}
-                                collapsed={isSidebarCollapsed}
-                                onNavigate={() => setOpen(false)}
-                            />
-                        ) : label === 'Purchasing' ? null : label ===
-                              'Operasional' && visibleOperationalNavigation ? (
-                            <NestedSidebarNav
-                                key={label}
-                                item={visibleOperationalNavigation}
-                                collapsed={isSidebarCollapsed}
-                                onNavigate={() => setOpen(false)}
-                            />
-                        ) : label === 'Operasional' ? null : label ===
-                              'Accounting' && visibleAccountingNavigation ? (
-                            <NestedSidebarNav
-                                key={label}
-                                item={visibleAccountingNavigation}
-                                collapsed={isSidebarCollapsed}
-                                onNavigate={() => setOpen(false)}
-                            />
-                        ) : label === 'Accounting' ? null : label ===
-                              'HR & GA' && visibleHrgaNavigation ? (
-                            <NestedSidebarNav
-                                key={label}
-                                item={visibleHrgaNavigation}
-                                collapsed={isSidebarCollapsed}
-                                onNavigate={() => setOpen(false)}
-                            />
-                        ) : label === 'HR & GA' ? null : label === 'QMS' &&
-                          visibleQmsNavigation ? (
-                            <NestedSidebarNav
-                                key={label}
-                                item={visibleQmsNavigation}
-                                collapsed={isSidebarCollapsed}
-                                onNavigate={() => setOpen(false)}
-                            />
-                        ) : label === 'QMS' ? null : (
-                            <button
-                                key={label}
-                                type="button"
-                                disabled
-                                aria-disabled="true"
+                                aria-label={item.label}
+                                onClick={() => {
+                                    setOpen(false);
+                                }}
                                 title={
-                                    isSidebarCollapsed
-                                        ? label
-                                        : 'Halaman departemen belum tersedia'
+                                    isSidebarCollapsed ? item.label : undefined
                                 }
-                                aria-label={label}
-                                className={`type-sidebar-menu sidebar-item-disabled mb-1 flex w-full cursor-not-allowed items-center gap-3 rounded-lg px-3 py-[10px] text-left ${isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''}`}
+                                className={`type-sidebar-menu mb-1 flex items-center gap-3 rounded-lg px-3 py-3 transition-colors ${isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''} ${pathname === item.href && !isSettingsOverview ? 'sidebar-parent-active font-semibold' : 'sidebar-parent-inactive'}`}
                             >
-                                <Icon
-                                    size={16}
-                                    strokeWidth={1.8}
-                                    className="sidebar-icon-muted"
+                                <item.icon
+                                    size={item.href === '/ai' ? 19 : 17}
+                                    strokeWidth={2}
                                 />
                                 <span
-                                    className={`flex-1 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                                    className={
+                                        isSidebarCollapsed ? 'lg:hidden' : ''
+                                    }
                                 >
-                                    {label}
+                                    {item.label}
                                 </span>
-                                <span
-                                    className={`sidebar-section-label text-[11px] ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
-                                >
-                                    SEGERA
-                                </span>
-                                <ChevronRight
-                                    size={14}
-                                    className={`sidebar-icon-muted ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
-                                />
-                            </button>
-                        ),
-                    )}
-                    <p
-                        className={`sidebar-section-label sidebar-divider mt-6 mb-2 border-t px-3 pt-5 text-xs font-bold tracking-[.2em] ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
-                    >
-                        ADMINISTRASI
-                    </p>
-                    <div
-                        className={`type-sidebar-menu flex w-full items-center rounded-lg transition-colors ${isSidebarCollapsed ? 'lg:justify-center' : ''} ${isSettingsOverview ? 'sidebar-parent-active' : 'sidebar-parent-inactive'}`}
-                    >
-                        <Link
-                            href="/dashboard?panel=settings"
-                            prefetch="hover"
-                            aria-current={
-                                isSettingsOverview ? 'page' : undefined
-                            }
-                            onClick={() => setOpen(false)}
-                            aria-label="Settings"
-                            title={isSidebarCollapsed ? 'Settings' : undefined}
-                            className={`flex min-w-0 flex-1 items-center gap-3 rounded-l-lg px-3 py-3 ${isSidebarCollapsed ? 'lg:h-8 lg:w-8 lg:flex-none lg:justify-center lg:gap-0 lg:p-0' : ''}`}
-                        >
-                            <Settings size={16} />
-                            <span
-                                className={
-                                    isSidebarCollapsed ? 'lg:hidden' : 'flex-1'
-                                }
+                            </Link>
+                        ))}
+                    {hasDepartmentNavigation && (
+                        <>
+                            <p
+                                className={`sidebar-section-label mt-7 mb-2 px-3 text-xs font-bold tracking-[.2em] ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
                             >
-                                Settings
-                            </span>
-                        </Link>
-                        <button
-                            type="button"
-                            aria-label={
-                                settingsExpanded
-                                    ? 'Tutup submenu Settings'
-                                    : 'Buka submenu Settings'
-                            }
-                            aria-expanded={settingsExpanded}
-                            aria-controls="settings-submenu"
-                            onClick={() => {
-                                setExpandedMenus((menus) => ({
-                                    ...menus,
-                                    settings: !menus.settings,
-                                }));
-                            }}
-                            className={`flex size-10 shrink-0 items-center justify-center rounded-r-lg transition-colors ${isSidebarCollapsed ? 'lg:size-6' : ''}`}
-                        >
-                            <ChevronDown
-                                size={14}
-                                className={`transition-transform ${settingsExpanded ? 'rotate-180' : ''}`}
-                            />
-                        </button>
-                    </div>
-                    {settingsExpanded && (
-                        <div
-                            id="settings-submenu"
-                            className={`sidebar-divider mt-1 space-y-1 border-l pl-2 ${isSidebarCollapsed ? 'ml-4 lg:ml-0 lg:border-l-0 lg:pl-0' : 'ml-4'}`}
-                        >
-                            {settingsLinks.map((item) => {
-                                const Icon = item.icon;
-                                const className = `type-sidebar-submenu sidebar-subnav-${item.active ? 'active' : 'inactive'} flex min-w-0 items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors ${isSidebarCollapsed ? 'lg:mx-auto lg:size-10 lg:justify-center lg:gap-0 lg:p-0' : ''} ${item.active ? 'font-semibold' : ''}`;
-                                const content = (
-                                    <>
+                                DEPARTEMEN
+                            </p>
+                            {departments.map(({ label, icon: Icon }) =>
+                                label === 'Sales & Marketing' ? (
+                                    visibleSalesNavigation && (
+                                        <NestedSidebarNav
+                                            key={label}
+                                            item={visibleSalesNavigation}
+                                            collapsed={isSidebarCollapsed}
+                                            onNavigate={() => setOpen(false)}
+                                        />
+                                    )
+                                ) : label === 'Purchasing' &&
+                                  visiblePurchasingNavigation ? (
+                                    <NestedSidebarNav
+                                        key={visiblePurchasingNavigation.id}
+                                        item={visiblePurchasingNavigation}
+                                        collapsed={isSidebarCollapsed}
+                                        onNavigate={() => setOpen(false)}
+                                    />
+                                ) : label === 'Purchasing' ? null : label ===
+                                      'Operasional' &&
+                                  visibleOperationalNavigation ? (
+                                    <NestedSidebarNav
+                                        key={label}
+                                        item={visibleOperationalNavigation}
+                                        collapsed={isSidebarCollapsed}
+                                        onNavigate={() => setOpen(false)}
+                                    />
+                                ) : label === 'Operasional' ? null : label ===
+                                      'Accounting' &&
+                                  visibleAccountingNavigation ? (
+                                    <NestedSidebarNav
+                                        key={label}
+                                        item={visibleAccountingNavigation}
+                                        collapsed={isSidebarCollapsed}
+                                        onNavigate={() => setOpen(false)}
+                                    />
+                                ) : label === 'Accounting' ? null : label ===
+                                      'HR & GA' && visibleHrgaNavigation ? (
+                                    <NestedSidebarNav
+                                        key={label}
+                                        item={visibleHrgaNavigation}
+                                        collapsed={isSidebarCollapsed}
+                                        onNavigate={() => setOpen(false)}
+                                    />
+                                ) : label === 'HR & GA' ? null : label ===
+                                      'QMS' && visibleQmsNavigation ? (
+                                    <NestedSidebarNav
+                                        key={label}
+                                        item={visibleQmsNavigation}
+                                        collapsed={isSidebarCollapsed}
+                                        onNavigate={() => setOpen(false)}
+                                    />
+                                ) : label === 'QMS' ? null : (
+                                    <button
+                                        key={label}
+                                        type="button"
+                                        disabled
+                                        aria-disabled="true"
+                                        title={
+                                            isSidebarCollapsed
+                                                ? label
+                                                : 'Halaman departemen belum tersedia'
+                                        }
+                                        aria-label={label}
+                                        className={`type-sidebar-menu sidebar-item-disabled mb-1 flex w-full cursor-not-allowed items-center gap-3 rounded-lg px-3 py-[10px] text-left ${isSidebarCollapsed ? 'lg:justify-center lg:px-0' : ''}`}
+                                    >
                                         <Icon
-                                            className="shrink-0"
                                             size={16}
                                             strokeWidth={1.8}
+                                            className="sidebar-icon-muted"
                                         />
                                         <span
-                                            className={`min-w-0 flex-1 truncate ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                                            className={`flex-1 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
                                         >
-                                            {item.title}
+                                            {label}
                                         </span>
-                                        {!item.href && (
-                                            <span
-                                                className={`sidebar-item-status shrink-0 text-[10px] ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
-                                            >
-                                                {item.status?.startsWith(
-                                                    'Belum tersedia',
-                                                )
-                                                    ? 'Belum tersedia'
-                                                    : 'Terbatas'}
-                                            </span>
-                                        )}
-                                    </>
-                                );
+                                        <span
+                                            className={`sidebar-section-label text-[11px] ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                                        >
+                                            SEGERA
+                                        </span>
+                                        <ChevronRight
+                                            size={14}
+                                            className={`sidebar-icon-muted ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                                        />
+                                    </button>
+                                ),
+                            )}
+                        </>
+                    )}
+                    {canAccessAdminSettings && (
+                        <>
+                            <p
+                                className={`sidebar-section-label sidebar-divider mt-6 mb-2 border-t px-3 pt-5 text-xs font-bold tracking-[.2em] ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                            >
+                                ADMINISTRASI
+                            </p>
+                            <div
+                                className={`type-sidebar-menu flex w-full items-center rounded-lg transition-colors ${isSidebarCollapsed ? 'lg:justify-center' : ''} ${isSettingsOverview ? 'sidebar-parent-active' : 'sidebar-parent-inactive'}`}
+                            >
+                                <Link
+                                    href="/dashboard?panel=settings"
+                                    prefetch="hover"
+                                    aria-current={
+                                        isSettingsOverview ? 'page' : undefined
+                                    }
+                                    onClick={() => setOpen(false)}
+                                    aria-label="Settings"
+                                    title={
+                                        isSidebarCollapsed
+                                            ? 'Settings'
+                                            : undefined
+                                    }
+                                    className={`flex min-w-0 flex-1 items-center gap-3 rounded-l-lg px-3 py-3 ${isSidebarCollapsed ? 'lg:h-8 lg:w-8 lg:flex-none lg:justify-center lg:gap-0 lg:p-0' : ''}`}
+                                >
+                                    <Settings size={16} />
+                                    <span
+                                        className={
+                                            isSidebarCollapsed
+                                                ? 'lg:hidden'
+                                                : 'flex-1'
+                                        }
+                                    >
+                                        Settings
+                                    </span>
+                                </Link>
+                                <button
+                                    type="button"
+                                    aria-label={
+                                        settingsExpanded
+                                            ? 'Tutup submenu Settings'
+                                            : 'Buka submenu Settings'
+                                    }
+                                    aria-expanded={settingsExpanded}
+                                    aria-controls="settings-submenu"
+                                    onClick={() => {
+                                        setExpandedMenus((menus) => ({
+                                            ...menus,
+                                            settings: !menus.settings,
+                                        }));
+                                    }}
+                                    className={`flex size-10 shrink-0 items-center justify-center rounded-r-lg transition-colors ${isSidebarCollapsed ? 'lg:size-6' : ''}`}
+                                >
+                                    <ChevronDown
+                                        size={14}
+                                        className={`transition-transform ${settingsExpanded ? 'rotate-180' : ''}`}
+                                    />
+                                </button>
+                            </div>
+                            {settingsExpanded && (
+                                <div
+                                    id="settings-submenu"
+                                    className={`sidebar-divider mt-1 space-y-1 border-l pl-2 ${isSidebarCollapsed ? 'ml-4 lg:ml-0 lg:border-l-0 lg:pl-0' : 'ml-4'}`}
+                                >
+                                    {settingsLinks.map((item) => {
+                                        const Icon = item.icon;
+                                        const className = `type-sidebar-submenu sidebar-subnav-${item.active ? 'active' : 'inactive'} flex min-w-0 items-center gap-2.5 rounded-md px-2.5 py-2 transition-colors ${isSidebarCollapsed ? 'lg:mx-auto lg:size-10 lg:justify-center lg:gap-0 lg:p-0' : ''} ${item.active ? 'font-semibold' : ''}`;
+                                        const content = (
+                                            <>
+                                                <Icon
+                                                    className="shrink-0"
+                                                    size={16}
+                                                    strokeWidth={1.8}
+                                                />
+                                                <span
+                                                    className={`min-w-0 flex-1 truncate ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                                                >
+                                                    {item.title}
+                                                </span>
+                                                {!item.href && (
+                                                    <span
+                                                        className={`sidebar-item-status shrink-0 text-[10px] ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                                                    >
+                                                        {item.status?.startsWith(
+                                                            'Belum tersedia',
+                                                        )
+                                                            ? 'Belum tersedia'
+                                                            : 'Terbatas'}
+                                                    </span>
+                                                )}
+                                            </>
+                                        );
 
-                                return item.href ? (
-                                    <Link
-                                        key={item.id}
-                                        href={item.href}
-                                        prefetch="hover"
-                                        aria-current={
-                                            item.active ? 'page' : undefined
-                                        }
-                                        aria-label={item.title}
-                                        title={
-                                            isSidebarCollapsed
-                                                ? item.title
-                                                : undefined
-                                        }
-                                        onClick={() => setOpen(false)}
-                                        className={className}
-                                    >
-                                        {content}
-                                    </Link>
-                                ) : (
-                                    <div
-                                        key={item.id}
-                                        aria-disabled="true"
-                                        aria-label={`${item.title}: ${item.status}`}
-                                        title={
-                                            isSidebarCollapsed
-                                                ? `${item.title}: ${item.status}`
-                                                : item.status
-                                        }
-                                        className={`${className} cursor-not-allowed opacity-80`}
-                                    >
-                                        {content}
-                                    </div>
-                                );
-                            })}
-                        </div>
+                                        return item.href ? (
+                                            <Link
+                                                key={item.id}
+                                                href={item.href}
+                                                prefetch="hover"
+                                                aria-current={
+                                                    item.active
+                                                        ? 'page'
+                                                        : undefined
+                                                }
+                                                aria-label={item.title}
+                                                title={
+                                                    isSidebarCollapsed
+                                                        ? item.title
+                                                        : undefined
+                                                }
+                                                onClick={() => setOpen(false)}
+                                                className={className}
+                                            >
+                                                {content}
+                                            </Link>
+                                        ) : (
+                                            <div
+                                                key={item.id}
+                                                aria-disabled="true"
+                                                aria-label={`${item.title}: ${item.status}`}
+                                                title={
+                                                    isSidebarCollapsed
+                                                        ? `${item.title}: ${item.status}`
+                                                        : item.status
+                                                }
+                                                className={`${className} cursor-not-allowed opacity-80`}
+                                            >
+                                                {content}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </>
                     )}
                 </nav>
             </aside>

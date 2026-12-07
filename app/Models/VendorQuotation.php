@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Concerns\UsesSoftDeletesWhenColumnExists;
+use App\Contracts\BusinessSoftDeletable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
@@ -14,8 +16,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'department_name_snapshot', 'department_code_snapshot', 'status',
 ])]
 #[Hidden(['creator_name_snapshot', 'department_name_snapshot', 'department_code_snapshot'])]
-class VendorQuotation extends Model
+class VendorQuotation extends Model implements BusinessSoftDeletable
 {
+    use UsesSoftDeletesWhenColumnExists;
+
     protected function casts(): array
     {
         return ['quotation_date' => 'date', 'amount' => 'decimal:2'];
@@ -30,7 +34,7 @@ class VendorQuotation extends Model
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
     }
 
     /** @return BelongsTo<Department, $this> */

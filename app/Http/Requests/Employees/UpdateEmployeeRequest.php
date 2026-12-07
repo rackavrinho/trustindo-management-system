@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Employees;
 
+use App\Models\Department;
 use App\Models\User;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -10,9 +11,6 @@ use Illuminate\Validation\Rule;
 
 class UpdateEmployeeRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         $employee = $this->route('user');
@@ -24,125 +22,111 @@ class UpdateEmployeeRequest extends FormRequest
             && $actor->can('assignRoles', $employee);
     }
 
-    /**
-     * Normalize email before validation.
-     */
     protected function prepareForValidation(): void
     {
+        $merge = [];
         if (is_string($this->input('email'))) {
-            $this->merge([
-                'email' => Str::lower(trim($this->input('email'))),
-            ]);
+            $merge['email'] = Str::lower(trim($this->input('email')));
+        }
+        if (is_string($this->input('position'))) {
+            $position = preg_replace('/[\p{Z}\s]+/u', ' ', trim($this->input('position')));
+            $merge['position'] = is_string($position) ? $position : $this->input('position');
+        }
+        if (is_array($this->input('department_access'))) {
+            $merge['department_access'] = array_values(array_unique(array_map('intval', $this->input('department_access'))));
+        }
+        if ($merge !== []) {
+            $this->merge($merge);
         }
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function rules(): array
     {
         $employee = $this->route('user');
 
         return [
-            'name' => [
-                'required',
-                'string',
-                'max:255',
-            ],
-
-            'email' => [
-                'required',
-                'email',
-                'max:255',
-                Rule::unique('users', 'email')->ignore($employee),
-            ],
-
-            'department_id' => [
-                'required',
-                'integer',
-                Rule::exists('departments', 'id')
-                    ->where('is_active', true),
-            ],
-
-            'position_id' => [
-                'required',
-                'integer',
-                Rule::exists('positions', 'id')
-                    ->where('department_id', $this->input('department_id'))
-                    ->where('is_active', true),
-            ],
-
-            'role_ids' => [
-                'required',
-                'array',
-                'min:1',
-            ],
-
-            'role_ids.*' => [
-                'required',
-                'integer',
-                'distinct',
-                Rule::exists('roles', 'id')
-                    ->where(fn ($query) => $query
-                        ->where('is_system', false)
-                        ->where('slug', '!=', 'super_admin')),
-            ],
-
-            'module_access_action' => ['sometimes', 'required', 'string', Rule::in(['configure', 'update'])],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($employee)],
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')->where('is_active', true)],
+            'position' => ['nullable', 'string', 'max:100'],
+            'role_slug' => ['sometimes', 'nullable', 'string', Rule::in(array_keys(config('rbac.business_roles', []))), Rule::exists('roles', 'slug')],
+            'role_ids' => ['prohibited'],
+            'position_id' => ['prohibited'],
             'module_access' => ['sometimes', 'array'],
-            'module_access.*' => [
-                'required',
-                'string',
-                'distinct',
-                Rule::in(array_keys(array_filter(
-                    config('module_access.modules', []),
-                    fn (array $module): bool => ($module['available'] ?? false) === true,
-                ))),
-            ],
-
+            'module_access.*' => ['string', Rule::in($this->availableModules())],
+            'department_access' => ['sometimes', 'array'],
+            'department_access.*' => ['integer', Rule::exists('departments', 'id')->where('is_active', true)],
+            'module_access_action' => ['prohibited'],
             'password' => ['prohibited'],
             'password_confirmation' => ['prohibited'],
             'is_active' => ['prohibited'],
             'created_by' => ['prohibited'],
             'email_verified_at' => ['prohibited'],
+            'session_version' => ['prohibited'],
         ];
     }
 
-    /**
-     * Ensure the requested module-access operation matches the target's state.
-     */
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            $hasAction = $this->exists('module_access_action');
-            $hasModuleAccess = $this->exists('module_access');
-
-            if ($hasAction !== $hasModuleAccess) {
-                $missingField = $hasAction ? 'module_access' : 'module_access_action';
-                $validator->errors()->add($missingField, 'Aksi pembatas modul dan daftar modul harus dikirim bersama.');
-
-                return;
-            }
-
-            $action = $this->input('module_access_action');
-            if (! is_string($action)) {
-                return;
-            }
-
             $employee = $this->route('user');
+            $selectedRole = $this->input('role_slug');
+
             if (! $employee instanceof User) {
                 return;
             }
 
-            if ($action === 'configure' && $employee->module_access_configured) {
-                $validator->errors()->add('module_access_action', 'Pembatas modul pengguna ini sudah dikonfigurasi.');
+            $effectiveRole = is_string($selectedRole) && $selectedRole !== '' ? $selectedRole : $employee->roles()->value('slug');
+            if (in_array($effectiveRole, ['admin', 'user'], true) && ! $this->exists('module_access')) {
+                $validator->errors()->add('module_access', 'Pilih Hak Akses Modul untuk role Admin atau User.');
+            }
+            if ($effectiveRole === 'super_admin' && $this->exists('module_access')) {
+                $validator->errors()->add('module_access', 'Hak akses modul Super Admin tidak dapat diubah manual.');
+            }
+            if ($effectiveRole !== 'admin' && count((array) $this->input('department_access', [])) > 0) {
+                $validator->errors()->add('department_access', 'Cakupan Department tambahan hanya berlaku untuk role Admin.');
+            }
+            if ($this->exists('module_access') && ! in_array($effectiveRole, ['admin', 'user'], true) && is_string($selectedRole) && $selectedRole !== '') {
+                $validator->errors()->add('module_access', 'Hak akses modul hanya dapat diatur untuk role Admin atau User.');
             }
 
-            if ($action === 'update' && ! $employee->module_access_configured) {
-                $validator->errors()->add('module_access_action', 'Aktifkan pembatas modul melalui operasi konfigurasi terlebih dahulu.');
+            if (! is_string($selectedRole) || $selectedRole === '') {
+                return;
+            }
+
+            if ($employee->hasRole('super_admin')) {
+                $validator->errors()->add('role_slug', 'Akun Super Admin tidak dapat diubah melalui form pengguna.');
+            }
+
+            $hasDepartment = filled($this->input('department_id'));
+            $hasPosition = filled($this->input('position'));
+            if ($effectiveRole === 'user' && (! $hasDepartment || ! $hasPosition)) {
+                $validator->errors()->add(! $hasDepartment ? 'department_id' : 'position', 'User wajib memiliki Department dan jabatan.');
+            } elseif ($effectiveRole === 'admin' && ! $hasPosition) {
+                $validator->errors()->add('position', 'Jabatan wajib diisi untuk role Admin.');
+            } elseif ($hasDepartment && ! $hasPosition) {
+                $validator->errors()->add('position', 'Jabatan wajib diisi jika Department utama dipilih.');
+            }
+
+            if ($effectiveRole === 'admin') {
+                $moduleAccess = array_values(array_filter((array) $this->input('module_access', []), 'is_string'));
+                $departmentModules = config('rbac.department_modules', []);
+                foreach ((array) $this->input('department_access', []) as $departmentId) {
+                    $code = Department::query()->whereKey((int) $departmentId)->where('is_active', true)->value('code');
+                    $module = is_string($code) && is_array($departmentModules) ? ($departmentModules[$code] ?? null) : null;
+                    if (! is_string($module) || ! in_array($module, $moduleAccess, true)) {
+                        $validator->errors()->add('department_access', 'Setiap Department scope harus memiliki module access yang sesuai.');
+                        break;
+                    }
+                }
             }
         });
+    }
+
+    /** @return list<string> */
+    private function availableModules(): array
+    {
+        return array_keys(array_filter(config('module_access.modules', []), fn (mixed $module): bool => is_array($module) && ($module['available'] ?? false) === true));
     }
 }

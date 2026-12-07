@@ -36,7 +36,7 @@ class TradingCalculation extends Model
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
     }
 
     /** @return BelongsTo<TradingCalculation, $this> */

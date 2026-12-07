@@ -6,6 +6,7 @@ use App\Http\Requests\VendorPurchaseOrders\StoreVendorPurchaseOrderRequest;
 use App\Models\User;
 use App\Models\VendorPurchaseOrder;
 use App\Models\VendorQuotation;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\CustomerPurchaseOrderReferenceAuthorization;
 use App\Services\VendorPurchaseOrderAuthorization;
 use App\Services\VendorPurchaseOrderService;
@@ -19,7 +20,7 @@ use Inertia\Response;
 
 class VendorPurchaseOrderController extends Controller
 {
-    public function index(Request $request, VendorPurchaseOrderAuthorization $authorization): Response
+    public function index(Request $request, VendorPurchaseOrderAuthorization $authorization, BusinessDraftDataLifecycle $lifecycle): Response
     {
         $actor = $request->user();
         if (! $actor instanceof User) {
@@ -27,9 +28,12 @@ class VendorPurchaseOrderController extends Controller
         }
         Gate::authorize('viewAny', VendorPurchaseOrder::class);
 
-        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'view' => ['nullable', 'in:active,deleted']]);
+        $view = $validated['view'] ?? 'active';
+        abort_if($view === 'deleted' && ! $lifecycle->enabled(), 404);
         $search = trim((string) ($validated['search'] ?? ''));
         $query = $authorization->visibleQuery($actor);
+        $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
         if ($search !== '') {
             $query->where(function ($query) use ($search): void {
                 $query->whereLike('purchase_order_uuid', "%{$search}%")
@@ -40,11 +44,16 @@ class VendorPurchaseOrderController extends Controller
 
         return Inertia::render('purchasing/vendor-purchase-orders/index', [
             'purchaseOrders' => $query->select([
-                'id', 'purchase_order_uuid', 'supplier_name_snapshot', 'vendor_quotation_reference_snapshot',
+                'id', 'purchase_order_uuid', 'supplier_name_snapshot', 'vendor_quotation_reference_snapshot', 'department_id',
                 'draft_date', 'currency', 'total_amount', 'status', 'created_at',
-            ])->orderByDesc('draft_date')->orderByDesc('id')->paginate(10)->withQueryString(),
-            'filters' => ['search' => $search],
+            ])->orderByDesc('draft_date')->orderByDesc('id')->paginate(10)->withQueryString()
+                ->through(fn (VendorPurchaseOrder $purchaseOrder) => $purchaseOrder->toArray() + [
+                    'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $purchaseOrder),
+                    'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $purchaseOrder),
+                ]),
+            'filters' => ['search' => $search, 'view' => $view],
             'canCreate' => $actor->can('create', VendorPurchaseOrder::class),
+            'canManageDeleted' => $lifecycle->enabled(),
         ]);
     }
 

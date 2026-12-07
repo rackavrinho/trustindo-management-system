@@ -5,11 +5,15 @@ namespace App\Policies;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\VendorPurchaseOrder;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\VendorPurchaseOrderAuthorization;
 
 class VendorPurchaseOrderPolicy
 {
-    public function __construct(private readonly VendorPurchaseOrderAuthorization $authorization) {}
+    public function __construct(
+        private readonly VendorPurchaseOrderAuthorization $authorization,
+        private readonly BusinessDraftDataLifecycle $lifecycle,
+    ) {}
 
     public function viewAny(User $user): bool
     {
@@ -39,5 +43,15 @@ class VendorPurchaseOrderPolicy
     public function createForSupplier(User $user, Supplier $supplier): bool
     {
         return $this->authorization->canCreateForSupplier($user, $supplier);
+    }
+
+    public function delete(User $user, VendorPurchaseOrder $purchaseOrder): bool
+    {
+        return $this->lifecycle->canDelete($user, $purchaseOrder);
+    }
+
+    public function restore(User $user, VendorPurchaseOrder $purchaseOrder): bool
+    {
+        return $this->lifecycle->canRestore($user, $purchaseOrder);
     }
 }

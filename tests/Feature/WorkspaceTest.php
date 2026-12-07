@@ -35,6 +35,9 @@ test('dashboard scopes rows aggregates and agents on the server', function () {
     $other = workspaceUser('user', 'ACC');
     $pic = workspaceUser('pic');
     $admin = workspaceUser('super_admin');
+    $staff->configureModuleAccess(['dashboard']);
+    $colleague->configureModuleAccess(['dashboard']);
+    $other->configureModuleAccess(['dashboard']);
     workspaceItem($staff, 'OWN');
     workspaceItem($colleague, 'COLLEAGUE');
     workspaceItem($other, 'OTHER');
@@ -46,6 +49,7 @@ test('dashboard scopes rows aggregates and agents on the server', function () {
 test('dashboard respects Jakarta day boundary and search', function () {
     $this->travelTo(Carbon::parse('2026-10-27 02:00:00', 'UTC'));
     $user = workspaceUser('user');
+    $user->configureModuleAccess(['dashboard']);
     workspaceItem($user, 'TODAY', 'COMPLETED', '2026-10-26 17:00:00');
     workspaceItem($user, 'YESTERDAY', 'COMPLETED', '2026-10-26 16:59:59');
     $this->actingAs($user)->get('/dashboard?search=TODAY&status=COMPLETED')->assertInertia(fn (Assert $page) => $page->where('stats.completedToday', 1)->where('stats.completed', 2)->has('items.data', 1));
@@ -168,7 +172,7 @@ test('all administrative Inertia components exist and unauthorized reads fail', 
         $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->component($component));
         $this->actingAs($staff)->get($url)->assertForbidden();
     }
-    $this->actingAs($staff)->get('/ai')->assertInertia(fn (Assert $page) => $page->component('ai')->has('departments', 1));
+    $this->actingAs($staff)->get('/ai')->assertNotFound();
     $this->get('/perusahaan/profil')->assertInertia(fn (Assert $page) => $page->component('company')->where('canEdit', false));
 });
 

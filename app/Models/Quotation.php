@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Concerns\UsesSoftDeletesWhenColumnExists;
+use App\Contracts\BusinessSoftDeletable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,8 +14,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'quotation_uuid', 'customer_id', 'trucking_calculation_id', 'trading_calculation_id', 'created_by', 'status',
     'currency', 'title', 'customer_purchase_order_id', 'customer_snapshot', 'source_snapshot', 'price_snapshot', 'total_amount',
 ])]
-class Quotation extends Model
+class Quotation extends Model implements BusinessSoftDeletable
 {
+    use UsesSoftDeletesWhenColumnExists;
+
     protected function casts(): array
     {
         return [
@@ -46,13 +50,13 @@ class Quotation extends Model
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
     }
 
     /** @return BelongsTo<User, $this> */
     public function releaser(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'released_by');
+        return $this->belongsTo(User::class, 'released_by')->withTrashed();
     }
 
     /** @return BelongsToMany<CustomerPurchaseOrder, $this, CustomerPurchaseOrderQuotation> */

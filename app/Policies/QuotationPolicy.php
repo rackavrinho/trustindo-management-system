@@ -4,11 +4,15 @@ namespace App\Policies;
 
 use App\Models\Quotation;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\QuotationAuthorization;
 
 class QuotationPolicy
 {
-    public function __construct(private readonly QuotationAuthorization $authorization) {}
+    public function __construct(
+        private readonly QuotationAuthorization $authorization,
+        private readonly BusinessDraftDataLifecycle $lifecycle,
+    ) {}
 
     public function viewAny(User $user): bool
     {
@@ -37,6 +41,11 @@ class QuotationPolicy
 
     public function delete(User $user, Quotation $quotation): bool
     {
-        return false;
+        return $this->lifecycle->canDelete($user, $quotation);
+    }
+
+    public function restore(User $user, Quotation $quotation): bool
+    {
+        return $this->lifecycle->canRestore($user, $quotation);
     }
 }

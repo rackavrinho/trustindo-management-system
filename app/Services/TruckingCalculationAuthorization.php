@@ -24,7 +24,7 @@ class TruckingCalculationAuthorization
             return false;
         }
 
-        return $user->hasRole('super_admin') || $calculation->created_by === $user->getKey();
+        return $user->hasRole('super_admin') || $user->hasRole('admin') || $calculation->created_by === $user->getKey();
     }
 
     /** @return Builder<TruckingCalculation> */
@@ -35,7 +35,7 @@ class TruckingCalculationAuthorization
             return $query->whereRaw('1 = 0');
         }
 
-        return $user->hasRole('super_admin')
+        return $user->hasRole('super_admin') || $user->hasRole('admin')
             ? $query
             : $query->where('created_by', $user->getKey());
     }
@@ -50,9 +50,6 @@ class TruckingCalculationAuthorization
             return true;
         }
 
-        return $user->position()
-            ->where('is_active', true)
-            ->whereHas('department', fn (Builder $query) => $query->where('is_active', true)->where('code', 'SALES'))
-            ->exists();
+        return $user->hasDepartmentAccess('SALES');
     }
 }

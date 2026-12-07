@@ -8,8 +8,6 @@ use Illuminate\Database\Eloquent\Builder;
 
 class SupplierAuthorization
 {
-    public function __construct(private readonly PurchaseRequestAuthorization $departmentAuthorization) {}
-
     public function canViewAny(User $user): bool
     {
         return $this->hasAccess($user, 'suppliers.view');
@@ -67,7 +65,6 @@ class SupplierAuthorization
             return false;
         }
 
-        return $user->hasRole('super_admin')
-            || $this->departmentAuthorization->activeDepartment($user)?->code === 'PURCHASING';
+        return $user->hasDepartmentAccess('PURCHASING');
     }
 }

@@ -25,6 +25,7 @@ use App\Models\ServiceCompletionRecord;
 use App\Models\Supplier;
 use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
+use App\Models\User;
 use App\Models\VendorGoodsReceipt;
 use App\Models\VendorInvoice;
 use App\Models\VendorPurchaseOrder;
@@ -54,6 +55,7 @@ use App\Policies\ServiceCompletionRecordPolicy;
 use App\Policies\SupplierPolicy;
 use App\Policies\TradingCalculationPolicy;
 use App\Policies\TruckingCalculationPolicy;
+use App\Policies\UserPolicy;
 use App\Policies\VendorGoodsReceiptPolicy;
 use App\Policies\VendorInvoicePolicy;
 use App\Policies\VendorPurchaseOrderPolicy;
@@ -81,6 +83,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        Gate::policy(User::class, UserPolicy::class);
         Gate::policy(TruckingCalculation::class, TruckingCalculationPolicy::class);
         Gate::policy(TradingCalculation::class, TradingCalculationPolicy::class);
         Gate::policy(Quotation::class, QuotationPolicy::class);

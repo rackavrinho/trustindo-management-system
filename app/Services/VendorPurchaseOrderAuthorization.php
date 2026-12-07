@@ -117,7 +117,7 @@ class VendorPurchaseOrderAuthorization
         $department = $this->departmentAuthorization->activeDepartment($user);
 
         return $user->hasRole('super_admin')
-            || $department?->code === 'PURCHASING'
+            || $user->hasDepartmentAccess('PURCHASING')
             || ($permission === 'vendor_purchase_orders.view'
                 && $department === null
                 && $user->position_id === null

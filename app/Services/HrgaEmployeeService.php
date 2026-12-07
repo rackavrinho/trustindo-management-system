@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class HrgaEmployeeService
 {
@@ -15,6 +16,9 @@ class HrgaEmployeeService
     public function create(array $data, User $actor, ?Request $request = null): Employee
     {
         return DB::transaction(function () use ($data, $actor, $request): Employee {
+            if ($actor->hasRole('admin') && ! $actor->hasDepartmentAccess((int) $data['department_id'])) {
+                throw ValidationException::withMessages(['department_id' => 'Department berada di luar scope akun Anda.']);
+            }
             $employee = Employee::query()->create([
                 ...$data,
                 'employment_status' => 'active',
@@ -31,6 +35,9 @@ class HrgaEmployeeService
     {
         return DB::transaction(function () use ($employee, $data, $actor, $request): Employee {
             $locked = Employee::query()->whereKey($employee->getKey())->lockForUpdate()->firstOrFail();
+            if ($actor->hasRole('admin') && (! $actor->hasDepartmentAccess((int) $locked->department_id) || ! $actor->hasDepartmentAccess((int) $data['department_id']))) {
+                throw ValidationException::withMessages(['department_id' => 'Department berada di luar scope akun Anda.']);
+            }
             $fields = ['employee_number', 'name', 'department_id', 'position_id', 'join_date'];
             $before = $locked->only([...$fields, 'employment_status']);
             $locked->fill($data)->save();
@@ -47,6 +54,9 @@ class HrgaEmployeeService
     {
         return DB::transaction(function () use ($employee, $active, $actor, $request): Employee {
             $locked = Employee::query()->whereKey($employee->getKey())->lockForUpdate()->firstOrFail();
+            if ($actor->hasRole('admin') && ! $actor->hasDepartmentAccess((int) $locked->department_id)) {
+                throw ValidationException::withMessages(['employee' => 'Employee berada di luar Department scope akun Anda.']);
+            }
             $target = $active ? 'active' : 'inactive';
             if ($locked->employment_status === $target) {
                 return $locked;

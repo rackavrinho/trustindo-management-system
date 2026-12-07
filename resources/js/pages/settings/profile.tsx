@@ -38,6 +38,7 @@ type Props = {
 
 export default function Profile(props: Props) {
     const { auth } = usePage<{ auth: Auth }>().props;
+    const [profileEmail, setProfileEmail] = useState(auth.user.email);
     const passwordInput = useRef<HTMLInputElement>(null);
     const currentPasswordInput = useRef<HTMLInputElement>(null);
     const [activeTab, setActiveTab] = useState<'profile' | 'security'>(
@@ -51,6 +52,8 @@ export default function Profile(props: Props) {
         .map((part) => part[0])
         .join('')
         .toUpperCase();
+    const emailChanged =
+        profileEmail.trim().toLowerCase() !== auth.user.email.toLowerCase();
 
     const updateTabFromLocation = useCallback(() => {
         const tab =
@@ -227,6 +230,12 @@ export default function Profile(props: Props) {
                                                             defaultValue={
                                                                 auth.user.email
                                                             }
+                                                            onChange={(event) =>
+                                                                setProfileEmail(
+                                                                    event.target
+                                                                        .value,
+                                                                )
+                                                            }
                                                             required
                                                             autoComplete="email"
                                                         />
@@ -237,6 +246,33 @@ export default function Profile(props: Props) {
                                                         />
                                                     </div>
                                                 </div>
+                                                {emailChanged && (
+                                                    <div className="grid max-w-xl gap-2">
+                                                        <Label htmlFor="profile-current-password">
+                                                            Kata sandi saat ini
+                                                        </Label>
+                                                        <PasswordInput
+                                                            id="profile-current-password"
+                                                            name="current_password"
+                                                            autoComplete="current-password"
+                                                            required
+                                                            showLeadingIcon={
+                                                                false
+                                                            }
+                                                        />
+                                                        <p className="text-sm text-muted-foreground">
+                                                            Konfirmasi kata
+                                                            sandi diperlukan
+                                                            untuk mengganti
+                                                            alamat email.
+                                                        </p>
+                                                        <InputError
+                                                            message={
+                                                                errors.current_password
+                                                            }
+                                                        />
+                                                    </div>
+                                                )}
                                                 <Button disabled={processing}>
                                                     {processing
                                                         ? 'Menyimpan…'

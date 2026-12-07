@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Training\StoreEmployeeTrainingRequest;
 use App\Http\Requests\Training\UpdateEmployeeTrainingRequest;
 use App\Models\Department;
-use App\Models\Employee;
 use App\Models\EmployeeTrainingRecord;
 use App\Models\User;
 use App\Services\EmployeeTrainingAuthorization;
@@ -59,19 +58,21 @@ class HrgaTrainingController extends Controller
             'records' => $records,
             'summary' => ['total' => $authorization->visibleQuery($actor)->count()],
             'filters' => ['search' => $search, 'employee_id' => $filters['employee_id'] ?? '', 'department_id' => $filters['department_id'] ?? '', 'from' => $filters['from'] ?? '', 'to' => $filters['to'] ?? ''],
-            'employees' => Employee::query()->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
+            'employees' => $authorization->availableEmployees($actor)->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
             'canCreate' => $actor->can('create', EmployeeTrainingRecord::class),
             'canUpdate' => $authorization->can($actor, 'update'),
         ]);
     }
 
-    public function create(EmployeeTrainingAuthorization $authorization): Response
+    public function create(Request $request, EmployeeTrainingAuthorization $authorization): Response
     {
         Gate::authorize('create', EmployeeTrainingRecord::class);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
 
         return Inertia::render('hrga/training/create', [
-            'employees' => $authorization->availableEmployees()->with('department:id,name')->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
+            'employees' => $authorization->availableEmployees($actor)->with('department:id,name')->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
             'submissionToken' => (string) Str::uuid(),
         ]);
     }

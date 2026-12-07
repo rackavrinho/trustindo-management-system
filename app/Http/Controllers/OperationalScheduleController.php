@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\OperationalSchedules\StoreOperationalScheduleRequest;
 use App\Models\OperationalSchedule;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\DeliveryNoteAuthorization;
 use App\Services\FleetUnitAuthorization;
 use App\Services\OperationalScheduleAuthorization;
@@ -18,15 +19,19 @@ use Inertia\Response;
 
 class OperationalScheduleController extends Controller
 {
-    public function index(Request $request, OperationalScheduleAuthorization $authorization): Response
+    public function index(Request $request, OperationalScheduleAuthorization $authorization, BusinessDraftDataLifecycle $lifecycle): Response
     {
         $actor = $request->user();
         abort_unless($actor instanceof User, 401);
         Gate::authorize('viewAny', OperationalSchedule::class);
 
-        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'view' => ['nullable', 'in:active,deleted']]);
+        $view = $validated['view'] ?? 'active';
+        abort_if($view === 'deleted' && ! $lifecycle->enabled(), 404);
         $search = trim((string) ($validated['search'] ?? ''));
-        $schedules = $authorization->visibleQuery($actor)
+        $query = $authorization->visibleQuery($actor);
+        $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
+        $schedules = $query
             ->with([
                 'customer:id,customer_code,name',
                 'fleetUnit:id,unit_code,license_plate,unit_name',
@@ -46,9 +51,13 @@ class OperationalScheduleController extends Controller
             ->orderByDesc('scheduled_at')->orderByDesc('id')->paginate(10)->withQueryString();
 
         return Inertia::render('operational/schedules/index', [
-            'schedules' => $schedules->through(fn (OperationalSchedule $schedule) => $this->summary($schedule)),
-            'filters' => ['search' => $search],
+            'schedules' => $schedules->through(fn (OperationalSchedule $schedule) => $this->summary($schedule) + [
+                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $schedule),
+                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $schedule),
+            ]),
+            'filters' => ['search' => $search, 'view' => $view],
             'canCreate' => $actor->can('create', OperationalSchedule::class),
+            'canManageDeleted' => $lifecycle->enabled(),
         ]);
     }
 

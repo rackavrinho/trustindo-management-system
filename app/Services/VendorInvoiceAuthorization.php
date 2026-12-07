@@ -17,8 +17,7 @@ class VendorInvoiceAuthorization
 
     public function canCreate(User $user): bool
     {
-        return $this->hasAccess($user, 'vendor_invoices.create')
-            && $this->departmentAuthorization->activeDepartment($user) !== null;
+        return $this->hasAccess($user, 'vendor_invoices.create');
     }
 
     public function canView(User $user, VendorInvoice $invoice): bool
@@ -42,7 +41,7 @@ class VendorInvoiceAuthorization
 
         return $user->is_active
             && $user->hasPermission('vendor_invoices.payment_request_reference')
-            && ($user->hasRole('super_admin') || $this->departmentAuthorization->activeDepartment($user)?->code === 'ACC')
+            && ($user->hasRole('super_admin') || $user->hasDepartmentAccess('ACC'))
             && $invoice->status === 'draft'
             && $invoice->department_code_snapshot === 'PURCHASING';
     }
@@ -64,7 +63,10 @@ class VendorInvoiceAuthorization
             });
         }
 
-        if ($this->departmentAuthorization->activeDepartment($user)?->code !== 'ACC') {
+        if (! $user->hasRole('admin') && $this->departmentAuthorization->activeDepartment($user)?->code !== 'ACC') {
+            return $query->whereRaw('1 = 0');
+        }
+        if ($user->hasRole('admin') && ! $user->hasDepartmentAccess('ACC')) {
             return $query->whereRaw('1 = 0');
         }
 
@@ -83,6 +85,6 @@ class VendorInvoiceAuthorization
         }
 
         return $user->hasRole('super_admin')
-            || $this->departmentAuthorization->activeDepartment($user)?->code === 'ACC';
+            || $user->hasDepartmentAccess('ACC');
     }
 }

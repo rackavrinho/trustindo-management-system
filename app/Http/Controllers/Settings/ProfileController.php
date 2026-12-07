@@ -34,7 +34,8 @@ class ProfileController extends Controller
         }
 
         return Inertia::render('settings/profile', [
-            'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
+            'mustVerifyEmail' => config('fortify.email_verification_enabled', true)
+                && $request->user() instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
             ...$twoFactorProps,
         ]);
@@ -45,13 +46,17 @@ class ProfileController extends Controller
      */
     public function update(ProfileUpdateRequest $request): RedirectResponse
     {
-        $request->user()->fill($request->validated());
+        $request->user()->fill($request->safe()->only(['name', 'email']));
 
         if ($request->user()->isDirty('email')) {
             $request->user()->email_verified_at = null;
         }
 
         $request->user()->save();
+
+        if ($request->user()->wasChanged('email') && config('fortify.email_verification_enabled', true)) {
+            $request->user()->sendEmailVerificationNotification();
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile updated.')]);
 

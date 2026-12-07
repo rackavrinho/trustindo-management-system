@@ -14,8 +14,7 @@ class WorkspaceService
     {
         $query = DB::table('work_items');
         if (! $user->hasRole('super_admin')) {
-            $department = $user->position?->department_id;
-            $query->where('work_items.department_id', $department ?? -1);
+            $query->whereIn('work_items.department_id', $user->departmentAccessIds() ?: [-1]);
             if (! $user->hasPermission('dashboard.view_department')) {
                 $query->where('work_items.assignee_id', $user->id);
             }
@@ -28,7 +27,7 @@ class WorkspaceService
     public function departments(User $user): Collection
     {
         return Department::query()->where('is_active', true)
-            ->when(! $user->hasRole('super_admin'), fn ($query) => $query->whereKey($user->position->department_id ?? -1))
+            ->when(! $user->hasRole('super_admin'), fn ($query) => $query->whereIn('departments.id', $user->departmentAccessIds() ?: [-1]))
             ->orderBy('name')->get(['id', 'name']);
     }
 

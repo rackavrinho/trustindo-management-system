@@ -21,20 +21,31 @@ class PurchaseRequestAuthorization
             return false;
         }
 
-        return $user->hasRole('super_admin')
-            || $this->activeDepartment($user)?->code === 'PURCHASING';
+        return $user->hasRole('super_admin') || $user->hasDepartmentAccess('PURCHASING');
     }
 
     public function canCreate(User $user): bool
     {
-        return $user->is_active
-            && $user->hasPermission('purchase_requests.create')
-            && ($this->activeDepartment($user) !== null || $this->departmentResolver()->canCreateInPurchasing(
+        if (! $user->is_active || ! $user->hasPermission('purchase_requests.create')) {
+            return false;
+        }
+
+        if ($user->hasRole('admin')) {
+            return $this->departmentResolver()->canCreateInPurchasing(
                 $user,
                 'purchase_requests.create',
                 'purchase_requests.assign_department',
                 'ACC',
-            ));
+            );
+        }
+
+        return $this->activeDepartment($user) !== null
+            || $this->departmentResolver()->canCreateInPurchasing(
+                $user,
+                'purchase_requests.create',
+                'purchase_requests.assign_department',
+                'ACC',
+            );
     }
 
     public function requiresExplicitDepartment(User $user): bool
@@ -91,23 +102,24 @@ class PurchaseRequestAuthorization
 
     public function canReviewAny(User $user): bool
     {
-        $department = $this->activeDepartment($user);
+        if (! $user->is_active || ! $user->hasPermission('purchase_requests.review')) {
+            return false;
+        }
 
-        return $user->is_active
-            && $user->hasPermission('purchase_requests.review')
-            && $department instanceof Department
-            && $department->is_active
-            && $department->code === 'ACC';
+        if ($user->hasRole('admin')) {
+            return $user->hasDepartmentAccess('ACC');
+        }
+
+        return $this->activeDepartment($user)?->code === 'ACC';
     }
 
     public function canReview(User $user, PurchaseRequest $purchaseRequest): bool
     {
-        $department = $this->activeDepartment($user);
-
         return $this->canReviewAny($user)
             && $purchaseRequest->status === 'submitted'
             && $purchaseRequest->requester_id !== $user->getKey()
-            && $department?->getKey() === $purchaseRequest->department_id;
+            && $user->hasDepartmentAccess((int) $purchaseRequest->department_id)
+            && Department::query()->whereKey($purchaseRequest->department_id)->where('code', 'ACC')->exists();
     }
 
     public function canApprove(User $user, PurchaseRequest $purchaseRequest): bool
@@ -125,22 +137,19 @@ class PurchaseRequestAuthorization
     /** @param list<string> $statuses */
     private function canActOnReview(User $user, PurchaseRequest $purchaseRequest, array $statuses): bool
     {
-        $department = $this->activeDepartment($user);
-
         return $this->canReviewAny($user)
             && in_array($purchaseRequest->status, $statuses, true)
             && $purchaseRequest->requester_id !== $user->getKey()
-            && $department?->getKey() === $purchaseRequest->department_id;
+            && $user->hasDepartmentAccess((int) $purchaseRequest->department_id)
+            && Department::query()->whereKey($purchaseRequest->department_id)->where('code', 'ACC')->exists();
     }
 
     /** @return Builder<PurchaseRequest> */
     public function reviewQuery(User $user): Builder
     {
-        $department = $this->activeDepartment($user);
-
         return PurchaseRequest::query()
             ->where('status', 'submitted')
-            ->where('department_id', $department?->getKey() ?? 0)
+            ->whereIn('department_id', $user->departmentAccessIds() ?: [-1])
             ->where('requester_id', '<>', $user->getKey())
             ->when(! $this->canReviewAny($user), fn (Builder $query) => $query->whereRaw('1 = 0'));
     }
@@ -148,9 +157,15 @@ class PurchaseRequestAuthorization
     /** @return Builder<PurchaseRequest> */
     public function visibleQuery(User $user): Builder
     {
-        return PurchaseRequest::query()
+        $query = PurchaseRequest::query()
             ->where('requester_id', $user->getKey())
             ->when(! $this->canViewAny($user), fn (Builder $query) => $query->whereRaw('1 = 0'));
+
+        if ($user->hasRole('admin')) {
+            $query->whereIn('department_id', $user->departmentAccessIds() ?: [-1]);
+        }
+
+        return $query;
     }
 
     /**
@@ -158,7 +173,7 @@ class PurchaseRequestAuthorization
      */
     public function approvedVisibleQuery(User $user): Builder
     {
-        return PurchaseRequest::query()
+        $query = PurchaseRequest::query()
             ->where('status', 'approved')
             ->whereNotNull('submitted_at')
             ->whereNotNull('submitted_by')
@@ -167,6 +182,10 @@ class PurchaseRequestAuthorization
             ->whereColumn('submitted_by', '=', 'requester_id')
             ->whereColumn('approved_by', '<>', 'requester_id')
             ->when(! $this->canViewApprovedAny($user), fn (Builder $query) => $query->whereRaw('1 = 0'));
+
+        $query->where('department_code_snapshot', 'ACC');
+
+        return $query;
     }
 
     public function activeDepartment(User $user): ?Department

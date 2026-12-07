@@ -13,7 +13,10 @@ export type User = {
 
 export type Auth = {
     user: User;
+    emailVerificationEnabled: boolean;
     canManageUsers: boolean;
+    canViewDashboard: boolean;
+    canViewAiManager: boolean;
     canViewAudit: boolean;
     canViewSettings: boolean;
     canViewCustomers: boolean;

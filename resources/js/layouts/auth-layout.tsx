@@ -16,6 +16,7 @@ export default function AuthLayout({
     const useLoginCardLayout =
         title === 'Masuk ke akun Anda' ||
         title === 'Lupa kata sandi' ||
+        title === 'Lupa Password?' ||
         title === 'Atur ulang kata sandi' ||
         isSecurityVerification;
     const cardTitle =
@@ -25,7 +26,10 @@ export default function AuthLayout({
               ? 'Verifikasi dua faktor'
               : title;
     const showCardDescription =
-        title === 'Lupa kata sandi' || title === 'Atur ulang kata sandi';
+        (title === 'Lupa kata sandi' ||
+            title === 'Lupa Password?' ||
+            title === 'Atur ulang kata sandi') &&
+        description.length > 0;
 
     if (useLoginCardLayout) {
         return (

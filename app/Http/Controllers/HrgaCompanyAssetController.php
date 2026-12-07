@@ -60,7 +60,7 @@ class HrgaCompanyAssetController extends Controller
                 'inactive' => (clone $scope)->where('status', 'inactive')->count(),
             ],
             'filters' => ['search' => $search, 'department_id' => $filters['department_id'] ?? '', 'status' => $filters['status'] ?? '', 'asset_type' => $filters['asset_type'] ?? ''],
-            'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => Department::query()->when($actor->hasRole('admin'), fn ($query) => $query->whereIn('id', $actor->departmentAccessIds() ?: [-1]))->orderBy('name')->get(['id', 'name']),
             'assetTypes' => $authorization->visibleQuery($actor)->select('asset_type')->distinct()->orderBy('asset_type')->pluck('asset_type'),
             'canCreate' => $actor->can('create', CompanyAsset::class),
             'canUpdate' => $authorization->canManageVisible($actor, 'update'),
@@ -75,8 +75,8 @@ class HrgaCompanyAssetController extends Controller
         $canAssign = $authorization->can($actor, 'assign');
 
         return Inertia::render('hrga/company-assets/create', [
-            'departments' => Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'employees' => $canAssign ? Employee::query()->where('employment_status', 'active')->with('department:id,name')->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']) : [],
+            'departments' => Department::query()->where('is_active', true)->when($actor->hasRole('admin'), fn ($query) => $query->whereIn('id', $actor->departmentAccessIds() ?: [-1]))->orderBy('name')->get(['id', 'name']),
+            'employees' => $canAssign ? Employee::query()->where('employment_status', 'active')->when($actor->hasRole('admin'), fn ($query) => $query->whereIn('department_id', $actor->departmentAccessIds() ?: [-1]))->with('department:id,name')->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']) : [],
             'canAssign' => $canAssign,
             'submissionToken' => (string) Str::uuid(),
         ]);
@@ -129,10 +129,12 @@ class HrgaCompanyAssetController extends Controller
     public function edit(CompanyAsset $asset): Response
     {
         Gate::authorize('update', $asset);
+        $actor = request()->user();
+        abort_unless($actor instanceof User, 401);
 
         return Inertia::render('hrga/company-assets/edit', [
             'asset' => $asset->only(['id', 'asset_number', 'name', 'asset_type', 'department_id', 'location', 'notes']),
-            'departments' => Department::query()->where(fn ($q) => $q->where('is_active', true)->orWhereKey($asset->department_id))->orderBy('name')->get(['id', 'name']),
+            'departments' => Department::query()->where(fn ($q) => $q->where('is_active', true)->orWhereKey($asset->department_id))->when($actor->hasRole('admin'), fn ($query) => $query->whereIn('id', $actor->departmentAccessIds() ?: [-1]))->orderBy('name')->get(['id', 'name']),
         ]);
     }
 

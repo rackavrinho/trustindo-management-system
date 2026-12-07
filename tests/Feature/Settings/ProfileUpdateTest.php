@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Auth\Notifications\VerifyEmail;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 
 test('profile page is displayed', function () {
@@ -35,6 +37,7 @@ test('profile information can be updated', function () {
         ->patch(route('profile.update'), [
             'name' => 'Test User',
             'email' => 'test@example.com',
+            'current_password' => 'password',
         ]);
 
     $response
@@ -65,6 +68,61 @@ test('email verification status is unchanged when the email address is unchanged
         ->assertRedirect(route('profile.edit'));
 
     expect($user->refresh()->email_verified_at)->not->toBeNull();
+});
+
+test('profile hides verification guidance and does not notify or block an email change when verification is disabled', function () {
+    config()->set('fortify.email_verification_enabled', false);
+    Notification::fake();
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
+
+    $this->actingAs($user)
+        ->withSession(['auth.password_confirmed_at' => time()])
+        ->get(route('profile.edit'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('mustVerifyEmail', false)
+            ->where('auth.emailVerificationEnabled', false));
+
+    $this->actingAs($user)->patch(route('profile.update'), [
+        'name' => $user->name,
+        'email' => 'profile-change@example.test',
+        'current_password' => 'password',
+    ])->assertRedirect();
+
+    expect($user->fresh()->email_verified_at)->toBeNull();
+    Notification::assertNothingSent();
+    $this->get(route('dashboard'))->assertOk();
+});
+
+test('changing profile email requires the current password and sends verification when enabled', function () {
+    config()->set('fortify.email_verification_enabled', true);
+    Notification::fake();
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
+
+    $this->actingAs($user)->patch(route('profile.update'), [
+        'name' => $user->name,
+        'email' => 'new-profile-email@example.test',
+    ])->assertSessionHasErrors('current_password');
+
+    expect($user->fresh()->email)->not->toBe('new-profile-email@example.test')
+        ->and($user->fresh()->email_verified_at)->not->toBeNull();
+    Notification::assertNothingSent();
+
+    $this->patch(route('profile.update'), [
+        'name' => $user->name,
+        'email' => 'new-profile-email@example.test',
+        'current_password' => 'password',
+    ])->assertSessionHasNoErrors();
+
+    expect($user->fresh()->email)->toBe('new-profile-email@example.test')
+        ->and($user->fresh()->email_verified_at)->toBeNull();
+    Notification::assertSentTo($user, VerifyEmail::class);
 });
 
 test('employees cannot delete their own accounts', function () {

@@ -18,6 +18,9 @@ class EmployeeLeaveService
     {
         return DB::transaction(function () use ($data, $actor, $request): EmployeeLeaveRecord {
             $employee = Employee::query()->whereKey($data['employee_id'])->lockForUpdate()->firstOrFail();
+            if ($actor->hasRole('admin') && ! $actor->hasDepartmentAccess((int) $employee->department_id)) {
+                throw ValidationException::withMessages(['employee_id' => 'Employee berada di luar Department scope akun Anda.']);
+            }
             if ($employee->employment_status !== 'active') {
                 throw ValidationException::withMessages(['employee_id' => 'Pencatatan baru hanya tersedia untuk Employee aktif.']);
             }
@@ -33,6 +36,11 @@ class EmployeeLeaveService
     {
         return DB::transaction(function () use ($record, $data, $actor, $request): EmployeeLeaveRecord {
             $locked = EmployeeLeaveRecord::query()->whereKey($record->getKey())->lockForUpdate()->firstOrFail();
+            $employeeId = (int) ($data['employee_id'] ?? $locked->employee_id);
+            $employee = Employee::query()->whereKey($employeeId)->firstOrFail();
+            if ($actor->hasRole('admin') && ! $actor->hasDepartmentAccess((int) $employee->department_id)) {
+                throw ValidationException::withMessages(['employee_id' => 'Employee berada di luar Department scope akun Anda.']);
+            }
             $locked->fill($data);
             $changed = array_keys($locked->getDirty());
             if ($changed !== []) {

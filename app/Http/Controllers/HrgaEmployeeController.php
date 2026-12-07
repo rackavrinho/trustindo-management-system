@@ -63,7 +63,7 @@ class HrgaEmployeeController extends Controller
             'employees' => $employees,
             'summary' => $summary,
             'filters' => ['search' => $search, 'department_id' => $filters['department_id'] ?? '', 'status' => $filters['status'] ?? ''],
-            'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
+            'departments' => Department::query()->when($actor->hasRole('admin'), fn ($query) => $query->whereIn('id', $actor->departmentAccessIds() ?: [-1]))->orderBy('name')->get(['id', 'name']),
             'canCreate' => $actor->can('create', Employee::class),
             'canUpdate' => $actor->hasPermission('hr_ga.access') && $actor->hasPermission('employees.update'),
             'canDeactivate' => $actor->hasPermission('hr_ga.access') && $actor->hasPermission('employees.deactivate'),
@@ -71,11 +71,13 @@ class HrgaEmployeeController extends Controller
         ]);
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         Gate::authorize('create', Employee::class);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
 
-        return Inertia::render('hrga/employees/create', $this->formOptions());
+        return Inertia::render('hrga/employees/create', $this->formOptions(null, $actor));
     }
 
     public function store(StoreHrgaEmployeeRequest $request, HrgaEmployeeService $service): RedirectResponse
@@ -110,13 +112,15 @@ class HrgaEmployeeController extends Controller
             'canReactivate' => request()->user()?->can('reactivate', $employee) ?? false]);
     }
 
-    public function edit(Employee $employee): Response
+    public function edit(Employee $employee, Request $request): Response
     {
         Gate::authorize('update', $employee);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
         $employee->load(['department:id,name', 'position:id,name']);
 
         return Inertia::render('hrga/employees/edit', [
-            ...$this->formOptions($employee),
+            ...$this->formOptions($employee, $actor),
             'employee' => [
                 'id' => $employee->id,
                 'employee_number' => $employee->employee_number,
@@ -160,15 +164,15 @@ class HrgaEmployeeController extends Controller
     }
 
     /** @return array{departments: mixed, positions: mixed} */
-    private function formOptions(?Employee $employee = null): array
+    private function formOptions(?Employee $employee, User $actor): array
     {
         return [
             'departments' => Department::query()->where(function ($query) use ($employee): void {
                 $query->where('is_active', true)->when($employee, fn ($query) => $query->orWhereKey($employee->department_id));
-            })->orderBy('name')->get(['id', 'name']),
+            })->when($actor->hasRole('admin'), fn ($query) => $query->whereIn('id', $actor->departmentAccessIds() ?: [-1]))->orderBy('name')->get(['id', 'name']),
             'positions' => Position::query()->where(function ($query) use ($employee): void {
                 $query->where('is_active', true)->when($employee?->position_id, fn ($query, $id) => $query->orWhereKey($id));
-            })->orderBy('name')->get(['id', 'department_id', 'name']),
+            })->when($actor->hasRole('admin'), fn ($query) => $query->whereIn('department_id', $actor->departmentAccessIds() ?: [-1]))->orderBy('name')->get(['id', 'department_id', 'name']),
         ];
     }
 }

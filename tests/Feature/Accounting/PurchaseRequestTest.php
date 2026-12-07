@@ -92,6 +92,31 @@ it('requires explicit Accounting department assignment for an unassigned account
         ->assertOk()->assertInertia(fn ($page) => $page->where('departmentAssignmentRequired', false));
 });
 
+it('requires a departmentless Admin to assign documents only to an explicitly scoped Department', function (): void {
+    $accounting = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $outside = Department::query()->firstOrCreate(['code' => 'OPS'], ['name' => 'Operations', 'is_active' => true]);
+    $role = Role::query()->where('slug', 'admin')->firstOrFail();
+    $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', [
+        'purchase_requests.view', 'purchase_requests.create', 'purchase_requests.assign_department',
+    ])->pluck('id'));
+    $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => null]);
+    $admin->roles()->attach($role);
+    $admin->configureModuleAccess(['accounting']);
+    $admin->departmentAccessScopes()->sync([$accounting->id]);
+
+    $this->actingAs($admin)->get(route('accounting.purchase-requests.create'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('departmentAssignmentRequired', true)->has('departments', 1));
+
+    $this->post(route('accounting.purchase-requests.store'), purchaseRequestPayload() + ['department_id' => $accounting->id])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect(PurchaseRequest::query()->firstOrFail()->department_id)->toBe($accounting->id);
+
+    $this->post(route('accounting.purchase-requests.store'), purchaseRequestPayload() + ['department_id' => $outside->id])
+        ->assertSessionHasErrors('department_id');
+    expect(PurchaseRequest::query()->count())->toBe(1);
+});
+
 it('does not treat department assignment as create permission or auto-grant it to Super Admin', function () {
     $assignmentOnly = unassignedPurchaseRequestActor(['purchase_requests.view', 'purchase_requests.assign_department']);
     $this->actingAs($assignmentOnly)->get(route('accounting.purchase-requests.create'))->assertForbidden();

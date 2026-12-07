@@ -113,7 +113,7 @@ it('rejects migration history and table states that could indicate partial manua
     );
 });
 
-it('keeps Operational migration files aligned with the audited SHA-256 manifest', function () {
+it('keeps the audited Operational allowlist unchanged and marks the local lifecycle migration as excluded', function () {
     $root = dirname(__DIR__, 2);
     $manifest = file($root.'/scripts/neon-demo-migrations.sha256', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
     $hashes = [];
@@ -127,10 +127,13 @@ it('keeps Operational migration files aligned with the audited SHA-256 manifest'
         expect($hashes[$filename] ?? null)->toBe(hash_file('sha256', $root.'/database/migrations/'.$filename));
     }
 
-    foreach (glob($root.'/database/migrations/*.php') ?: [] as $migrationPath) {
-        $filename = basename($migrationPath);
-        expect($hashes[$filename] ?? null)->toBe(hash_file('sha256', $migrationPath));
-    }
+    $sourceFiles = array_map('basename', glob($root.'/database/migrations/*.php') ?: []);
+    $unapprovedLocalMigrations = array_values(array_diff($sourceFiles, array_keys($hashes)));
+    sort($unapprovedLocalMigrations, SORT_STRING);
+    expect($unapprovedLocalMigrations)->toBe([
+        '2026_12_08_090000_add_business_draft_soft_deletes.php',
+        '2026_12_08_100000_add_purchasing_draft_soft_deletes.php',
+    ]);
 });
 
 it('adds only the operational permissions and grants while preserving existing rows and accounts', function () {

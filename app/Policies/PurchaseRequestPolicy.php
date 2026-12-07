@@ -4,11 +4,15 @@ namespace App\Policies;
 
 use App\Models\PurchaseRequest;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\PurchaseRequestAuthorization;
 
 class PurchaseRequestPolicy
 {
-    public function __construct(private readonly PurchaseRequestAuthorization $authorization) {}
+    public function __construct(
+        private readonly PurchaseRequestAuthorization $authorization,
+        private readonly BusinessDraftDataLifecycle $lifecycle,
+    ) {}
 
     public function viewAny(User $user): bool
     {
@@ -62,6 +66,11 @@ class PurchaseRequestPolicy
 
     public function delete(User $user, PurchaseRequest $purchaseRequest): bool
     {
-        return false;
+        return $this->lifecycle->canDelete($user, $purchaseRequest);
+    }
+
+    public function restore(User $user, PurchaseRequest $purchaseRequest): bool
+    {
+        return $this->lifecycle->canRestore($user, $purchaseRequest);
     }
 }

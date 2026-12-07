@@ -25,8 +25,12 @@ class VendorQuotationAuthorization
     public function canCreate(User $user): bool
     {
         $assignedDepartment = $this->departmentAuthorization->activeDepartment($user);
-        $requiresAssignment = $assignedDepartment === null;
-        $hasDepartmentAccess = $assignedDepartment !== null && $this->hasAccess($user, 'vendor_quotations.create');
+        $requiresAssignment = $user->hasRole('admin')
+            ? ($assignedDepartment?->code !== 'PURCHASING' || $user->departmentAccessScopes()->count() !== 1)
+            : $assignedDepartment === null;
+        $hasDepartmentAccess = ! $requiresAssignment
+            && $assignedDepartment?->code === 'PURCHASING'
+            && $this->hasAccess($user, 'vendor_quotations.create');
         $hasExplicitAssignment = $requiresAssignment && $this->departmentResolver->canCreateInPurchasing(
             $user,
             'vendor_quotations.create',
@@ -122,7 +126,7 @@ class VendorQuotationAuthorization
         }
 
         return $user->hasRole('super_admin')
-            || $this->departmentAuthorization->activeDepartment($user)?->code === 'PURCHASING'
+            || $user->hasDepartmentAccess('PURCHASING')
             || ($permission === 'vendor_quotations.view'
                 && $this->departmentAuthorization->activeDepartment($user) === null
                 && $user->position_id === null

@@ -25,7 +25,7 @@ class PaymentRequest extends Model
     /** @return BelongsTo<User, $this> */
     public function requester(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'requester_id');
+        return $this->belongsTo(User::class, 'requester_id')->withTrashed();
     }
 
     /** @return BelongsTo<Department, $this> */

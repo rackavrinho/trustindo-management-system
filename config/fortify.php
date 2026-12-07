@@ -1,6 +1,10 @@
 <?php
 
+use App\Http\Middleware\EnforcePasswordRecoveryMode;
+use App\Http\Middleware\RedirectDisabledEmailVerification;
 use Laravel\Fortify\Features;
+
+$emailVerificationEnabled = filter_var(env('EMAIL_VERIFICATION_ENABLED', true), FILTER_VALIDATE_BOOL);
 
 return [
 
@@ -48,6 +52,8 @@ return [
     'username' => 'email',
 
     'email' => 'email',
+
+    'email_verification_enabled' => $emailVerificationEnabled,
 
     /*
     |--------------------------------------------------------------------------
@@ -101,7 +107,7 @@ return [
     |
     */
 
-    'middleware' => ['web'],
+    'middleware' => ['web', RedirectDisabledEmailVerification::class, EnforcePasswordRecoveryMode::class],
 
     /*
     |--------------------------------------------------------------------------

@@ -22,15 +22,20 @@ class PaymentRequestAuthorization
 
     public function canCreate(User $user): bool
     {
-        return $user->is_active
-            && $user->hasPermission('payment_requests.create')
-            && ($this->departmentAuthorization->activeDepartment($user) !== null
-                || $this->departmentResolver->canCreateInPurchasing(
-                    $user,
-                    'payment_requests.create',
-                    'payment_requests.assign_department',
-                    'ACC',
-                ));
+        if (! $user->is_active || ! $user->hasPermission('payment_requests.create')) {
+            return false;
+        }
+
+        if (! $user->hasRole('admin') && $this->departmentAuthorization->activeDepartment($user) !== null) {
+            return true;
+        }
+
+        return $this->departmentResolver->canCreateInPurchasing(
+            $user,
+            'payment_requests.create',
+            'payment_requests.assign_department',
+            'ACC',
+        );
     }
 
     public function requiresExplicitDepartment(User $user): bool
@@ -75,8 +80,14 @@ class PaymentRequestAuthorization
     /** @return Builder<PaymentRequest> */
     public function visibleQuery(User $user): Builder
     {
-        return PaymentRequest::query()
+        $query = PaymentRequest::query()
             ->where('requester_id', $user->getKey())
             ->when(! $this->canViewAny($user), fn (Builder $query) => $query->whereRaw('1 = 0'));
+
+        if ($user->hasRole('admin')) {
+            $query->whereIn('department_id', $user->departmentAccessIds() ?: [-1]);
+        }
+
+        return $query;
     }
 }

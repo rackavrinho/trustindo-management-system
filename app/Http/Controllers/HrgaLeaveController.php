@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Leave\StoreEmployeeLeaveRequest;
 use App\Http\Requests\Leave\UpdateEmployeeLeaveRequest;
 use App\Models\Department;
-use App\Models\Employee;
 use App\Models\EmployeeLeaveRecord;
 use App\Models\User;
 use App\Services\EmployeeLeaveService;
@@ -54,19 +53,21 @@ class HrgaLeaveController extends Controller
             'records' => $records,
             'summary' => ['total' => $total],
             'filters' => ['search' => $search, 'employee_id' => $filters['employee_id'] ?? '', 'department_id' => $filters['department_id'] ?? '', 'from' => $filters['from'] ?? '', 'to' => $filters['to'] ?? ''],
-            'employees' => Employee::query()->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
+            'employees' => $authorization->availableEmployees($actor)->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
             'canCreate' => $actor->can('create', EmployeeLeaveRecord::class),
             'canUpdate' => $actor->hasPermission('hr_ga.access') && $actor->hasPermission('leave.update'),
         ]);
     }
 
-    public function create(LeaveAuthorization $authorization): Response
+    public function create(Request $request, LeaveAuthorization $authorization): Response
     {
         Gate::authorize('create', EmployeeLeaveRecord::class);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
 
         return Inertia::render('hrga/leave/create', [
-            'employees' => $authorization->availableEmployees()->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
+            'employees' => $authorization->availableEmployees($actor)->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
             'submissionToken' => (string) Str::uuid(),
         ]);
     }

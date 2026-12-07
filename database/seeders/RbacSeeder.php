@@ -22,6 +22,7 @@ class RbacSeeder extends Seeder
                     'description' => 'Administrator utama sistem TRUSTINDO AI',
                 ]
             );
+            $initializeSuperAdminGrants = $role->wasRecentlyCreated;
 
             $role->forceFill([
                 'is_system' => true,
@@ -685,6 +686,7 @@ class RbacSeeder extends Seeder
             ];
 
             $superAdminDefaultPermissionIds = [];
+            $permissionIdsBySlug = [];
             $superAdminSalesPermissionSlugs = [
                 'trucking_calculations.view',
                 'trucking_calculations.create',
@@ -774,6 +776,7 @@ class RbacSeeder extends Seeder
                     ['slug' => $data['slug']],
                     $data
                 );
+                $permissionIdsBySlug[$data['slug']] = $permission->id;
 
                 if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations', 'hr_ga', 'qms'], true)
                     || in_array($data['slug'], $superAdminSalesPermissionSlugs, true)
@@ -786,7 +789,95 @@ class RbacSeeder extends Seeder
                 }
             }
 
-            $role->permissions()->syncWithoutDetaching($superAdminDefaultPermissionIds);
+            if ($initializeSuperAdminGrants) {
+                $role->permissions()->syncWithoutDetaching($superAdminDefaultPermissionIds);
+            }
+
+            $admin = Role::firstOrCreate(
+                ['slug' => 'admin'],
+                ['name' => 'Admin', 'description' => 'Pengelola modul sesuai Department dan permission yang diberikan.']
+            );
+            if ($admin->wasRecentlyCreated) {
+                $adminPermissionIds = $this->initialPermissionIds($permissions, $permissionIdsBySlug, 'admin');
+                $admin->permissions()->syncWithoutDetaching($adminPermissionIds);
+            }
+
+            $user = Role::firstOrCreate(
+                ['slug' => 'user'],
+                ['name' => 'User', 'description' => 'Pengguna operasional sesuai Department dan permission yang diberikan.']
+            );
+            if ($user->wasRecentlyCreated) {
+                $userPermissionIds = $this->initialPermissionIds($permissions, $permissionIdsBySlug, 'user');
+                $user->permissions()->syncWithoutDetaching($userPermissionIds);
+            }
         });
+    }
+
+    /** @param list<array{name: string, slug: string, module: string, description: string}> $permissions
+     * @param  array<string, int>  $permissionIdsBySlug
+     * @return list<int>
+     */
+    private function initialPermissionIds(array $permissions, array $permissionIdsBySlug, string $role): array
+    {
+        if ($role === 'user') {
+            $baseline = config('rbac.new_user_default_permissions', []);
+            if (! is_array($baseline)) {
+                throw new \LogicException('The User role permission baseline must be an array.');
+            }
+
+            $permissionIds = [];
+            foreach ($baseline as $slug) {
+                if (! is_string($slug) || ! isset($permissionIdsBySlug[$slug])) {
+                    throw new \LogicException('The User role permission baseline contains an unknown permission.');
+                }
+                $permissionIds[] = $permissionIdsBySlug[$slug];
+            }
+
+            return array_values(array_unique($permissionIds));
+        }
+
+        $permissionModules = config('module_access.permission_modules', []);
+        $selected = [];
+        $masterPrefixes = ['customers.', 'suppliers.', 'employees.', 'company_assets.', 'accounting_accounts.'];
+        $sensitiveExact = [
+            'users.view', 'users.create', 'users.update', 'users.deactivate', 'users.reactivate',
+            'roles.assign', 'audit_logs.view', 'settings.view', 'settings.update',
+            'purchase_requests.submit', 'purchase_requests.review', 'purchase_requests.approve',
+            'purchase_requests.reject', 'purchase_requests.assign_department',
+            'payment_requests.assign_department', 'vendor_quotations.assign_department',
+            'vendor_purchase_orders.assign_department', 'goods_receipts.assign_department',
+        ];
+
+        foreach ($permissions as $permission) {
+            $slug = $permission['slug'];
+            $action = strrchr($slug, '.');
+            $action = is_string($action) ? substr($action, 1) : '';
+            $module = is_array($permissionModules) ? ($permissionModules[$slug] ?? null) : null;
+            if (! is_string($module) || in_array($slug, $sensitiveExact, true)
+                || str_starts_with($slug, 'medical_records.')
+                || str_ends_with($slug, '.review')
+                || str_ends_with($slug, '.approve')
+                || str_ends_with($slug, '.reject')
+                || str_ends_with($slug, '.assign_department')
+                || str_ends_with($slug, '.cross_department')
+                || str_ends_with($slug, '.release')
+                || str_contains($slug, 'status')
+                || str_ends_with($slug, '.deactivate')
+                || str_ends_with($slug, '.reactivate')
+                || str_ends_with($slug, '.assign')) {
+                continue;
+            }
+
+            if ($role === 'user' && collect($masterPrefixes)->contains(fn (string $prefix): bool => str_starts_with($slug, $prefix))) {
+                continue;
+            }
+
+            $allowedActions = ['view', 'create', 'update', 'access'];
+            if (in_array($action, $allowedActions, true) && isset($permissionIdsBySlug[$slug])) {
+                $selected[] = $permissionIdsBySlug[$slug];
+            }
+        }
+
+        return array_values(array_unique($selected));
     }
 }

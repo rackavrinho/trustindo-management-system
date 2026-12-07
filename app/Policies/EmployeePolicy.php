@@ -27,16 +27,16 @@ class EmployeePolicy
 
     public function update(User $user, Employee $employee): bool
     {
-        return $this->authorization->can($user, 'update');
+        return $this->authorization->canManage($user, $employee, 'update');
     }
 
     public function deactivate(User $user, Employee $employee): bool
     {
-        return $this->authorization->can($user, 'deactivate');
+        return $this->authorization->canManage($user, $employee, 'deactivate');
     }
 
     public function reactivate(User $user, Employee $employee): bool
     {
-        return $this->authorization->can($user, 'reactivate');
+        return $this->authorization->canManage($user, $employee, 'reactivate');
     }
 }

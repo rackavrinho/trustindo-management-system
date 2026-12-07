@@ -9,6 +9,7 @@ use App\Models\Position;
 use App\Models\ProblemRecord;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\ProblemRecordAuthorization;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -107,7 +108,7 @@ it('validates active department and same-department responsible Employee', funct
     $employee = problemEmployee($other, $actor);
     $this->actingAs($actor)->post(route('qms.problem-records.store'), problemPayload($department, ['responsible_employee_id' => $employee->id]))->assertSessionHasErrors('responsible_employee_id');
     $department->forceFill(['is_active' => false])->save();
-    $this->post(route('qms.problem-records.store'), problemPayload($department, ['submission_token' => (string) Str::uuid(), 'problem_number' => 'PR-INACTIVE-DEPT']))->assertSessionHasErrors('department_id');
+    $this->post(route('qms.problem-records.store'), problemPayload($department, ['submission_token' => (string) Str::uuid(), 'problem_number' => 'PR-INACTIVE-DEPT']))->assertForbidden();
 });
 
 it('rejects a new inactive responsible Employee', function (): void {
@@ -155,6 +156,20 @@ it('preserves the original Problem Record department when its responsible Employ
     $this->put(route('qms.problem-records.update', $record), $payload)->assertRedirect();
     expect($record->fresh()->department_id)->toBe($department->id)
         ->and($record->fresh()->responsible_employee_id)->toBe($employee->id);
+});
+
+it('limits a selected employee reference to the record department while retaining valid historical assignments', function (): void {
+    $department = problemDepartment('Scoped Problem Department');
+    $otherDepartment = problemDepartment('Other Problem Department');
+    $actor = problemActor($department);
+    $employee = problemEmployee($otherDepartment, $actor);
+    $authorization = app(ProblemRecordAuthorization::class);
+
+    expect($authorization->employees($actor, $department->id, $employee->id)->whereKey($employee->id)->exists())->toBeFalse();
+
+    problemRecord($actor, $department, ['responsible_employee_id' => $employee->id]);
+
+    expect($authorization->employees($actor, $department->id, $employee->id)->whereKey($employee->id)->exists())->toBeTrue();
 });
 
 it('rejects a due date before reported date and invalid status', function (): void {

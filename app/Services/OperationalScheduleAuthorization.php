@@ -11,7 +11,6 @@ use Illuminate\Database\Eloquent\Builder;
 class OperationalScheduleAuthorization
 {
     public function __construct(
-        private readonly PurchaseRequestAuthorization $departmentAuthorization,
         private readonly FleetUnitAuthorization $fleetUnitAuthorization,
     ) {}
 
@@ -83,7 +82,6 @@ class OperationalScheduleAuthorization
             return false;
         }
 
-        return $user->hasRole('super_admin')
-            || $this->departmentAuthorization->activeDepartment($user)?->code === 'OPS';
+        return $user->hasDepartmentAccess('OPS');
     }
 }

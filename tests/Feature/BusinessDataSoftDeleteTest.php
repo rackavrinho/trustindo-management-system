@@ -1,0 +1,271 @@
+<?php
+
+use App\Models\AuditLog;
+use App\Models\Customer;
+use App\Models\Department;
+use App\Models\FleetUnit;
+use App\Models\OperationalSchedule;
+use App\Models\Permission;
+use App\Models\PurchaseRequest;
+use App\Models\Quotation;
+use App\Models\Role;
+use App\Models\Supplier;
+use App\Models\TruckingCalculation;
+use App\Models\User;
+use App\Models\VendorPurchaseOrder;
+use App\Models\VendorQuotation;
+use Database\Seeders\RbacSeeder;
+use Illuminate\Support\Str;
+
+beforeEach(function (): void {
+    config(['business_data_lifecycle.enabled' => true]);
+    $this->seed(RbacSeeder::class);
+});
+
+function businessLifecycleActor(array $permissions = ['quotations.view', 'quotations.delete', 'quotations.restore']): User
+{
+    $role = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $permissionIds = Permission::query()->whereIn('slug', $permissions)->pluck('id');
+    $role->permissions()->sync($permissionIds);
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $user->roles()->attach($role->id);
+
+    return $user;
+}
+
+function businessLifecycleQuotation(): Quotation
+{
+    $customer = Customer::query()->create(['name' => 'Lifecycle Customer']);
+    $creator = User::factory()->create(['is_active' => true]);
+    $source = TruckingCalculation::query()->create([
+        'calculation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'created_by' => $creator->id,
+        'status' => 'calculated',
+        'currency' => 'IDR',
+        'vehicle_unit' => 'CDD 6 Roda',
+        'input_snapshot' => ['vehicle_unit' => 'CDD 6 Roda'],
+        'cost_breakdown_snapshot' => ['items' => []],
+        'result_snapshot' => ['selling_price' => '150000.00'],
+        'total_capital' => '100000.00',
+        'markup_percent' => '50.0000',
+        'markup_amount' => '50000.00',
+        'selling_price' => '150000.00',
+    ]);
+
+    return Quotation::query()->create([
+        'quotation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'trucking_calculation_id' => $source->id,
+        'created_by' => $creator->id,
+        'status' => 'draft',
+        'currency' => 'IDR',
+        'title' => 'Lifecycle Draft',
+        'customer_snapshot' => ['name' => $customer->name],
+        'source_snapshot' => ['calculation_uuid' => $source->calculation_uuid],
+        'price_snapshot' => ['selling_price' => '150000.00'],
+        'total_amount' => '150000.00',
+    ]);
+}
+
+/** @param list<string> $modules */
+function businessLifecycleAdmin(array $modules, array $scopes): User
+{
+    $role = Role::query()->where('slug', 'admin')->firstOrFail();
+    $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', [
+        'quotations.view', 'quotations.delete', 'quotations.restore',
+    ])->pluck('id'));
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => null]);
+    $user->roles()->attach($role->id);
+    $user->configureModuleAccess($modules);
+    $user->departmentAccessScopes()->sync($scopes);
+
+    return $user;
+}
+
+it('soft deletes and restores an authorized draft with immutable audit history', function (): void {
+    $actor = businessLifecycleActor();
+    $quotation = businessLifecycleQuotation();
+    config(['business_data_lifecycle.enabled' => true]);
+
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $quotation->id]))
+        ->assertRedirect();
+    expect(Quotation::query()->find($quotation->id))->toBeNull()
+        ->and(Quotation::withTrashed()->findOrFail($quotation->id)->trashed())->toBeTrue()
+        ->and(AuditLog::query()->where('action', 'business_data.soft_deleted')->where('subject_id', $quotation->id)->count())->toBe(1);
+    $this->actingAs($actor)->get(route('sales.quotations.index', ['view' => 'active']))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('quotations.total', 0));
+    $this->actingAs($actor)->get(route('sales.quotations.index', ['view' => 'deleted']))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('quotations.total', 1)->where('quotations.data.0.canRestore', true));
+
+    $this->actingAs($actor)->post(route('business-data.restore', ['type' => 'quotation', 'record' => $quotation->id]))
+        ->assertRedirect();
+    expect(Quotation::query()->findOrFail($quotation->id)->trashed())->toBeFalse()
+        ->and(AuditLog::query()->where('action', 'business_data.restored')->where('subject_id', $quotation->id)->count())->toBe(1);
+});
+
+it('rejects guests and actors without the specific delete permission', function (): void {
+    $quotation = businessLifecycleQuotation();
+    $this->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $quotation->id]))->assertRedirect(route('login'));
+
+    $actor = businessLifecycleActor(['quotations.restore']);
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $quotation->id]))->assertForbidden();
+    expect($quotation->fresh()->trashed())->toBeFalse();
+
+    $deleteOnly = businessLifecycleActor(['quotations.view', 'quotations.delete']);
+    $deleted = businessLifecycleQuotation();
+    $this->actingAs($deleteOnly)->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $deleted->id]))->assertRedirect();
+    $this->actingAs($deleteOnly)->post(route('business-data.restore', ['type' => 'quotation', 'record' => $deleted->id]))->assertForbidden();
+    expect(Quotation::withTrashed()->findOrFail($deleted->id)->trashed())->toBeTrue();
+});
+
+it('rejects deletion when the quotation is released or already referenced', function (): void {
+    $actor = businessLifecycleActor();
+    $released = businessLifecycleQuotation();
+    $released->forceFill(['status' => 'released', 'released_at' => now()])->save();
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $released->id]))->assertForbidden();
+
+    $referenced = businessLifecycleQuotation();
+    $referenced->forceFill(['customer_purchase_order_id' => 123])->save();
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $referenced->id]))->assertForbidden();
+    expect(Quotation::query()->find($released->id))->not->toBeNull()
+        ->and(Quotation::query()->find($referenced->id))->not->toBeNull();
+});
+
+it('rejects restoration when a downstream reference appears while a quotation is deleted', function (): void {
+    $actor = businessLifecycleActor();
+    $quotation = businessLifecycleQuotation();
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $quotation->id]))->assertRedirect();
+    $customer = $quotation->customer()->firstOrFail();
+    $unit = FleetUnit::query()->create(['unit_code' => 'RESTORE-1', 'license_plate' => 'RESTORE 1', 'created_by' => $actor->id]);
+    OperationalSchedule::query()->create([
+        'schedule_reference' => 'SCH-RESTORE-CONFLICT',
+        'scheduled_at' => now(),
+        'customer_id' => $customer->id,
+        'quotation_id' => $quotation->id,
+        'fleet_unit_id' => $unit->id,
+        'driver_name' => 'Synthetic Driver',
+        'route_description' => 'Synthetic route',
+        'status' => 'draft',
+        'created_by' => $actor->id,
+    ]);
+
+    $this->actingAs($actor)->post(route('business-data.restore', ['type' => 'quotation', 'record' => $quotation->id]))->assertForbidden();
+    expect(Quotation::withTrashed()->findOrFail($quotation->id)->trashed())->toBeTrue();
+});
+
+it('enforces Admin module allowlist and explicit Department scope for deletion', function (): void {
+    $sales = Department::query()->firstOrCreate(['code' => 'SALES'], ['name' => 'Sales & Marketing', 'is_active' => true]);
+    $quotation = businessLifecycleQuotation();
+    $outsideModule = businessLifecycleAdmin(['operational'], [$sales->id]);
+    $this->actingAs($outsideModule)->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $quotation->id]))->assertForbidden();
+
+    $outsideDepartment = businessLifecycleAdmin(['sales'], []);
+    $this->actingAs($outsideDepartment)->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $quotation->id]))->assertForbidden();
+    expect(Quotation::query()->find($quotation->id))->not->toBeNull();
+});
+
+it('denies record-owner scoped User deletion when the record belongs to another user', function (): void {
+    $sales = Department::query()->firstOrCreate(['code' => 'SALES'], ['name' => 'Sales & Marketing', 'is_active' => true]);
+    $position = $sales->positions()->create(['name' => 'Lifecycle User', 'code' => 'LIFE-'.Str::upper(Str::random(8)), 'is_active' => true]);
+    $role = Role::query()->where('slug', 'user')->firstOrFail();
+    $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', ['quotations.view', 'quotations.delete'])->pluck('id'));
+    $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => $position->id]);
+    $actor->roles()->attach($role->id);
+    $actor->configureModuleAccess(['sales']);
+    $quotation = businessLifecycleQuotation();
+
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $quotation->id]))->assertForbidden();
+    expect(Quotation::query()->find($quotation->id))->not->toBeNull();
+});
+
+it('keeps the feature dormant when activation is disabled', function (): void {
+    config(['business_data_lifecycle.enabled' => false]);
+    $actor = businessLifecycleActor();
+    $quotation = businessLifecycleQuotation();
+
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $quotation->id]))->assertNotFound();
+    expect(Quotation::query()->find($quotation->id))->not->toBeNull();
+});
+
+it('soft deletes only draft Purchase Requests and schedules through their module permissions', function (): void {
+    $purchaseRequestActor = businessLifecycleActor(['purchase_requests.view', 'purchase_requests.delete', 'purchase_requests.restore']);
+    $department = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $purchaseRequest = PurchaseRequest::query()->create([
+        'request_uuid' => (string) Str::uuid(),
+        'requester_id' => $purchaseRequestActor->id,
+        'department_id' => $department->id,
+        'requester_name_snapshot' => $purchaseRequestActor->name,
+        'department_name_snapshot' => $department->name,
+        'department_code_snapshot' => $department->code,
+        'description' => 'Draft request',
+        'status' => 'draft',
+        'total_estimated' => '0.00',
+    ]);
+    $this->actingAs($purchaseRequestActor)->delete(route('business-data.destroy', ['type' => 'purchase-request', 'record' => $purchaseRequest->id]))->assertRedirect();
+    expect(PurchaseRequest::withTrashed()->findOrFail($purchaseRequest->id)->trashed())->toBeTrue();
+    $this->actingAs($purchaseRequestActor)->post(route('business-data.restore', ['type' => 'purchase-request', 'record' => $purchaseRequest->id]))->assertRedirect();
+    expect(PurchaseRequest::query()->findOrFail($purchaseRequest->id)->trashed())->toBeFalse();
+
+    $scheduleActor = businessLifecycleActor(['operational_schedules.view', 'operational_schedules.delete', 'operational_schedules.restore']);
+    $customer = Customer::query()->create(['name' => 'Schedule Lifecycle Customer']);
+    $unit = FleetUnit::query()->create(['unit_code' => 'LIFE-1', 'license_plate' => 'LIFE 1', 'created_by' => $scheduleActor->id]);
+    $schedule = OperationalSchedule::query()->create([
+        'schedule_reference' => 'SCH-LIFECYCLE-1',
+        'scheduled_at' => now(),
+        'customer_id' => $customer->id,
+        'fleet_unit_id' => $unit->id,
+        'driver_name' => 'Synthetic Driver',
+        'route_description' => 'Synthetic route',
+        'status' => 'draft',
+        'created_by' => $scheduleActor->id,
+    ]);
+    $this->actingAs($scheduleActor)->delete(route('business-data.destroy', ['type' => 'schedule', 'record' => $schedule->id]))->assertRedirect();
+    expect(OperationalSchedule::withTrashed()->findOrFail($schedule->id)->trashed())->toBeTrue();
+    $this->actingAs($scheduleActor)->post(route('business-data.restore', ['type' => 'schedule', 'record' => $schedule->id]))->assertRedirect();
+    expect(OperationalSchedule::query()->findOrFail($schedule->id)->trashed())->toBeFalse();
+});
+
+it('soft deletes and restores Purchasing drafts when no downstream records exist', function (): void {
+    $actor = businessLifecycleActor([
+        'vendor_quotations.view', 'vendor_quotations.delete', 'vendor_quotations.restore',
+        'vendor_purchase_orders.view', 'vendor_purchase_orders.delete', 'vendor_purchase_orders.restore',
+    ]);
+    $supplier = Supplier::query()->create(['name' => 'Lifecycle Supplier', 'created_by' => $actor->id]);
+    $department = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $vendorQuotation = VendorQuotation::query()->create([
+        'quotation_uuid' => (string) Str::uuid(),
+        'supplier_id' => $supplier->id,
+        'supplier_name_snapshot' => $supplier->name,
+        'quotation_date' => today(),
+        'currency' => 'IDR',
+        'amount' => '100000.00',
+        'created_by' => $actor->id,
+        'department_id' => $department->id,
+        'creator_name_snapshot' => $actor->name,
+        'department_name_snapshot' => $department->name,
+        'department_code_snapshot' => $department->code,
+        'status' => 'draft',
+    ]);
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'vendor-quotation', 'record' => $vendorQuotation->id]))->assertRedirect();
+    $this->actingAs($actor)->post(route('business-data.restore', ['type' => 'vendor-quotation', 'record' => $vendorQuotation->id]))->assertRedirect();
+    expect(VendorQuotation::query()->findOrFail($vendorQuotation->id)->trashed())->toBeFalse();
+
+    $purchaseOrder = VendorPurchaseOrder::query()->create([
+        'purchase_order_uuid' => (string) Str::uuid(),
+        'supplier_id' => $supplier->id,
+        'supplier_name_snapshot' => $supplier->name,
+        'draft_date' => today(),
+        'currency' => 'IDR',
+        'total_amount' => '100000.00',
+        'created_by' => $actor->id,
+        'department_id' => $department->id,
+        'creator_name_snapshot' => $actor->name,
+        'department_name_snapshot' => $department->name,
+        'department_code_snapshot' => $department->code,
+        'status' => 'draft',
+    ]);
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'vendor-po', 'record' => $purchaseOrder->id]))->assertRedirect();
+    $this->actingAs($actor)->post(route('business-data.restore', ['type' => 'vendor-po', 'record' => $purchaseOrder->id]))->assertRedirect();
+    expect(VendorPurchaseOrder::query()->findOrFail($purchaseOrder->id)->trashed())->toBeFalse();
+});

@@ -17,7 +17,7 @@ class CompanyAssetPolicy
 
     public function view(User $user, CompanyAsset $asset): bool
     {
-        return $this->authorization->can($user, 'view');
+        return $this->authorization->can($user, 'view') && $this->authorization->canAccessRecord($user, $asset);
     }
 
     public function create(User $user): bool
@@ -32,21 +32,21 @@ class CompanyAssetPolicy
 
     public function update(User $user, CompanyAsset $asset): bool
     {
-        return $this->authorization->canManageVisible($user, 'update');
+        return $this->authorization->canManageVisible($user, 'update') && $this->authorization->canAccessRecord($user, $asset);
     }
 
     public function assign(User $user, CompanyAsset $asset): bool
     {
-        return $this->authorization->canManageVisible($user, 'assign');
+        return $this->authorization->canManageVisible($user, 'assign') && $this->authorization->canAccessRecord($user, $asset);
     }
 
     public function deactivate(User $user, CompanyAsset $asset): bool
     {
-        return $this->authorization->canManageVisible($user, 'deactivate');
+        return $this->authorization->canManageVisible($user, 'deactivate') && $this->authorization->canAccessRecord($user, $asset);
     }
 
     public function reactivate(User $user, CompanyAsset $asset): bool
     {
-        return $this->authorization->canManageVisible($user, 'reactivate');
+        return $this->authorization->canManageVisible($user, 'reactivate') && $this->authorization->canAccessRecord($user, $asset);
     }
 }

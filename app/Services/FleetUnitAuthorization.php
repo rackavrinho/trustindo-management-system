@@ -8,8 +8,6 @@ use Illuminate\Database\Eloquent\Builder;
 
 class FleetUnitAuthorization
 {
-    public function __construct(private readonly PurchaseRequestAuthorization $departmentAuthorization) {}
-
     public function canViewAny(User $user): bool
     {
         return $this->hasAccess($user, 'fleet_units.view');
@@ -38,7 +36,6 @@ class FleetUnitAuthorization
             return false;
         }
 
-        return $user->hasRole('super_admin')
-            || $this->departmentAuthorization->activeDepartment($user)?->code === 'OPS';
+        return $user->hasDepartmentAccess('OPS');
     }
 }

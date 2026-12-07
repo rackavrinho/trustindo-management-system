@@ -17,6 +17,13 @@ class ProfileUpdateRequest extends FormRequest
      */
     public function rules(): array
     {
-        return $this->profileRules($this->user()->id);
+        $emailChanged = mb_strtolower(trim((string) $this->input('email'))) !== mb_strtolower($this->user()->email);
+
+        return [
+            ...$this->profileRules($this->user()->id),
+            'current_password' => $emailChanged
+                ? ['required', 'string', 'current_password']
+                : ['prohibited'],
+        ];
     }
 }

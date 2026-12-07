@@ -26,13 +26,13 @@ class InternalAuditAuthorization
     {
         return $this->can($user, 'view')
             && $this->can($user, 'create')
-            && ($this->departmentId($user) !== null || $this->canViewAcrossDepartments($user));
+            && ($user->departmentAccessIds() !== [] || $this->canViewAcrossDepartments($user));
     }
 
     public function canAccessDepartment(User $user, int $departmentId): bool
     {
         return $this->can($user, 'view')
-            && ($this->canViewAcrossDepartments($user) || $this->departmentId($user) === $departmentId);
+            && ($this->canViewAcrossDepartments($user) || $user->hasDepartmentAccess($departmentId));
     }
 
     public function canViewAudit(User $user, InternalAudit $audit): bool
@@ -49,12 +49,8 @@ class InternalAuditAuthorization
             return $query->whereRaw('1 = 0');
         }
 
-        if (! $this->canViewAcrossDepartments($user)) {
-            $departmentId = $this->departmentId($user);
-
-            return $departmentId === null
-                ? $query->whereRaw('1 = 0')
-                : $query->where('department_id', $departmentId);
+        if (! $user->hasRole('super_admin') && ! $this->canViewAcrossDepartments($user)) {
+            return $query->whereIn('department_id', $user->departmentAccessIds() ?: [-1]);
         }
 
         return $query;
@@ -64,15 +60,12 @@ class InternalAuditAuthorization
     public function availableDepartments(User $user, ?int $selectedId = null): Builder
     {
         $query = Department::query()->where('is_active', true);
-        if (! $this->canViewAcrossDepartments($user)) {
-            $departmentId = $this->departmentId($user);
-            $query->whereKey($departmentId ?? 0);
+        if (! $user->hasRole('super_admin') && ! $this->canViewAcrossDepartments($user)) {
+            $query->whereIn('departments.id', $user->departmentAccessIds() ?: [-1]);
         }
 
         if ($selectedId !== null) {
-            $query->orWhere(function (Builder $selected) use ($selectedId): void {
-                $selected->whereKey($selectedId);
-            });
+            $query->whereKey($selectedId);
         }
 
         return $query->orderBy('name');
@@ -84,13 +77,18 @@ class InternalAuditAuthorization
         $query = Employee::query()->where(function (Builder $employees) use ($user, $selectedId): void {
             $employees->where(function (Builder $active) use ($user): void {
                 $active->where('employment_status', 'active');
-                if (! $this->canViewAcrossDepartments($user)) {
-                    $active->where('department_id', $this->departmentId($user) ?? 0);
+                if (! $user->hasRole('super_admin') && ! $this->canViewAcrossDepartments($user)) {
+                    $active->whereIn('department_id', $user->departmentAccessIds() ?: [-1]);
                 }
             });
 
             if ($selectedId !== null) {
-                $employees->orWhereKey($selectedId);
+                $employees->orWhere(function (Builder $selected) use ($selectedId, $user): void {
+                    $selected->whereKey($selectedId);
+                    if (! $user->hasRole('super_admin') && ! $this->canViewAcrossDepartments($user)) {
+                        $selected->whereIn('department_id', $user->departmentAccessIds() ?: [-1]);
+                    }
+                });
             }
         });
 
@@ -99,8 +97,8 @@ class InternalAuditAuthorization
 
     public function departmentId(User $user): ?int
     {
-        $id = $user->position?->department_id;
+        $departmentIds = $user->departmentAccessIds();
 
-        return $id === null ? null : (int) $id;
+        return count($departmentIds) === 1 ? $departmentIds[0] : null;
     }
 }

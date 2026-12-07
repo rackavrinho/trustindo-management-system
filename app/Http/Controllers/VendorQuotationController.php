@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\VendorQuotations\StoreVendorQuotationRequest;
 use App\Models\User;
 use App\Models\VendorQuotation;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\VendorQuotationAuthorization;
 use App\Services\VendorQuotationService;
 use Illuminate\Http\RedirectResponse;
@@ -15,16 +16,19 @@ use Inertia\Response;
 
 class VendorQuotationController extends Controller
 {
-    public function index(Request $request, VendorQuotationAuthorization $authorization): Response
+    public function index(Request $request, VendorQuotationAuthorization $authorization, BusinessDraftDataLifecycle $lifecycle): Response
     {
         $actor = $request->user();
         if (! $actor instanceof User) {
             abort(401);
         }
         Gate::authorize('viewAny', VendorQuotation::class);
-        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'view' => ['nullable', 'in:active,deleted']]);
+        $view = $validated['view'] ?? 'active';
+        abort_if($view === 'deleted' && ! $lifecycle->enabled(), 404);
         $search = trim((string) ($validated['search'] ?? ''));
         $query = $authorization->visibleQuery($actor);
+        $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
         if ($search !== '') {
             $query->where(function ($query) use ($search): void {
                 $query->whereLike('supplier_name_snapshot', "%{$search}%")
@@ -34,10 +38,15 @@ class VendorQuotationController extends Controller
         }
 
         return Inertia::render('purchasing/vendor-quotations/index', [
-            'quotations' => $query->select(['id', 'quotation_uuid', 'supplier_name_snapshot', 'vendor_reference_number', 'quotation_date', 'currency', 'amount', 'status', 'created_at'])
-                ->orderByDesc('quotation_date')->orderByDesc('id')->paginate(10)->withQueryString(),
-            'filters' => ['search' => $search],
+            'quotations' => $query->select(['id', 'quotation_uuid', 'supplier_name_snapshot', 'vendor_reference_number', 'quotation_date', 'currency', 'amount', 'status', 'department_id', 'created_at'])
+                ->orderByDesc('quotation_date')->orderByDesc('id')->paginate(10)->withQueryString()
+                ->through(fn (VendorQuotation $quotation) => $quotation->toArray() + [
+                    'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $quotation),
+                    'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $quotation),
+                ]),
+            'filters' => ['search' => $search, 'view' => $view],
             'canCreate' => $actor->can('create', VendorQuotation::class),
+            'canManageDeleted' => $lifecycle->enabled(),
         ]);
     }
 

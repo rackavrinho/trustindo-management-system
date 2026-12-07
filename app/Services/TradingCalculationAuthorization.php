@@ -20,7 +20,7 @@ class TradingCalculationAuthorization
 
     public function canView(User $user, TradingCalculation $calculation): bool
     {
-        return $this->canViewAny($user) && ($user->hasRole('super_admin') || $calculation->created_by === $user->getKey());
+        return $this->canViewAny($user) && ($user->hasRole('super_admin') || $user->hasRole('admin') || $calculation->created_by === $user->getKey());
     }
 
     /** @return Builder<TradingCalculation> */
@@ -31,7 +31,7 @@ class TradingCalculationAuthorization
             return $query->whereRaw('1 = 0');
         }
 
-        return $user->hasRole('super_admin') ? $query : $query->where('created_by', $user->getKey());
+        return $user->hasRole('super_admin') || $user->hasRole('admin') ? $query : $query->where('created_by', $user->getKey());
     }
 
     private function hasAccess(User $user, string $permission): bool
@@ -44,9 +44,6 @@ class TradingCalculationAuthorization
             return true;
         }
 
-        return $user->position()
-            ->where('is_active', true)
-            ->whereHas('department', fn (Builder $query) => $query->where('is_active', true)->where('code', 'SALES'))
-            ->exists();
+        return $user->hasDepartmentAccess('SALES');
     }
 }

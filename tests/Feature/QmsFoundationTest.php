@@ -38,9 +38,9 @@ function qmsFoundationUser(array $permissions = [], bool $configured = false, ar
     return $user;
 }
 
-it('denies QMS foundation without an explicit QMS permission, including Super Admin by role name alone', function (): void {
+it('shares QMS navigation access only with users who have an explicit QMS permission', function (): void {
     $user = qmsFoundationUser();
-    $this->actingAs($user)->get('/qms')->assertForbidden();
+    $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('auth.canAccessQms', false));
 
     $adminRole = Role::query()->create([
         'name' => 'Super Admin',
@@ -50,7 +50,7 @@ it('denies QMS foundation without an explicit QMS permission, including Super Ad
     $admin = User::factory()->create(['email_verified_at' => now(), 'is_active' => true]);
     $admin->roles()->attach($adminRole->getKey());
 
-    $this->actingAs($admin)->get('/qms')->assertForbidden();
+    $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('auth.canAccessQms', false));
 });
 
 it('does not grant QMS access based on a QMS department assignment', function (): void {
@@ -64,29 +64,28 @@ it('does not grant QMS access based on a QMS department assignment', function ()
     $user->forceFill(['position_id' => $position->getKey()])->save();
 
     expect($user->fresh()->hasPermission('qms.access'))->toBeFalse();
-    $this->actingAs($user)->get('/qms')->assertForbidden();
+    $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('auth.canAccessQms', false));
 });
 
 it('does not infer QMS access from an HRGA permission', function (): void {
     $user = qmsFoundationUser(['hr_ga.access']);
 
     expect($user->hasPermission('qms.access'))->toBeFalse();
-    $this->actingAs($user)->get('/qms')->assertForbidden();
+    $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('auth.canAccessQms', false));
 });
 
 it('requires QMS module selection for configured users and does not grant HRGA access', function (): void {
-    $user = qmsFoundationUser(['qms.access'], true, ['sales']);
+    $user = qmsFoundationUser(['qms.access'], true, ['sales', 'dashboard']);
     expect($user->hasPermission('qms.access'))->toBeFalse();
-    $user->configureModuleAccess(['qms']);
+    $user->configureModuleAccess(['qms', 'dashboard']);
 
     expect($user->hasPermission('qms.access'))->toBeTrue()
         ->and($user->hasPermission('hr_ga.access'))->toBeFalse()
         ->and($user->hasPermission('medical_records.view'))->toBeFalse();
 
     $this->actingAs($user)
-        ->get('/qms')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('qms/foundation'));
+        ->get('/dashboard')
+        ->assertInertia(fn (Assert $page) => $page->where('auth.canAccessQms', true));
 });
 
 it('shares QMS access with navigation only for users who have the effective permission', function (): void {

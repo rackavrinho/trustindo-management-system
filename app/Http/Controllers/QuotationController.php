@@ -7,6 +7,7 @@ use App\Models\Quotation;
 use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\QuotationAuthorization;
 use App\Services\QuotationReleaseService;
 use App\Services\QuotationService;
@@ -20,12 +21,18 @@ use Inertia\Response;
 
 class QuotationController extends Controller
 {
-    public function index(Request $request, QuotationAuthorization $authorization): Response
+    public function index(Request $request, QuotationAuthorization $authorization, BusinessDraftDataLifecycle $lifecycle): Response
     {
         Gate::authorize('viewAny', Quotation::class);
-        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'view' => ['nullable', 'in:active,deleted']]);
+        $view = $validated['view'] ?? 'active';
+        abort_if($view === 'deleted' && ! $lifecycle->enabled(), 404);
         $search = trim((string) ($validated['search'] ?? ''));
-        $quotations = $authorization->visibleQuery($request->user())
+        $query = $authorization->visibleQuery($actor);
+        $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
+        $quotations = $query
             ->with(['customer:id,name', 'creator:id,name'])
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
@@ -37,12 +44,16 @@ class QuotationController extends Controller
                 });
             })
             ->latest('id')->paginate(15)->withQueryString()
-            ->through(fn (Quotation $quotation) => $this->summary($quotation));
+            ->through(fn (Quotation $quotation) => $this->summary($quotation) + [
+                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $quotation),
+                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $quotation),
+            ]);
 
         return Inertia::render('sales/quotations/index', [
             'quotations' => $quotations,
-            'canCreate' => $request->user()?->can('create', Quotation::class) ?? false,
-            'filters' => ['search' => $search],
+            'canCreate' => $actor->can('create', Quotation::class),
+            'canManageDeleted' => $lifecycle->enabled(),
+            'filters' => ['search' => $search, 'view' => $view],
             'status' => ['draft' => 'Draft'],
             'quotation_contract' => [
                 'quotation_uuid' => 'stable quotation identifier',

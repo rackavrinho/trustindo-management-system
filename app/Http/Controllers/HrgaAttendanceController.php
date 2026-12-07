@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Attendance\StoreEmployeeAttendanceRequest;
 use App\Http\Requests\Attendance\UpdateEmployeeAttendanceRequest;
 use App\Models\Department;
-use App\Models\Employee;
 use App\Models\EmployeeAttendanceRecord;
 use App\Models\User;
 use App\Services\AttendanceAuthorization;
@@ -54,19 +53,21 @@ class HrgaAttendanceController extends Controller
             'records' => $records,
             'summary' => ['total' => $total],
             'filters' => ['search' => $search, 'employee_id' => $filters['employee_id'] ?? '', 'department_id' => $filters['department_id'] ?? '', 'from' => $filters['from'] ?? '', 'to' => $filters['to'] ?? ''],
-            'employees' => Employee::query()->with('department:id,name')->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
+            'employees' => $authorization->availableEmployees($actor)->with('department:id,name')->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
             'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
             'canCreate' => $actor->can('create', EmployeeAttendanceRecord::class),
             'canUpdate' => $actor->hasPermission('hr_ga.access') && $actor->hasPermission('attendance.update'),
         ]);
     }
 
-    public function create(AttendanceAuthorization $authorization): Response
+    public function create(Request $request, AttendanceAuthorization $authorization): Response
     {
         Gate::authorize('create', EmployeeAttendanceRecord::class);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
 
         return Inertia::render('hrga/attendance/create', [
-            'employees' => $authorization->availableEmployees()->with('department:id,name')->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
+            'employees' => $authorization->availableEmployees($actor)->with('department:id,name')->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
             'submissionToken' => (string) Str::uuid(),
         ]);
     }

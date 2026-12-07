@@ -118,8 +118,8 @@ it('denies direct requests without explicit permissions including Super Admin by
 });
 
 it('requires HRGA module access for configured users and exposes employee navigation only with view grant', function (): void {
-    $actor = hrgaEmployeeActor(configured: true, modules: []);
+    $actor = hrgaEmployeeActor(configured: true, modules: ['dashboard']);
     $this->actingAs($actor)->get(route('hr-ga.employees.index'))->assertForbidden();
-    $actor->configureModuleAccess(['hr_ga']);
+    $actor->configureModuleAccess(['hr_ga', 'dashboard']);
     $this->actingAs($actor)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.canAccessHrga', true)->where('auth.canViewEmployees', true));
 });

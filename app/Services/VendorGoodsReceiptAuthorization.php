@@ -129,7 +129,7 @@ class VendorGoodsReceiptAuthorization
         $department = $this->departmentAuthorization->activeDepartment($user);
 
         return $user->hasRole('super_admin')
-            || $department?->code === 'PURCHASING'
+            || $user->hasDepartmentAccess('PURCHASING')
             || ($permission === 'goods_receipts.view'
                 && $department === null
                 && $user->position_id === null

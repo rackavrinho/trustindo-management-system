@@ -31,7 +31,7 @@ class DeliveryNoteAuthorization
         }
 
         return $this->canViewAny($user)
-            && ($user->hasRole('super_admin') || $deliveryNote->created_by === $user->getKey())
+            && ($user->hasRole('super_admin') || $user->hasRole('admin') || $deliveryNote->created_by === $user->getKey())
             && $this->purchaseOrderAuthorization->canView($user, $deliveryNote->purchaseOrder);
     }
 
@@ -84,12 +84,12 @@ class DeliveryNoteAuthorization
             return $query->whereRaw('1 = 0');
         }
 
-        if (! $user->hasRole('super_admin')) {
+        if (! $user->hasRole('super_admin') && ! $user->hasRole('admin')) {
             $query->where('created_by', $user->getKey());
         }
 
         return $query->whereHas('purchaseOrder', function (Builder $purchaseOrders) use ($user): void {
-            if (! $user->hasRole('super_admin')) {
+            if (! $user->hasRole('super_admin') && ! $user->hasRole('admin')) {
                 $purchaseOrders->where('received_by', $user->getKey());
             }
         });
@@ -105,9 +105,6 @@ class DeliveryNoteAuthorization
             return true;
         }
 
-        return $user->position()
-            ->where('is_active', true)
-            ->whereHas('department', fn (Builder $query) => $query->where('is_active', true)->where('code', 'SALES'))
-            ->exists();
+        return $user->hasDepartmentAccess('SALES');
     }
 }

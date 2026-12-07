@@ -4,6 +4,7 @@ use App\Http\Controllers\AccountingCustomerInvoiceController;
 use App\Http\Controllers\ApprovedPurchaseRequestController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BankMovementReferenceController;
+use App\Http\Controllers\BusinessDraftDataLifecycleController;
 use App\Http\Controllers\CompanyBankAccountController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerInvoiceController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\HrgaFoundationController;
 use App\Http\Controllers\HrgaLeaveController;
 use App\Http\Controllers\HrgaMedicalController;
 use App\Http\Controllers\HrgaTrainingController;
+use App\Http\Controllers\InitialPasswordController;
 use App\Http\Controllers\InternalAuditController;
 use App\Http\Controllers\OperationalMonitoringController;
 use App\Http\Controllers\OperationalReconciliationController;
@@ -38,12 +40,22 @@ use App\Http\Controllers\VendorPurchaseOrderController;
 use App\Http\Controllers\VendorQuotationController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Middleware\PrivateNoStore;
+use App\Http\Middleware\RequireEmailVerificationIfEnabled;
+use App\Http\Middleware\RequireInitialPasswordChange;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', RequireEmailVerificationIfEnabled::class, RequireInitialPasswordChange::class])->group(function () {
     Route::get('qms', [QmsFoundationController::class, 'index'])->name('qms.index');
+    Route::delete('/business-data/{type}/{record}', [BusinessDraftDataLifecycleController::class, 'destroy'])
+        ->whereIn('type', ['quotation', 'purchase-request', 'schedule', 'vendor-quotation', 'vendor-po'])->whereNumber('record')
+        ->middleware('throttle:10,1')->name('business-data.destroy');
+    Route::post('/business-data/{type}/{record}/restore', [BusinessDraftDataLifecycleController::class, 'restore'])
+        ->whereIn('type', ['quotation', 'purchase-request', 'schedule', 'vendor-quotation', 'vendor-po'])->whereNumber('record')
+        ->middleware('throttle:10,1')->name('business-data.restore');
+    Route::get('/account/initial-password', [InitialPasswordController::class, 'edit'])->name('account.initial-password.edit');
+    Route::put('/account/initial-password', [InitialPasswordController::class, 'update'])->middleware('throttle:6,1')->name('account.initial-password.update');
     Route::prefix('qms/internal-audits')->name('qms.internal-audits.')->group(function (): void {
         Route::get('/', [InternalAuditController::class, 'index'])->name('index');
         Route::get('/create', [InternalAuditController::class, 'create'])->name('create');
@@ -189,10 +201,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('settings.users.show');
     Route::put('/settings/users/{user}', [UserManagementController::class, 'update'])
         ->name('settings.users.update');
+    Route::post('/settings/users/{user}/password-reset', [UserManagementController::class, 'resetPassword'])
+        ->middleware('throttle:6,1')
+        ->name('settings.users.password-reset');
     Route::patch('/settings/users/{user}/deactivate', [UserManagementController::class, 'deactivate'])
         ->name('settings.users.deactivate');
     Route::patch('/settings/users/{user}/reactivate', [UserManagementController::class, 'reactivate'])
         ->name('settings.users.reactivate');
+    Route::delete('/settings/users/{user}', [UserManagementController::class, 'deleteAccount'])
+        ->middleware('throttle:6,1')
+        ->name('settings.users.delete');
+    Route::post('/settings/users/{user}/restore', [UserManagementController::class, 'restoreAccount'])
+        ->whereNumber('user')
+        ->middleware('throttle:6,1')
+        ->name('settings.users.restore');
     Route::get('/settings/audit-logs', [AuditLogController::class, 'index'])
         ->name('settings.audit-logs.index');
     Route::get('/settings/audit-logs/{auditLog}', [AuditLogController::class, 'show'])

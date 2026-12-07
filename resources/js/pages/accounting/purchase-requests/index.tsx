@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RecordEmpty, StatusBadge } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
+import { BusinessDataLifecycleAction } from '@/components/business-data-lifecycle-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 
@@ -17,12 +18,15 @@ type PurchaseRequest = {
     total_estimated: string;
     status: string;
     created_at: string;
+    canDelete: boolean;
+    canRestore: boolean;
 };
 type Props = {
     purchaseRequests: Paginated<PurchaseRequest>;
-    filters: { search: string };
+    filters: { search: string; view: 'active' | 'deleted' };
     canCreate: boolean;
     canReview: boolean;
+    canManageDeleted: boolean;
 };
 function formatEstimate(value: string): string {
     const [integer, fraction] = value.split('.');
@@ -34,13 +38,14 @@ export default function PurchaseRequestsIndex({
     filters,
     canCreate,
     canReview,
+    canManageDeleted,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
         event.preventDefault();
         router.get(
             '/accounting/purchase-requests',
-            { search: search || undefined },
+            { search: search || undefined, view: filters.view },
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
@@ -57,6 +62,30 @@ export default function PurchaseRequestsIndex({
                     <Button asChild variant="outline">
                         <Link href="/accounting/purchase-requests/review">
                             Antrean Persetujuan
+                        </Link>
+                    </Button>
+                </div>
+            )}
+            {canManageDeleted && (
+                <div className="flex gap-2">
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'active' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/accounting/purchase-requests?view=active">
+                            Aktif
+                        </Link>
+                    </Button>
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'deleted' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/accounting/purchase-requests?view=deleted">
+                            Terhapus
                         </Link>
                     </Button>
                 </div>
@@ -128,6 +157,7 @@ export default function PurchaseRequestsIndex({
                                     <th className="p-3">Item</th>
                                     <th className="p-3">Total estimasi</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -137,12 +167,26 @@ export default function PurchaseRequestsIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/accounting/purchase-requests/${row.id}`}
-                                            >
-                                                {row.request_uuid.slice(0, 12)}…
-                                            </Link>
+                                            {filters.view === 'active' ? (
+                                                <Link
+                                                    className="font-semibold text-primary hover:underline"
+                                                    href={`/accounting/purchase-requests/${row.id}`}
+                                                >
+                                                    {row.request_uuid.slice(
+                                                        0,
+                                                        12,
+                                                    )}
+                                                    …
+                                                </Link>
+                                            ) : (
+                                                <span className="font-semibold">
+                                                    {row.request_uuid.slice(
+                                                        0,
+                                                        12,
+                                                    )}
+                                                    …
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="p-3">{row.requester}</td>
                                         <td className="p-3">
@@ -161,6 +205,22 @@ export default function PurchaseRequestsIndex({
                                         </td>
                                         <td className="p-3">
                                             <StatusBadge status={row.status} />
+                                        </td>
+                                        <td className="p-3">
+                                            {(row.canDelete ||
+                                                row.canRestore) && (
+                                                <BusinessDataLifecycleAction
+                                                    type="purchase-request"
+                                                    id={row.id}
+                                                    identifier={
+                                                        row.request_uuid
+                                                    }
+                                                    deleted={
+                                                        filters.view ===
+                                                        'deleted'
+                                                    }
+                                                />
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

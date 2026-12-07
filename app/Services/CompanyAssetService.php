@@ -22,6 +22,9 @@ class CompanyAssetService
             if (! $department->is_active) {
                 throw ValidationException::withMessages(['department_id' => 'Department baru harus aktif.']);
             }
+            if ($actor->hasRole('admin') && ! $actor->hasDepartmentAccess((int) $department->getKey())) {
+                throw ValidationException::withMessages(['department_id' => 'Department berada di luar scope akun Anda.']);
+            }
             if (! empty($data['custodian_employee_id'])) {
                 $employee = Employee::query()->whereKey($data['custodian_employee_id'])->lockForUpdate()->firstOrFail();
                 $this->assertAssignableEmployee($employee, (int) $department->getKey());
@@ -39,6 +42,9 @@ class CompanyAssetService
         return DB::transaction(function () use ($asset, $data, $actor, $request): CompanyAsset {
             $locked = CompanyAsset::query()->whereKey($asset->getKey())->lockForUpdate()->firstOrFail();
             $department = Department::query()->whereKey($data['department_id'])->lockForUpdate()->firstOrFail();
+            if ($actor->hasRole('admin') && (! $actor->hasDepartmentAccess((int) $locked->department_id) || ! $actor->hasDepartmentAccess((int) $department->getKey()))) {
+                throw ValidationException::withMessages(['department_id' => 'Department berada di luar scope akun Anda.']);
+            }
             if (! $department->is_active && (int) $department->getKey() !== (int) $locked->department_id) {
                 throw ValidationException::withMessages(['department_id' => 'Department baru harus aktif.']);
             }
@@ -65,6 +71,9 @@ class CompanyAssetService
     {
         return DB::transaction(function () use ($asset, $employeeId, $actor, $request): CompanyAsset {
             $locked = CompanyAsset::query()->whereKey($asset->getKey())->lockForUpdate()->firstOrFail();
+            if ($actor->hasRole('admin') && ! $actor->hasDepartmentAccess((int) $locked->department_id)) {
+                throw ValidationException::withMessages(['asset' => 'Barang berada di luar Department scope akun Anda.']);
+            }
             if ($employeeId !== null) {
                 if ($employeeId < 1) {
                     throw ValidationException::withMessages(['custodian_employee_id' => 'Penanggung jawab tidak valid.']);
@@ -95,6 +104,9 @@ class CompanyAssetService
     {
         return DB::transaction(function () use ($asset, $active, $actor, $request): CompanyAsset {
             $locked = CompanyAsset::query()->whereKey($asset->getKey())->lockForUpdate()->firstOrFail();
+            if ($actor->hasRole('admin') && ! $actor->hasDepartmentAccess((int) $locked->department_id)) {
+                throw ValidationException::withMessages(['asset' => 'Barang berada di luar Department scope akun Anda.']);
+            }
             $target = $active ? 'active' : 'inactive';
             if ($locked->status === $target) {
                 return $locked;

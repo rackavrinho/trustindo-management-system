@@ -21,7 +21,7 @@ class CustomerPurchaseOrderAuthorization
     public function canView(User $user, CustomerPurchaseOrder $purchaseOrder): bool
     {
         return $this->canViewAny($user)
-            && ($user->hasRole('super_admin') || $purchaseOrder->received_by === $user->getKey());
+            && ($user->hasRole('super_admin') || $user->hasRole('admin') || $purchaseOrder->received_by === $user->getKey());
     }
 
     /** @return Builder<CustomerPurchaseOrder> */
@@ -32,7 +32,7 @@ class CustomerPurchaseOrderAuthorization
             return $query->whereRaw('1 = 0');
         }
 
-        return $user->hasRole('super_admin') ? $query : $query->where('received_by', $user->getKey());
+        return $user->hasRole('super_admin') || $user->hasRole('admin') ? $query : $query->where('received_by', $user->getKey());
     }
 
     private function hasAccess(User $user, string $permission): bool
@@ -45,9 +45,6 @@ class CustomerPurchaseOrderAuthorization
             return true;
         }
 
-        return $user->position()
-            ->where('is_active', true)
-            ->whereHas('department', fn (Builder $query) => $query->where('is_active', true)->where('code', 'SALES'))
-            ->exists();
+        return $user->hasDepartmentAccess('SALES');
     }
 }

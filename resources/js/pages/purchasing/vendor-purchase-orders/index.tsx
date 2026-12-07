@@ -3,6 +3,7 @@ import { ClipboardList, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { BusinessDataLifecycleAction } from '@/components/business-data-lifecycle-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate, formatMoney } from '@/lib/sales-format';
@@ -16,23 +17,27 @@ type PurchaseOrder = {
     currency: string;
     total_amount: string;
     status: string;
+    canDelete: boolean;
+    canRestore: boolean;
 };
 type Props = {
     purchaseOrders: Paginated<PurchaseOrder>;
-    filters: { search: string };
+    filters: { search: string; view: 'active' | 'deleted' };
     canCreate: boolean;
+    canManageDeleted: boolean;
 };
 export default function VendorPurchaseOrdersIndex({
     purchaseOrders,
     filters,
     canCreate,
+    canManageDeleted,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
         event.preventDefault();
         router.get(
             '/purchasing/vendor-purchase-orders',
-            { search: search || undefined },
+            { search: search || undefined, view: filters.view },
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
@@ -43,6 +48,30 @@ export default function VendorPurchaseOrdersIndex({
                 title="Purchase Order (PO)"
                 description="Draft PO dapat dirilis oleh Purchasing. PO released dapat menjadi referensi Goods Receipt."
             />
+            {canManageDeleted && (
+                <div className="flex gap-2">
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'active' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/purchasing/vendor-purchase-orders?view=active">
+                            Aktif
+                        </Link>
+                    </Button>
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'deleted' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/purchasing/vendor-purchase-orders?view=deleted">
+                            Terhapus
+                        </Link>
+                    </Button>
+                </div>
+            )}
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
                     <FilterSheet
@@ -100,6 +129,7 @@ export default function VendorPurchaseOrdersIndex({
                                     <th className="p-3">Tanggal</th>
                                     <th className="p-3">Total</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -109,15 +139,37 @@ export default function VendorPurchaseOrdersIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-mono text-xs text-primary hover:underline"
-                                                href={`/purchasing/vendor-purchase-orders/${row.id}`}
-                                            >
-                                                {row.purchase_order_uuid}
-                                            </Link>
+                                            {filters.view === 'active' ? (
+                                                <Link
+                                                    className="font-mono text-xs text-primary hover:underline"
+                                                    href={`/purchasing/vendor-purchase-orders/${row.id}`}
+                                                >
+                                                    {row.purchase_order_uuid}
+                                                </Link>
+                                            ) : (
+                                                <span className="font-mono text-xs">
+                                                    {row.purchase_order_uuid}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="p-3">
                                             {row.supplier_name_snapshot}
+                                        </td>
+                                        <td className="p-3">
+                                            {(row.canDelete ||
+                                                row.canRestore) && (
+                                                <BusinessDataLifecycleAction
+                                                    type="vendor-po"
+                                                    id={row.id}
+                                                    identifier={
+                                                        row.purchase_order_uuid
+                                                    }
+                                                    deleted={
+                                                        filters.view ===
+                                                        'deleted'
+                                                    }
+                                                />
+                                            )}
                                         </td>
                                         <td className="p-3">
                                             {row.vendor_quotation_reference_snapshot ||

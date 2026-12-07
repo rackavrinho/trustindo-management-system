@@ -124,13 +124,15 @@ export default function Dashboard({
                     Satu ruang kerja untuk memonitor pekerjaan, mempercepat
                     koordinasi, dan mengeksplorasi kemampuan AI perusahaan.
                 </p>
-                <Link
-                    href="/ai"
-                    prefetch="hover"
-                    className="relative mt-4 inline-flex w-fit items-center gap-1.5 rounded-lg bg-muted px-3 py-2 text-xs font-semibold text-foreground hover:bg-accent"
-                >
-                    Buka AI Manager <ArrowRight size={13} />
-                </Link>
+                {auth.canViewAiManager && (
+                    <Link
+                        href="/ai"
+                        prefetch="hover"
+                        className="relative mt-4 inline-flex w-fit items-center gap-1.5 rounded-lg bg-muted px-3 py-2 text-xs font-semibold text-foreground hover:bg-accent"
+                    >
+                        Buka AI Manager <ArrowRight size={13} />
+                    </Link>
+                )}
             </section>
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                 {cards.map(

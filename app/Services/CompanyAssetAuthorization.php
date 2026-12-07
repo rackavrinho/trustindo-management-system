@@ -18,6 +18,11 @@ class CompanyAssetAuthorization
         return $this->can($user, 'view') && $this->can($user, $action);
     }
 
+    public function canAccessRecord(User $user, CompanyAsset $asset): bool
+    {
+        return ! $user->hasRole('admin') || $user->hasDepartmentAccess((int) $asset->department_id);
+    }
+
     public function canCreate(User $user): bool
     {
         return $this->canManageVisible($user, 'create');
@@ -26,6 +31,8 @@ class CompanyAssetAuthorization
     /** @return Builder<CompanyAsset> */
     public function visibleQuery(User $user): Builder
     {
-        return CompanyAsset::query()->when(! $this->can($user, 'view'), fn (Builder $query) => $query->whereRaw('1 = 0'));
+        return CompanyAsset::query()
+            ->when(! $this->can($user, 'view'), fn (Builder $query) => $query->whereRaw('1 = 0'))
+            ->when($user->hasRole('admin'), fn (Builder $query) => $query->whereIn('department_id', $user->departmentAccessIds() ?: [-1]));
     }
 }

@@ -38,20 +38,28 @@ function getSearchItems(auth: Auth): SearchItem[] {
         }));
 
     return [
-        {
-            id: 'dashboard',
-            title: 'Dashboard',
-            description: 'Ringkasan aktivitas workspace.',
-            section: 'Workspace',
-            href: '/dashboard',
-        },
-        {
-            id: 'ai',
-            title: 'AI Manager',
-            description: 'Akses workspace AI departemen.',
-            section: 'Workspace',
-            href: '/ai',
-        },
+        ...(auth.canViewDashboard
+            ? [
+                  {
+                      id: 'dashboard',
+                      title: 'Dashboard',
+                      description: 'Ringkasan aktivitas workspace.',
+                      section: 'Workspace',
+                      href: '/dashboard',
+                  },
+              ]
+            : []),
+        ...(auth.canViewAiManager
+            ? [
+                  {
+                      id: 'ai',
+                      title: 'AI Manager',
+                      description: 'Akses workspace AI departemen.',
+                      section: 'Workspace',
+                      href: '/ai',
+                  },
+              ]
+            : []),
         {
             id: 'settings-home',
             title: 'Settings',

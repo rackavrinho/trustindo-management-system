@@ -17,7 +17,7 @@ class EmployeeAttendanceRecordPolicy
 
     public function view(User $user, EmployeeAttendanceRecord $record): bool
     {
-        return $this->authorization->can($user, 'view');
+        return $this->authorization->can($user, 'view') && $this->authorization->canAccessRecord($user, $record);
     }
 
     public function create(User $user): bool
@@ -27,6 +27,6 @@ class EmployeeAttendanceRecordPolicy
 
     public function update(User $user, EmployeeAttendanceRecord $record): bool
     {
-        return $this->authorization->can($user, 'update');
+        return $this->authorization->can($user, 'update') && $this->authorization->canAccessRecord($user, $record);
     }
 }

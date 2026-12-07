@@ -25,13 +25,13 @@ class ProblemRecordAuthorization
     public function canCreate(User $user): bool
     {
         return $this->can($user, 'view') && $this->can($user, 'create')
-            && ($this->departmentId($user) !== null || $this->canViewAcrossDepartments($user));
+            && ($user->departmentAccessIds() !== [] || $this->canViewAcrossDepartments($user));
     }
 
     public function canAccessDepartment(User $user, int $departmentId): bool
     {
         return $this->can($user, 'view')
-            && ($this->canViewAcrossDepartments($user) || $this->departmentId($user) === $departmentId);
+            && ($this->canViewAcrossDepartments($user) || $user->hasDepartmentAccess($departmentId));
     }
 
     public function canViewRecord(User $user, ProblemRecord $record): bool
@@ -46,10 +46,8 @@ class ProblemRecordAuthorization
         if (! $this->can($user, 'view')) {
             return $query->whereRaw('1 = 0');
         }
-        if (! $this->canViewAcrossDepartments($user)) {
-            $department = $this->departmentId($user);
-
-            return $department === null ? $query->whereRaw('1 = 0') : $query->where('department_id', $department);
+        if (! $user->hasRole('super_admin') && ! $this->canViewAcrossDepartments($user)) {
+            return $query->whereIn('department_id', $user->departmentAccessIds() ?: [-1]);
         }
 
         return $query;
@@ -59,11 +57,11 @@ class ProblemRecordAuthorization
     public function departments(User $user, ?int $selectedId = null): Builder
     {
         $query = Department::query()->where('is_active', true);
-        if (! $this->canViewAcrossDepartments($user)) {
-            $query->whereKey($this->departmentId($user) ?? 0);
+        if (! $user->hasRole('super_admin') && ! $this->canViewAcrossDepartments($user)) {
+            $query->whereIn('departments.id', $user->departmentAccessIds() ?: [-1]);
         }
         if ($selectedId !== null) {
-            $query->orWhereKey($selectedId);
+            $query->whereKey($selectedId);
         }
 
         return $query->orderBy('name');
@@ -75,14 +73,34 @@ class ProblemRecordAuthorization
         $query = Employee::query()->where(function (Builder $employees) use ($user, $departmentId, $selectedId): void {
             $employees->where(function (Builder $active) use ($user, $departmentId): void {
                 $active->where('employment_status', 'active');
-                if ($departmentId !== null) {
+                if ($departmentId !== null && ($user->hasRole('super_admin') || $this->canViewAcrossDepartments($user) || $user->hasDepartmentAccess($departmentId))) {
                     $active->where('department_id', $departmentId);
-                } elseif (! $this->canViewAcrossDepartments($user)) {
-                    $active->where('department_id', $this->departmentId($user) ?? 0);
+                } elseif ($departmentId !== null) {
+                    $active->whereRaw('1 = 0');
+                } elseif (! $user->hasRole('super_admin') && ! $this->canViewAcrossDepartments($user)) {
+                    $active->whereIn('department_id', $user->departmentAccessIds() ?: [-1]);
                 }
             });
             if ($selectedId !== null) {
-                $employees->orWhereKey($selectedId);
+                $employees->orWhere(function (Builder $selected) use ($user, $departmentId, $selectedId): void {
+                    $selected->whereKey($selectedId);
+                    if ($departmentId !== null) {
+                        $selected->where(function (Builder $eligible) use ($departmentId): void {
+                            $eligible->where('department_id', $departmentId)
+                                ->orWhereExists(function ($records) use ($departmentId): void {
+                                    $records->selectRaw('1')
+                                        ->from('problem_records')
+                                        ->whereColumn('problem_records.responsible_employee_id', 'employees.id')
+                                        ->where('problem_records.department_id', $departmentId);
+                                });
+                        });
+                        if (! $user->hasRole('super_admin') && ! $this->canViewAcrossDepartments($user) && ! $user->hasDepartmentAccess($departmentId)) {
+                            $selected->whereRaw('1 = 0');
+                        }
+                    } elseif (! $user->hasRole('super_admin') && ! $this->canViewAcrossDepartments($user)) {
+                        $selected->whereIn('department_id', $user->departmentAccessIds() ?: [-1]);
+                    }
+                });
             }
         });
 
@@ -91,8 +109,8 @@ class ProblemRecordAuthorization
 
     public function departmentId(User $user): ?int
     {
-        $id = $user->position?->department_id;
+        $departmentIds = $user->departmentAccessIds();
 
-        return $id === null ? null : (int) $id;
+        return count($departmentIds) === 1 ? $departmentIds[0] : null;
     }
 }

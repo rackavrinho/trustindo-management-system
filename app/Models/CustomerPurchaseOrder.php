@@ -33,7 +33,7 @@ class CustomerPurchaseOrder extends Model
     /** @return BelongsTo<User, $this> */
     public function receiver(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'received_by');
+        return $this->belongsTo(User::class, 'received_by')->withTrashed();
     }
 
     /** @return BelongsToMany<Quotation, $this, CustomerPurchaseOrderQuotation> */

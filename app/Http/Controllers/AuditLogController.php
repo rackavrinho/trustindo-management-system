@@ -24,6 +24,11 @@ class AuditLogController extends Controller
             'user.updated',
             'user.deactivated',
             'user.reactivated',
+            'user.password_reset_by_admin',
+            'user.soft_deleted',
+            'user.restored',
+            'business_data.soft_deleted',
+            'business_data.restored',
             'setting.created',
             'setting.updated',
             'company.updated',
@@ -181,6 +186,19 @@ class AuditLogController extends Controller
 
         if ($log->action === 'customer_invoice.draft_created') {
             return Arr::only($values, ['invoice_uuid', 'customer_id', 'purchase_order_id', 'draft_date', 'currency', 'total_amount', 'status']);
+        }
+
+        if ($log->action === 'user.password_reset_by_admin') {
+            return Arr::only($values, [
+                'result',
+                'sessions_invalidated',
+                'password_reset_tokens_invalidated',
+                'initial_password_change_required',
+            ]);
+        }
+
+        if (in_array($log->action, ['user.soft_deleted', 'user.restored'], true)) {
+            return Arr::only($values, ['is_active', 'sessions_invalidated', 'password_reset_tokens_invalidated']);
         }
 
         if (! in_array($log->action, ['setting.created', 'setting.updated'], true)) {

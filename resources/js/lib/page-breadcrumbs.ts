@@ -46,14 +46,10 @@ export function getPageBreadcrumbs(
         return [workspace, page('AI Manager', '/ai')];
     }
 
-    if (pathname === '/qms') {
-        return [workspace, page('QMS', '/qms')];
-    }
-
     if (pathname.startsWith('/qms/internal-audits')) {
         const base = [
             workspace,
-            page('QMS', '/qms'),
+            page('QMS', '/qms/internal-audits'),
             page('Internal Audit', '/qms/internal-audits'),
         ];
         if (pathname.endsWith('/create'))
@@ -69,7 +65,7 @@ export function getPageBreadcrumbs(
     if (pathname.startsWith('/qms/problem-records')) {
         const base = [
             workspace,
-            page('QMS', '/qms'),
+            page('QMS', '/qms/problem-records'),
             page('Problem Record', '/qms/problem-records'),
         ];
         if (pathname.endsWith('/create'))
@@ -461,27 +457,33 @@ export function getPageBreadcrumbs(
         return [workspace, settings, page('Profil Perusahaan', pathname)];
     }
 
-    if (
-        pathname === '/settings/users' ||
-        pathname === '/settings/users/create'
-    ) {
-        if (pathname.endsWith('/create')) {
-            return [
-                workspace,
-                settings,
-                page('Pengguna & Hak Akses', '/settings/users'),
-                page('Buat Akun', pathname),
-            ];
-        }
-        return [workspace, settings, page('Pengguna & Hak Akses', pathname)];
+    if (pathname === '/settings/users') {
+        return [workspace, settings, page('Manajemen Pengguna', pathname)];
+    }
+
+    if (pathname === '/settings/users/create') {
+        return [
+            workspace,
+            settings,
+            page('Manajemen Pengguna', '/settings/users'),
+            page('Tambah Pengguna', pathname),
+        ];
     }
 
     if (/^\/settings\/users\/\d+$/.test(pathname)) {
         return [
             workspace,
             settings,
-            page('Pengguna & Hak Akses', '/settings/users'),
+            page('Manajemen Pengguna', '/settings/users'),
             page(data.employee?.name || 'Detail Pengguna', pathname),
+        ];
+    }
+
+    if (pathname === '/account/initial-password') {
+        return [
+            workspace,
+            page('Keamanan Akun', pathname),
+            page('Ganti Password Awal', pathname),
         ];
     }
 

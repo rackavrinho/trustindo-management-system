@@ -23,6 +23,7 @@ use App\Models\PaymentRequest;
 use App\Models\ProblemRecord;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
+use App\Models\Role;
 use App\Models\ServiceCompletionRecord;
 use App\Models\Supplier;
 use App\Models\SystemSetting;
@@ -228,17 +229,54 @@ class AuditLogService
         'user.updated',
         'user.deactivated',
         'user.reactivated',
+        'user.password_reset_by_admin',
+        'user.soft_deleted',
+        'user.restored',
     ];
 
     private const USER_AUDIT_FIELDS = [
         'name',
         'email',
         'position_id',
+        'position_title',
         'role_ids',
         'module_access_configured',
         'module_access',
+        'department_access',
         'is_active',
+        'sessions_invalidated',
+        'password_reset_tokens_invalidated',
     ];
+
+    /**
+     * Record a role permission change using permission identifiers only.
+     *
+     * @param  list<string>  $added
+     * @param  list<string>  $removed
+     */
+    public function recordRolePermissionChange(Role $role, User $actor, array $added, array $removed, int $affectedUsers, ?Request $request = null): AuditLog
+    {
+        if (! $role->exists || ! in_array($role->slug, array_keys(config('rbac.business_roles', [])), true)) {
+            throw new InvalidArgumentException('Role permission audit requires a saved business role.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $role->getMorphClass(),
+            'subject_id' => $role->getKey(),
+            'action' => 'role.permissions_updated',
+            'old_values' => ['permissions_removed' => $removed],
+            'new_values' => [
+                'role_slug' => $role->slug,
+                'permissions_added' => $added,
+                'permissions_removed' => $removed,
+                'affected_users' => $affectedUsers,
+                'permission_version' => $role->permission_version,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
 
     /** Record creation of a Supplier/Vendor without storing contact details in audit values. */
     public function recordSupplierCreated(Supplier $subject, User $actor, ?Request $request = null): AuditLog
@@ -331,6 +369,30 @@ class AuditLogService
             'user_agent' => $userAgent !== null
                 ? Str::limit($userAgent, 500, '')
                 : null,
+        ]);
+    }
+
+    /** Record only non-secret outcome metadata for an administrative reset. */
+    public function recordAdministrativePasswordReset(User $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists || ! $actor->exists) {
+            throw new InvalidArgumentException('Password reset audit requires saved users.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'user.password_reset_by_admin',
+            'old_values' => null,
+            'new_values' => [
+                'result' => 'success',
+                'sessions_invalidated' => true,
+                'password_reset_tokens_invalidated' => true,
+                'initial_password_change_required' => true,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);
     }
 

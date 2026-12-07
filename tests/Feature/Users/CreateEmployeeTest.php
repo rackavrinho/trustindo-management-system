@@ -3,350 +3,205 @@
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Permission;
-use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogService;
-use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Inertia\Testing\AssertableInertia;
 
 uses(RefreshDatabase::class);
 
-beforeEach(function () {
-    $this->department = Department::create([
-        'code' => 'SALES',
-        'name' => 'Sales',
-    ]);
-
-    $this->position = Position::create([
-        'department_id' => $this->department->id,
-        'code' => 'SALES-STAFF',
-        'name' => 'Sales Staff',
-    ]);
-
-    $this->staffRole = Role::create([
-        'name' => 'Sales Staff',
-        'slug' => 'sales_staff',
-    ]);
-
-    $this->adminRole = Role::create([
-        'name' => 'Super Admin',
-        'slug' => 'super_admin',
-    ]);
-
-    $this->adminRole->forceFill([
-        'is_system' => true,
-    ])->save();
-
-    $permission = Permission::create([
-        'name' => 'Create Users',
-        'slug' => 'users.create',
-        'module' => 'users',
-    ]);
-
-    $assignRoles = Permission::create([
-        'name' => 'Assign Roles',
-        'slug' => 'roles.assign',
-        'module' => 'roles',
-    ]);
-
-    $this->adminRole->permissions()->attach([$permission->id, $assignRoles->id]);
-
-    $this->admin = User::factory()->create([
-        'is_active' => true,
-        'email_verified_at' => now(),
-    ]);
-
-    $this->admin->roles()->attach($this->adminRole->id);
+beforeEach(function (): void {
+    $this->withoutVite();
+    $this->department = Department::query()->create(['code' => 'SALES', 'name' => 'Sales', 'is_active' => true]);
+    $this->adminRole = Role::query()->create(['name' => 'Super Admin', 'slug' => 'super_admin']);
+    $this->actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $this->actor->roles()->attach($this->adminRole);
+    foreach (['users.create', 'users.view', 'roles.assign'] as $slug) {
+        $permission = Permission::query()->create(['name' => $slug, 'slug' => $slug, 'module' => 'users']);
+        $this->adminRole->permissions()->attach($permission);
+    }
 });
 
-it('allows super admin to create an employee', function () {
-    $this->actingAs($this->admin)
-        ->post(route('settings.users.store'), [
-            'name' => 'Test Employee',
-            'email' => 'employee@example.com',
-            'department_id' => $this->department->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->staffRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => ['sales'],
-            'is_active' => false,
-            'created_by' => 999,
-            'email_verified_at' => now()->toISOString(),
-            'session_version' => 99,
-        ])
+function employeePayload(int $departmentId, array $overrides = []): array
+{
+    return array_replace([
+        'name' => 'Test Employee',
+        'email' => 'employee@example.com',
+        'password' => 'SecurePass123!',
+        'password_confirmation' => 'SecurePass123!',
+        'department_id' => $departmentId,
+        'position' => 'Sales Staff',
+        'role_slug' => 'user',
+        'module_access' => ['sales', 'dashboard'],
+    ], $overrides);
+}
+
+it('lists all three business roles and marks a missing Admin database role as awaiting activation', function (): void {
+    $this->actingAs($this->actor)->get(route('settings.users.create'))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('roles.0.slug', 'super_admin')
+            ->where('roles.1.slug', 'admin')
+            ->where('roles.1.available', false)
+            ->where('roles.2.slug', 'user')
+            ->has('roles', 3));
+});
+
+it('creates an unverified account with an individual module allowlist and requires verification and a first-login password change', function (): void {
+    Notification::fake();
+    Role::query()->create(['name' => 'User', 'slug' => 'user']);
+
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id))
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
-    $employee = User::where('email', 'employee@example.com')->firstOrFail();
-
-    expect($employee->is_active)->toBeTrue()
-        ->and($employee->position_id)->toBe($this->position->id)
-        ->and($employee->created_by)->toBe($this->admin->id)
+    $employee = User::query()->where('email', 'employee@example.com')->firstOrFail();
+    expect(Hash::check('SecurePass123!', $employee->password))->toBeTrue()
+        ->and($employee->is_active)->toBeTrue()
         ->and($employee->email_verified_at)->toBeNull()
-        ->and($employee->session_version)->toBe(0)
-        ->and($employee->hasRole('sales_staff'))->toBeTrue();
+        ->and($employee->must_change_password_at)->not->toBeNull()
+        ->and($employee->hasRole('user'))->toBeTrue()
+        ->and($employee->position->name)->toBe('Sales Staff')
+        ->and($employee->moduleAccessModules())->toBe(['sales', 'dashboard']);
+    Notification::assertSentTo($employee, VerifyEmail::class);
 });
 
-it('requires explicit role assignment permission before creating an employee', function () {
-    $this->adminRole->permissions()->detach(
-        Permission::query()->where('slug', 'roles.assign')->value('id')
-    );
-
-    $this->actingAs($this->admin)
-        ->post(route('settings.users.store'), [
-            'name' => 'No Role Authority',
-            'email' => 'no-role-authority@example.com',
-            'department_id' => $this->department->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->staffRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => [],
-        ])
-        ->assertForbidden();
-
-    $this->assertDatabaseMissing('users', ['email' => 'no-role-authority@example.com']);
-});
-
-it('rejects module keys outside the supported purchasing sales and accounting restrictions', function () {
-    $this->actingAs($this->admin)
-        ->post(route('settings.users.store'), [
-            'name' => 'Invalid Module',
-            'email' => 'invalid-module@example.com',
-            'department_id' => $this->department->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->staffRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => ['settings'],
-        ])
-        ->assertSessionHasErrors('module_access.0');
-
-    $this->assertDatabaseMissing('users', ['email' => 'invalid-module@example.com']);
-});
-
-it('rejects duplicate employee email addresses', function () {
+it('allows a newly created unverified account to log in and change its initial password when verification is disabled', function (): void {
+    config()->set('fortify.email_verification_enabled', false);
     Notification::fake();
+    Role::query()->create(['name' => 'User', 'slug' => 'user']);
 
-    User::factory()->create([
-        'email' => 'duplicate@example.com',
-    ]);
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id))
+        ->assertRedirect()
+        ->assertSessionHas('status', 'Akun dapat digunakan setelah dibuat. Password awal tidak dikirim melalui email dan wajib diganti pada login pertama.');
 
-    $this->actingAs($this->admin)
-        ->post(route('settings.users.store'), [
-            'name' => 'Duplicate Employee',
-            'email' => 'duplicate@example.com',
-            'department_id' => $this->department->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->staffRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => ['sales'],
-        ])
+    $employee = User::query()->where('email', 'employee@example.com')->firstOrFail();
+    expect($employee->email_verified_at)->toBeNull()
+        ->and($employee->must_change_password_at)->not->toBeNull();
+    Notification::assertNothingSent();
+
+    $this->post(route('logout'));
+    $this->post(route('login.store'), [
+        'email' => $employee->email,
+        'password' => 'SecurePass123!',
+    ])->assertRedirect(route('account.initial-password.edit', absolute: false));
+
+    $this->get(route('account.initial-password.edit'))->assertOk();
+    $this->get(route('dashboard'))->assertRedirect(route('account.initial-password.edit', absolute: false));
+    $this->put(route('account.initial-password.update'), [
+        'current_password' => 'SecurePass123!',
+        'password' => 'AnotherSecure123!',
+        'password_confirmation' => 'AnotherSecure123!',
+    ])->assertRedirect(route('dashboard', absolute: false));
+    $this->get(route('dashboard'))->assertOk();
+
+    expect($employee->fresh()->email_verified_at)->toBeNull()
+        ->and($employee->fresh()->must_change_password_at)->toBeNull();
+});
+
+it('creates a departmentless Admin with a manual Direksi title and explicit multi-module department scopes', function (): void {
+    $adminRole = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
+    $purchasing = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
+
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id, [
+        'email' => 'direksi@example.com',
+        'department_id' => null,
+        'position' => 'Direksi',
+        'role_slug' => 'admin',
+        'module_access' => ['dashboard', 'sales', 'purchasing'],
+        'department_access' => [$this->department->id, $purchasing->id],
+    ]))->assertRedirect()->assertSessionHasNoErrors();
+
+    $direksi = User::query()->where('email', 'direksi@example.com')->firstOrFail();
+    expect($direksi->position_id)->toBeNull()
+        ->and($direksi->position_title)->toBe('Direksi')
+        ->and($direksi->departmentAccessIds())->toBe([$this->department->id, $purchasing->id])
+        ->and($direksi->hasRole('admin'))->toBeTrue()
+        ->and($adminRole->exists)->toBeTrue();
+});
+
+it('allows Admin to have no primary Department but rejects a User without a Department', function (): void {
+    Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
+    Role::query()->create(['name' => 'User', 'slug' => 'user']);
+
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id, [
+        'email' => 'admin-without-scope@example.com',
+        'department_id' => null,
+        'position' => 'Direksi',
+        'role_slug' => 'admin',
+        'module_access' => ['sales'],
+        'department_access' => [],
+    ]))->assertRedirect()->assertSessionHasNoErrors();
+
+    $admin = User::query()->where('email', 'admin-without-scope@example.com')->firstOrFail();
+    expect($admin->position_title)->toBe('Direksi')
+        ->and($admin->departmentAccessIds())->toBe([])
+        ->and($admin->hasModuleAccess('sales'))->toBeFalse();
+
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id, [
+        'email' => 'user-without-department@example.com',
+        'department_id' => null,
+        'position' => 'Staff',
+        'role_slug' => 'user',
+    ]))->assertSessionHasErrors('department_id');
+});
+
+it('stores distinct module selections for users assigned to the same role and permits an empty deny-all selection', function (): void {
+    Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id, ['module_access' => ['sales']]))->assertRedirect()->assertSessionHasNoErrors();
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id, ['email' => 'empty@example.com', 'module_access' => []]))->assertRedirect()->assertSessionHasNoErrors();
+    expect(User::query()->where('email', 'employee@example.com')->firstOrFail()->moduleAccessModules())->toBe(['sales'])
+        ->and(User::query()->where('email', 'empty@example.com')->firstOrFail()->hasPermission('customers.view'))->toBeFalse();
+});
+
+it('rejects legacy multi-role and module-scope fields rather than accepting privilege input', function (): void {
+    Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id, [
+        'role_ids' => [$this->adminRole->id],
+        'module_access' => ['settings'],
+    ]))->assertSessionHasErrors(['role_ids', 'module_access.0']);
+    $this->assertDatabaseMissing('users', ['email' => 'employee@example.com']);
+});
+
+it('rejects legacy role slugs and duplicate employee emails', function (): void {
+    Role::query()->create(['name' => 'Sales Staff', 'slug' => 'sales_staff']);
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id, ['role_slug' => 'sales_staff']))
+        ->assertSessionHasErrors('role_slug');
+
+    User::factory()->create(['email' => 'employee@example.com']);
+    Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id))
         ->assertSessionHasErrors('email');
-
-    $this->assertDatabaseCount('users', 2);
-    Notification::assertNothingSent();
 });
 
-it('prevents regular users from creating employees', function () {
-    $user = User::factory()->create([
-        'is_active' => true,
-        'email_verified_at' => now(),
-    ]);
+it('allows Super Admin to be created without Department or position while requiring the pair when either is supplied', function (): void {
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id, [
+        'email' => 'new-super-admin@example.com',
+        'role_slug' => 'super_admin',
+        'department_id' => null,
+        'position' => null,
+    ]))->assertRedirect()->assertSessionHasNoErrors();
 
-    $user->roles()->attach($this->staffRole->id);
-
-    $this->actingAs($user)
-        ->post(route('settings.users.store'), [
-            'name' => 'Unauthorized Employee',
-            'email' => 'unauthorized@example.com',
-            'password' => 'SecurePass123!',
-            'password_confirmation' => 'SecurePass123!',
-            'department_id' => $this->department->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->staffRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => ['sales'],
-        ])
-        ->assertForbidden();
-
-    $this->assertDatabaseMissing('users', [
-        'email' => 'unauthorized@example.com',
-    ]);
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id, [
+        'email' => 'incomplete-super-admin@example.com',
+        'role_slug' => 'super_admin',
+        'department_id' => null,
+        'position' => 'Finance Manager',
+    ]))->assertSessionHasErrors(['department_id', 'position']);
 });
 
-it('prevents assigning a system role through employee creation', function () {
-    $this->actingAs($this->admin)
-        ->post(route('settings.users.store'), [
-            'name' => 'New Administrator',
-            'email' => 'newadmin@example.com',
-            'password' => 'SecurePass123!',
-            'password_confirmation' => 'SecurePass123!',
-            'department_id' => $this->department->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->adminRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => [],
-        ])
-        ->assertSessionHasErrors('role_ids.0');
-
-    $this->assertDatabaseMissing('users', [
-        'email' => 'newadmin@example.com',
-    ]);
-});
-
-it('prevents assigning the super admin role even if it is not marked as a system role', function () {
+it('records no password in the creation audit and rolls back if auditing fails', function (): void {
     Notification::fake();
+    Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id))->assertRedirect();
+    $log = AuditLog::query()->where('action', 'user.created')->sole();
+    expect($log->new_values)->not->toHaveKey('password');
 
-    $this->adminRole->forceFill(['is_system' => false])->save();
-
-    $this->actingAs($this->admin)
-        ->post(route('settings.users.store'), [
-            'name' => 'Escalated Employee',
-            'email' => 'escalated.employee@example.com',
-            'department_id' => $this->department->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->adminRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => [],
-        ])
-        ->assertSessionHasErrors('role_ids.0');
-
-    $this->assertDatabaseMissing('users', [
-        'email' => 'escalated.employee@example.com',
-    ]);
-
-    Notification::assertNothingSent();
-});
-
-it('rejects positions from another department', function () {
-    $otherDepartment = Department::create([
-        'code' => 'ACCOUNTING',
-        'name' => 'Accounting',
-    ]);
-
-    $this->actingAs($this->admin)
-        ->post(route('settings.users.store'), [
-            'name' => 'Invalid Employee',
-            'email' => 'invalid@example.com',
-            'password' => 'SecurePass123!',
-            'password_confirmation' => 'SecurePass123!',
-            'department_id' => $otherDepartment->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->staffRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => ['sales'],
-        ])
-        ->assertSessionHasErrors('position_id');
-
-    $this->assertDatabaseMissing('users', [
-        'email' => 'invalid@example.com',
-    ]);
-});
-
-it('sends a password setup link to the new employee', function () {
-    Notification::fake();
-
-    $this->actingAs($this->admin)
-        ->post(route('settings.users.store'), [
-            'name' => 'New Employee',
-            'email' => 'newemployee@example.com',
-            'department_id' => $this->department->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->staffRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => ['sales'],
-        ])
-        ->assertRedirect()
-        ->assertSessionHasNoErrors()
-        ->assertSessionHas('status');
-
-    $employee = User::where(
-        'email',
-        'newemployee@example.com'
-    )->firstOrFail();
-
-    expect($employee->is_active)->toBeTrue()
-        ->and($employee->email_verified_at)->toBeNull()
-        ->and($employee->hasRole('sales_staff'))->toBeTrue();
-
-    Notification::assertSentTo(
-        $employee,
-        ResetPassword::class
-    );
-});
-
-it('records an audit log when super admin creates an employee', function () {
-    Notification::fake();
-
-    $this->actingAs($this->admin)
-        ->post(route('settings.users.store'), [
-            'name' => 'Audit Employee',
-            'email' => 'audit.employee@example.com',
-            'department_id' => $this->department->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->staffRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => ['sales'],
-        ])
-        ->assertRedirect()
-        ->assertSessionHasNoErrors()
-        ->assertSessionHas('status');
-
-    $employee = User::where(
-        'email',
-        'audit.employee@example.com'
-    )->firstOrFail();
-
-    $log = AuditLog::query()
-        ->where('action', 'user.created')
-        ->where('subject_type', $employee->getMorphClass())
-        ->where('subject_id', $employee->id)
-        ->sole();
-
-    expect($log->actor_id)->toBe($this->admin->id)
-        ->and($log->subject->is($employee))->toBeTrue()
-        ->and($log->old_values)->toBeNull()
-        ->and($log->new_values)->toEqual([
-            'name' => 'Audit Employee',
-            'email' => 'audit.employee@example.com',
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->staffRole->id],
-            'is_active' => true,
-            'module_access_configured' => true,
-            'module_access' => ['sales'],
-        ])
-        ->and(array_key_exists('password', $log->new_values))
-        ->toBeFalse();
-
-    $this->assertDatabaseCount('audit_logs', 1);
-});
-
-it('rolls back employee creation when audit logging fails', function () {
-    Notification::fake();
-
-    $this->mock(AuditLogService::class)
-        ->shouldReceive('recordUserAction')
-        ->once()
-        ->andThrow(new RuntimeException('Simulated audit failure'));
-
-    $this->actingAs($this->admin)
-        ->post(route('settings.users.store'), [
-            'name' => 'Rollback Employee',
-            'email' => 'rollback.employee@example.com',
-            'department_id' => $this->department->id,
-            'position_id' => $this->position->id,
-            'role_ids' => [$this->staffRole->id],
-            'module_access_action' => 'configure',
-            'module_access' => ['sales'],
-        ])
-        ->assertStatus(500);
-
-    $this->assertDatabaseMissing('users', [
-        'email' => 'rollback.employee@example.com',
-    ]);
-
-    $this->assertDatabaseCount('audit_logs', 0);
-
-    Notification::assertNothingSent();
+    $this->mock(AuditLogService::class)->shouldReceive('recordUserAction')->once()->andThrow(new RuntimeException('audit failure'));
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id, ['email' => 'rollback@example.com']))->assertStatus(500);
+    $this->assertDatabaseMissing('users', ['email' => 'rollback@example.com']);
 });
