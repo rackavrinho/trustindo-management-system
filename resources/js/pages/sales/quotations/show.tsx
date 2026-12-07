@@ -1,5 +1,6 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { SnapshotPanel } from '@/components/sales-records';
 import { PageTitle } from '@/components/workspace';
@@ -22,19 +23,30 @@ type Quotation = {
     customer_snapshot?: Record<string, unknown>;
     source_snapshot?: Record<string, unknown>;
     price_snapshot?: Record<string, unknown>;
+    department?: string;
 };
+type Department = { id: number; name: string; code: string };
 type Props = {
     quotation: Quotation;
     canRelease: boolean;
     statusMessage: string | null;
+    canAssignHistoricalDepartment: boolean;
+    assignmentDepartments: Department[];
 };
 
 export default function QuotationShow({
     quotation,
     canRelease,
     statusMessage,
+    canAssignHistoricalDepartment,
+    assignmentDepartments,
 }: Props) {
     const releaseForm = useForm({});
+    const assignmentForm = useForm({
+        department_id: '',
+        evidence_reference: '',
+        reason: '',
+    });
     const [releaseError, setReleaseError] = useState<string | null>(null);
     const isDraft = quotation.status === 'draft';
 
@@ -50,6 +62,13 @@ export default function QuotationShow({
                         'Quotation tidak dapat di-release. Muat ulang halaman dan periksa statusnya.',
                 );
             },
+        });
+    }
+
+    function assignHistoricalDepartment(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        assignmentForm.patch(`/sales/quotations/${quotation.id}/department`, {
+            preserveScroll: true,
         });
     }
 
@@ -82,6 +101,16 @@ export default function QuotationShow({
                 </p>
             )}
             <section className="panel grid gap-5 p-5 sm:grid-cols-2 xl:grid-cols-3">
+                {quotation.department !== undefined && (
+                    <div>
+                        <p className="text-xs text-muted-foreground">
+                            Department pemilik dokumen
+                        </p>
+                        <p className="mt-1 font-semibold">
+                            {quotation.department}
+                        </p>
+                    </div>
+                )}
                 <div>
                     <p className="text-xs text-muted-foreground">Customer</p>
                     <p className="mt-1 font-semibold">
@@ -153,6 +182,99 @@ export default function QuotationShow({
                     </p>
                 </div>
             </section>
+            {canAssignHistoricalDepartment && (
+                <form
+                    className="panel max-w-3xl space-y-4 p-5"
+                    onSubmit={assignHistoricalDepartment}
+                >
+                    <h2 className="font-semibold">
+                        Penetapan Department historis
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                        Isi referensi bukti bisnis yang telah ditinjau dan
+                        alasan penetapan. Sumber kalkulasi harus menunjukkan
+                        Department yang sama.
+                    </p>
+                    <label className="block">
+                        <span className="label">Department</span>
+                        <select
+                            required
+                            className="field w-full"
+                            value={assignmentForm.data.department_id}
+                            onChange={(event) =>
+                                assignmentForm.setData(
+                                    'department_id',
+                                    event.target.value,
+                                )
+                            }
+                        >
+                            <option value="">Pilih Department</option>
+                            {assignmentDepartments.map((department) => (
+                                <option
+                                    key={department.id}
+                                    value={department.id}
+                                >
+                                    {department.name}
+                                </option>
+                            ))}
+                        </select>
+                        {assignmentForm.errors.department_id && (
+                            <span className="text-sm text-destructive">
+                                {assignmentForm.errors.department_id}
+                            </span>
+                        )}
+                    </label>
+                    <label className="block">
+                        <span className="label">Referensi bukti bisnis</span>
+                        <input
+                            required
+                            maxLength={200}
+                            className="field w-full"
+                            value={assignmentForm.data.evidence_reference}
+                            onChange={(event) =>
+                                assignmentForm.setData(
+                                    'evidence_reference',
+                                    event.target.value,
+                                )
+                            }
+                        />
+                        {assignmentForm.errors.evidence_reference && (
+                            <span className="text-sm text-destructive">
+                                {assignmentForm.errors.evidence_reference}
+                            </span>
+                        )}
+                    </label>
+                    <label className="block">
+                        <span className="label">Alasan</span>
+                        <textarea
+                            required
+                            maxLength={1000}
+                            className="field min-h-24 w-full"
+                            value={assignmentForm.data.reason}
+                            onChange={(event) =>
+                                assignmentForm.setData(
+                                    'reason',
+                                    event.target.value,
+                                )
+                            }
+                        />
+                        {assignmentForm.errors.reason && (
+                            <span className="text-sm text-destructive">
+                                {assignmentForm.errors.reason}
+                            </span>
+                        )}
+                    </label>
+                    <Button
+                        type="submit"
+                        disabled={
+                            assignmentForm.processing ||
+                            assignmentDepartments.length === 0
+                        }
+                    >
+                        Tetapkan Department
+                    </Button>
+                </form>
+            )}
             {quotation.sensitive_details && (
                 <>
                     <SnapshotPanel

@@ -32,7 +32,7 @@ class CustomerPurchaseOrderService
             $quotationIds = array_map('intval', $data['quotation_ids'] ?? []);
             $quotations = $quotationIds === []
                 ? collect()
-                : Quotation::query()->whereIn('id', $quotationIds)->orderBy('id')->get();
+                : Quotation::query()->whereIn('id', $quotationIds)->orderBy('id')->lockForUpdate()->get();
 
             if ($quotations->count() !== count($quotationIds)) {
                 throw ValidationException::withMessages(['quotation_ids' => 'Satu atau lebih quotation tidak ditemukan.']);

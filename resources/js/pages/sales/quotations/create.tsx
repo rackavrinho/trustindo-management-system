@@ -13,11 +13,21 @@ type Source = {
     total_amount: string;
     transaction_name?: string;
 };
-type Props = { truckingSources: Source[]; tradingSources: Source[] };
+type Department = { id: number; name: string; code: string };
+type Props = {
+    truckingSources: Source[];
+    tradingSources: Source[];
+    departmentOwnership: {
+        enabled: boolean;
+        actorDepartmentLocked: boolean;
+        departments: Department[];
+    };
+};
 
 export default function QuotationCreate({
     truckingSources,
     tradingSources,
+    departmentOwnership,
 }: Props) {
     const { url } = usePage();
     const query = new URLSearchParams(url.split('?')[1] ?? '');
@@ -32,6 +42,14 @@ export default function QuotationCreate({
         source_id: initialSource ? String(initialSource.id) : '',
         customer_id: initialSource ? String(initialSource.customer_id) : '',
         title: '',
+        ...(departmentOwnership.enabled &&
+        !departmentOwnership.actorDepartmentLocked
+            ? {
+                  department_id: String(
+                      departmentOwnership.departments[0]?.id ?? '',
+                  ),
+              }
+            : {}),
     });
     const sources =
         form.data.source_type === 'trucking' ? truckingSources : tradingSources;
@@ -40,10 +58,10 @@ export default function QuotationCreate({
     );
     const changeType = (source_type: string) =>
         form.setData({
+            ...form.data,
             source_type,
             source_id: '',
             customer_id: '',
-            title: form.data.title,
         });
     const chooseSource = (id: string) => {
         const source = sources.find((item) => String(item.id) === id);
@@ -81,6 +99,50 @@ export default function QuotationCreate({
                         <option value="trading">Trading</option>
                     </select>
                 </Field>
+                {departmentOwnership.enabled && (
+                    <Field
+                        label="Department pemilik dokumen"
+                        error={form.errors.department_id}
+                    >
+                        {departmentOwnership.actorDepartmentLocked ? (
+                            <div
+                                className="field w-full bg-muted/40"
+                                aria-readonly="true"
+                            >
+                                {departmentOwnership.departments[0]?.name ??
+                                    'Department Sales akun tidak valid'}
+                            </div>
+                        ) : (
+                            <select
+                                required
+                                className="field w-full"
+                                value={form.data.department_id ?? ''}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'department_id',
+                                        event.target.value,
+                                    )
+                                }
+                            >
+                                <option value="">Pilih Department</option>
+                                {departmentOwnership.departments.map(
+                                    (department) => (
+                                        <option
+                                            key={department.id}
+                                            value={department.id}
+                                        >
+                                            {department.name}
+                                        </option>
+                                    ),
+                                )}
+                            </select>
+                        )}
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                            Department tersimpan sebagai ownership dokumen dan
+                            tidak mengikuti perubahan Department pembuat.
+                        </span>
+                    </Field>
+                )}
                 <Field label="Snapshot kalkulasi" error={form.errors.source_id}>
                     <select
                         required

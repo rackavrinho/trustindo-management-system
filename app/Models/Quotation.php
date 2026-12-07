@@ -9,14 +9,26 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable([
-    'quotation_uuid', 'customer_id', 'trucking_calculation_id', 'trading_calculation_id', 'created_by', 'status',
+    'quotation_uuid', 'customer_id', 'department_id', 'trucking_calculation_id', 'trading_calculation_id', 'created_by', 'status',
     'currency', 'title', 'customer_purchase_order_id', 'customer_snapshot', 'source_snapshot', 'price_snapshot', 'total_amount',
 ])]
 class Quotation extends Model implements BusinessSoftDeletable
 {
     use UsesSoftDeletesWhenColumnExists;
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $quotation): void {
+            if ($quotation->getRawOriginal('department_id') !== null && $quotation->isDirty('department_id')) {
+                throw ValidationException::withMessages([
+                    'department_id' => 'Department ownership Quotation yang sudah ditetapkan tidak dapat dipindahkan melalui update biasa.',
+                ]);
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -33,6 +45,12 @@ class Quotation extends Model implements BusinessSoftDeletable
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /** @return BelongsTo<Department, $this> */
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
     }
 
     /** @return BelongsTo<TruckingCalculation, $this> */

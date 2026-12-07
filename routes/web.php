@@ -248,6 +248,7 @@ Route::middleware(['auth', RequireEmailVerificationIfEnabled::class, RequireInit
         Route::get('/', [QuotationController::class, 'index'])->name('index');
         Route::get('/create', [QuotationController::class, 'create'])->name('create');
         Route::post('/', [QuotationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::patch('/{quotation}/department', [QuotationController::class, 'assignHistoricalDepartment'])->whereNumber('quotation')->middleware('throttle:10,1')->name('assign-department');
         Route::post('/{quotation}/release', [QuotationController::class, 'release'])->middleware('throttle:10,1')->name('release');
         Route::get('/{quotation}', [QuotationController::class, 'show'])->whereNumber('quotation')->name('show');
     });

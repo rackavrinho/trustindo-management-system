@@ -91,6 +91,7 @@ return [
         'audit_logs.view',
         'settings.view',
         'settings.update',
+        'quotations.assign_historical_department',
     ],
 
     // These features are explicitly excluded from bulk selection and need a
@@ -114,6 +115,7 @@ return [
         'internal_audits.cross_department' => ['internal_audits.view'],
         'problem_records.cross_department' => ['problem_records.view'],
         'quotations.release' => ['quotations.view'],
+        'quotations.assign_historical_department' => ['quotations.view'],
         'vendor_purchase_orders.release' => ['vendor_purchase_orders.view'],
     ],
 

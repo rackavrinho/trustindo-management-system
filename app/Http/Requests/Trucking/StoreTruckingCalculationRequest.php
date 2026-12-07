@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Trucking;
 
 use App\Models\TruckingCalculation;
+use App\Services\QuotationDepartmentOwnership;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,7 +17,16 @@ class StoreTruckingCalculationRequest extends FormRequest
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
+        $ownership = app(QuotationDepartmentOwnership::class);
+        $recalculating = $this->route('truckingCalculation') !== null;
+        $departmentRules = ! $ownership->enabled()
+            ? ['nullable']
+            : ($this->user()?->hasRole('admin') || $this->user()?->hasRole('super_admin')
+                ? [...($recalculating ? ['sometimes'] : ['required']), 'integer', Rule::exists('departments', 'id')->where(fn ($query) => $query->where('is_active', true)->where('code', 'SALES'))]
+                : ['prohibited']);
+
         return [
+            'department_id' => $departmentRules,
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')],
             'vehicle_unit' => ['required', 'string', 'max:80'],
             'pickup' => ['required', 'array'],

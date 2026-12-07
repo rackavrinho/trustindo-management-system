@@ -588,6 +588,38 @@ class AuditLogService
         ]);
     }
 
+    public function recordQuotationDepartmentAssigned(
+        Quotation $subject,
+        User $actor,
+        int $departmentId,
+        string $evidenceReference,
+        string $reason,
+        string $evidenceType = 'source_calculation',
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): AuditLog {
+        if (! $subject->exists || $subject->department_id !== $departmentId) {
+            throw new InvalidArgumentException('Department assignment audit requires a persisted Quotation assignment.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'quotation.department_assigned',
+            'old_values' => ['department_id' => null],
+            'new_values' => [
+                'quotation_uuid' => $subject->quotation_uuid,
+                'department_id' => $departmentId,
+                'evidence_reference' => Str::limit($evidenceReference, 200, ''),
+                'evidence_type' => $evidenceType,
+                'reason' => Str::limit($reason, 1000, ''),
+            ],
+            'ip_address' => $ipAddress,
+            'user_agent' => $userAgent !== null ? Str::limit($userAgent, 500, '') : null,
+        ]);
+    }
+
     /** Record the draft-to-released transition using only required identifiers and state. */
     public function recordQuotationReleased(Quotation $subject, User $actor, string $previousStatus, ?Request $request = null): AuditLog
     {

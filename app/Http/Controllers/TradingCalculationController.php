@@ -7,6 +7,7 @@ use App\Models\Quotation;
 use App\Models\TradingCalculation;
 use App\Models\User;
 use App\Services\CustomerAuthorization;
+use App\Services\QuotationDepartmentOwnership;
 use App\Services\TradingCalculationAuthorization;
 use App\Services\TradingCalculationService;
 use Illuminate\Http\RedirectResponse;
@@ -60,7 +61,7 @@ class TradingCalculationController extends Controller
         ]);
     }
 
-    public function create(Request $request, CustomerAuthorization $customers): Response
+    public function create(Request $request, CustomerAuthorization $customers, QuotationDepartmentOwnership $ownership): Response
     {
         Gate::authorize('create', TradingCalculation::class);
         $actor = $request->user();
@@ -69,6 +70,9 @@ class TradingCalculationController extends Controller
             'customers' => $actor instanceof User && $customers->canViewAny($actor)
                 ? $customers->visibleQuery($actor)->orderBy('name')->get(['id', 'name'])
                 : [],
+            'departments' => $actor instanceof User ? $ownership->calculationOptions($actor) : [],
+            'departmentOwnershipEnabled' => $ownership->enabled(),
+            'canChooseDepartment' => $actor instanceof User && ! $actor->hasRole('user'),
         ]);
     }
 

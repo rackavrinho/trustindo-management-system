@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'calculation_uuid', 'customer_id', 'created_by', 'recalculated_from_id', 'status', 'currency',
+    'calculation_uuid', 'customer_id', 'created_by', 'department_id', 'recalculated_from_id', 'status', 'currency',
     'vehicle_unit', 'input_snapshot', 'cost_breakdown_snapshot', 'result_snapshot', 'total_capital',
     'markup_percent', 'markup_amount', 'selling_price',
 ])]
@@ -30,6 +30,12 @@ class TruckingCalculation extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /** @return BelongsTo<Department, $this> */
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
     }
 
     /** @return BelongsTo<User, $this> */

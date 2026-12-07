@@ -9,8 +9,10 @@ use App\Models\Role;
 use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
+use App\Services\OperationalScheduleAuthorization;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
     $this->seed(RbacSeeder::class);
@@ -19,6 +21,14 @@ beforeEach(function () {
 function quotationCustomer(string $name = 'Customer Quotation'): Customer
 {
     return Customer::query()->create(['name' => $name]);
+}
+
+function quotationDepartment(string $code): Department
+{
+    return Department::query()->firstOrCreate(
+        ['code' => $code],
+        ['name' => $code === 'SALES' ? 'Sales & Marketing' : 'Operations', 'is_active' => true],
+    );
 }
 
 function quotationUser(array $permissions, ?string $departmentCode = null): User
@@ -46,7 +56,7 @@ function quotationUser(array $permissions, ?string $departmentCode = null): User
 
 function quotationTradingSource(Customer $customer, User $creator): TradingCalculation
 {
-    return TradingCalculation::query()->create([
+    $attributes = [
         'calculation_uuid' => (string) Str::uuid(),
         'customer_id' => $customer->id,
         'created_by' => $creator->id,
@@ -61,12 +71,17 @@ function quotationTradingSource(Customer $customer, User $creator): TradingCalcu
         'markup_percent' => '25.0000',
         'markup_amount' => '50000.00',
         'selling_price' => '250000.00',
-    ]);
+    ];
+    if (config('business_data_lifecycle.quotation_department_ownership_enabled')) {
+        $attributes['department_id'] = $creator->position?->department_id;
+    }
+
+    return TradingCalculation::query()->create($attributes);
 }
 
 function quotationTruckingSource(Customer $customer, User $creator): TruckingCalculation
 {
-    return TruckingCalculation::query()->create([
+    $attributes = [
         'calculation_uuid' => (string) Str::uuid(),
         'customer_id' => $customer->id,
         'created_by' => $creator->id,
@@ -80,7 +95,12 @@ function quotationTruckingSource(Customer $customer, User $creator): TruckingCal
         'markup_percent' => '50.0000',
         'markup_amount' => '50000.00',
         'selling_price' => '150000.00',
-    ]);
+    ];
+    if (config('business_data_lifecycle.quotation_department_ownership_enabled')) {
+        $attributes['department_id'] = $creator->position?->department_id;
+    }
+
+    return TruckingCalculation::query()->create($attributes);
 }
 
 function quotationPermissions(): array
@@ -98,11 +118,11 @@ function tradingSourcePermissions(): array
     return ['trading_calculations.view', 'trading_calculations.create'];
 }
 
-function quotationDraft(User $creator, Customer $customer): Quotation
+function quotationDraft(User $creator, Customer $customer, bool $assignSourceDepartment = true): Quotation
 {
     $source = quotationTruckingSource($customer, $creator);
 
-    return Quotation::query()->create([
+    $attributes = [
         'quotation_uuid' => (string) Str::uuid(),
         'customer_id' => $customer->id,
         'trucking_calculation_id' => $source->id,
@@ -114,8 +134,317 @@ function quotationDraft(User $creator, Customer $customer): Quotation
         'source_snapshot' => ['type' => 'trucking', 'calculation_uuid' => 'internal-source-uuid', 'cost_breakdown' => ['capital' => 100]],
         'price_snapshot' => ['margin' => 50],
         'total_amount' => '150.00',
-    ]);
+    ];
+    if ($assignSourceDepartment && config('business_data_lifecycle.quotation_department_ownership_enabled')) {
+        $attributes['department_id'] = $source->department_id;
+    }
+
+    return Quotation::query()->create($attributes);
 }
+
+function quotationUserWithRole(string $slug, array $permissions, ?string $departmentCode = null, array $modules = ['sales']): User
+{
+    $user = User::factory()->create(['is_active' => true]);
+    $role = Role::query()->where('slug', $slug)->firstOrFail();
+    $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', $permissions)->pluck('id'));
+    $user->roles()->attach($role->id);
+    if (in_array($slug, ['admin', 'user'], true)) {
+        $user->configureModuleAccess($modules);
+    }
+    if ($departmentCode !== null) {
+        $department = Department::query()->firstOrCreate(
+            ['code' => $departmentCode],
+            ['name' => $departmentCode === 'SALES' ? 'Sales & Marketing' : 'Operations', 'is_active' => true]
+        );
+        if ($slug === 'admin') {
+            $user->departmentAccessScopes()->sync([$department->id]);
+        } else {
+            $position = $department->positions()->create([
+                'name' => 'Quotation '.$slug,
+                'code' => strtoupper($slug).'-'.uniqid(),
+                'is_active' => true,
+            ]);
+            $user->position_id = $position->id;
+            $user->save();
+        }
+    }
+
+    return $user;
+}
+
+it('assigns explicit Quotation Department for Super Admin and scoped Admin while preserving the creator identity', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $sales = quotationDepartment('SALES');
+    $creator = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $customer = quotationCustomer('Owned Sales Customer');
+    $source = quotationTruckingSource($customer, $creator);
+    $superAdmin = quotationUserWithRole('super_admin', array_merge(quotationPermissions(), truckingSourcePermissions()));
+
+    $this->actingAs($superAdmin)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking', 'source_id' => $source->id, 'customer_id' => $customer->id,
+        'department_id' => $sales->id,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $quotation = Quotation::query()->firstOrFail();
+    expect((int) $quotation->department_id)->toBe((int) $sales->id)
+        ->and((int) $quotation->created_by)->toBe((int) $superAdmin->id);
+
+    $admin = quotationUserWithRole('admin', array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $secondSource = quotationTruckingSource($customer, $creator);
+    $this->actingAs($admin)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking', 'source_id' => $secondSource->id, 'customer_id' => $customer->id,
+        'department_id' => $sales->id,
+    ])->assertRedirect();
+    expect(Quotation::query()->orderBy('id')->get()->last()->department_id)->toBe($sales->id);
+
+    $outside = quotationDepartment('OPS');
+    $thirdSource = quotationTruckingSource($customer, $creator);
+    $this->actingAs($admin)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking', 'source_id' => $thirdSource->id, 'customer_id' => $customer->id,
+        'department_id' => $outside->id,
+    ])->assertSessionHasErrors('department_id');
+    expect(Quotation::query()->count())->toBe(2);
+});
+
+it('derives User Quotation Department from its own active Position and rejects request manipulation', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $user = quotationUserWithRole('user', array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $customer = quotationCustomer('User Department Customer');
+    $source = quotationTruckingSource($customer, $user);
+
+    $this->actingAs($user)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking', 'source_id' => $source->id, 'customer_id' => $customer->id,
+    ])->assertRedirect();
+    $quotation = Quotation::query()->firstOrFail();
+    $sales = quotationDepartment('SALES');
+    expect((int) $quotation->department_id)->toBe((int) $sales->id);
+
+    $this->actingAs($user)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking', 'source_id' => $source->id, 'customer_id' => $customer->id,
+        'department_id' => 999999,
+    ])->assertSessionHasErrors('department_id');
+    expect(Quotation::query()->count())->toBe(1);
+});
+
+it('assigns Department ownership to Trading sourced Quotation without changing its price snapshot', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $sales = quotationDepartment('SALES');
+    $creator = quotationUser(array_merge(quotationPermissions(), tradingSourcePermissions()), 'SALES');
+    $customer = quotationCustomer('Trading Department Customer');
+    $source = quotationTradingSource($customer, $creator);
+    $superAdmin = quotationUserWithRole('super_admin', array_merge(quotationPermissions(), tradingSourcePermissions()));
+
+    $this->actingAs($superAdmin)->post(route('sales.quotations.store'), [
+        'source_type' => 'trading', 'source_id' => $source->id, 'customer_id' => $customer->id,
+        'department_id' => $sales->id,
+    ])->assertRedirect();
+
+    $quotation = Quotation::query()->firstOrFail();
+    expect((int) $quotation->department_id)->toBe((int) $sales->id)
+        ->and($quotation->trading_calculation_id)->toBe($source->id)
+        ->and($quotation->trucking_calculation_id)->toBeNull()
+        ->and($quotation->total_amount)->toBe('250000.00');
+});
+
+it('rejects quotation assignment when source ownership cannot be validated or conflicts with the selected Department', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $sales = quotationDepartment('SALES');
+    $operationsCreator = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions()), 'OPS');
+    $customer = quotationCustomer('Mismatch Customer');
+    $source = quotationTruckingSource($customer, $operationsCreator);
+    $superAdmin = quotationUserWithRole('super_admin', array_merge(quotationPermissions(), truckingSourcePermissions()));
+
+    $this->actingAs($superAdmin)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking', 'source_id' => $source->id, 'customer_id' => $customer->id,
+        'department_id' => $sales->id,
+    ])->assertSessionHasErrors('source_id');
+    expect(Quotation::query()->count())->toBe(0);
+});
+
+it('shares Quotation by stored Department after creator Department changes and keeps lifecycle capability separate', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $creator = quotationUserWithRole('user', array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $customer = quotationCustomer('Stable Ownership Customer');
+    $source = quotationTruckingSource($customer, $creator);
+    $this->actingAs($creator)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking', 'source_id' => $source->id, 'customer_id' => $customer->id,
+    ])->assertRedirect();
+    $quotation = Quotation::query()->firstOrFail();
+    $sales = quotationDepartment('SALES');
+    $operations = quotationDepartment('OPS');
+    $newPosition = $operations->positions()->create(['name' => 'Moved User', 'code' => 'MOVED-'.uniqid(), 'is_active' => true]);
+    $creator->forceFill(['position_id' => $newPosition->id])->save();
+
+    $reader = quotationUser(array_merge(quotationPermissions(), ['quotations.delete', 'quotations.restore']), 'SALES');
+    config(['business_data_lifecycle.enabled' => true]);
+    $this->actingAs($reader)->get(route('sales.quotations.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page->has('quotations.data', 1)
+        ->where('quotations.data.0.department', $sales->name));
+    $this->actingAs($reader)->get(route('sales.quotations.show', $quotation))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('quotation.department', $sales->name)->where('quotation.sensitive_details', false));
+    expect($reader->can('delete', $quotation))->toBeFalse()
+        ->and($reader->can('restore', $quotation))->toBeFalse();
+    expect(fn () => $quotation->forceFill(['department_id' => $operations->id])->save())
+        ->toThrow(ValidationException::class);
+    expect((int) $quotation->fresh()->department_id)->toBe((int) $sales->id);
+});
+
+it('denies shared read when stored Quotation Department is outside the Admin scope and does not share null legacy rows', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $creator = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $customer = quotationCustomer('Scoped Read Customer');
+    $salesQuotation = quotationDraft($creator, $customer);
+    $outsideCreator = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions()), 'OPS');
+    $outsideQuotation = quotationDraft($outsideCreator, quotationCustomer('Outside Ownership Customer'));
+    $admin = quotationUserWithRole('admin', quotationPermissions(), 'SALES');
+
+    $this->actingAs($admin)->get(route('sales.quotations.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('quotations.data', 1)
+            ->where('quotations.data.0.customer', 'Scoped Read Customer'));
+
+    $legacyUser = quotationUser(array_merge(quotationPermissions(), ['trucking_calculations.view', 'trucking_calculations.create']), 'SALES');
+    $legacy = quotationDraft($legacyUser, quotationCustomer('Historical Null Customer'), false);
+    $this->actingAs($legacyUser)->get(route('sales.quotations.show', $legacy))->assertOk();
+    $reader = quotationUser(quotationPermissions(), 'SALES');
+    $this->actingAs($reader)->get(route('sales.quotations.show', $legacy))->assertForbidden();
+    expect((int) $salesQuotation->department_id)->toBe((int) quotationDepartment('SALES')->id);
+});
+
+it('assigns historical Department only with separate permission, matching source, no dependencies, and an audit entry', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $sales = quotationDepartment('SALES');
+    $creator = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $quotation = quotationDraft($creator, quotationCustomer('Historical Assignment Customer'), false);
+    $superAdmin = quotationUserWithRole('super_admin', array_merge(quotationPermissions(), ['quotations.assign_historical_department']));
+    config(['business_data_lifecycle.enabled' => true]);
+
+    $this->actingAs($superAdmin)->patch(route('sales.quotations.assign-department', $quotation), [
+        'department_id' => $sales->id,
+        'evidence_reference' => 'FREE-TEXT-IS-NOT-PROOF',
+        'evidence_type' => 'source_calculation',
+        'reason' => 'Free text saja tidak membuktikan ownership.',
+    ])->assertSessionHasErrors('evidence_reference');
+
+    $this->actingAs($superAdmin)->patch(route('sales.quotations.assign-department', $quotation), [
+        'department_id' => $sales->id,
+        'evidence_reference' => $quotation->truckingCalculation->calculation_uuid,
+        'evidence_type' => 'source_calculation',
+        'reason' => 'Department tercatat pada dokumen transaksi sumber.',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect((int) $quotation->fresh()->department_id)->toBe((int) $sales->id)
+        ->and(AuditLog::query()->where('action', 'quotation.department_assigned')->count())->toBe(1)
+        ->and(AuditLog::query()->where('action', 'quotation.department_assigned')->firstOrFail()->new_values)->toMatchArray([
+            'department_id' => $sales->id,
+            'evidence_reference' => $quotation->truckingCalculation->calculation_uuid,
+        ]);
+});
+
+it('requires explicit manual review for external historical evidence and records the evidence type', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true, 'business_data_lifecycle.enabled' => true]);
+    $sales = quotationDepartment('SALES');
+    $creator = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $quotation = quotationDraft($creator, quotationCustomer('External Evidence Customer'), false);
+    $reviewer = quotationUserWithRole('super_admin', array_merge(quotationPermissions(), ['quotations.assign_historical_department']));
+
+    $this->actingAs($reviewer)->patch(route('sales.quotations.assign-department', $quotation), [
+        'department_id' => $sales->id,
+        'evidence_reference' => 'SALES-ARCHIVE-VERIFIED-01',
+        'evidence_type' => 'external_document',
+        'reason' => 'Referensi arsip ditinjau oleh actor yang berwenang.',
+    ])->assertSessionHasErrors('manual_review_confirmed');
+
+    $this->actingAs($reviewer)->patch(route('sales.quotations.assign-department', $quotation), [
+        'department_id' => $sales->id,
+        'evidence_reference' => 'SALES-ARCHIVE-VERIFIED-01',
+        'evidence_type' => 'external_document',
+        'manual_review_confirmed' => true,
+        'reason' => 'Referensi arsip ditinjau oleh actor yang berwenang.',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect(AuditLog::query()->where('action', 'quotation.department_assigned')->firstOrFail()->new_values['evidence_type'])->toBe('external_document');
+});
+
+it('denies historical Department assignment without permission or when source Department conflicts', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $creator = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions()), 'OPS');
+    $quotation = quotationDraft($creator, quotationCustomer('Historical Mismatch Customer'), false);
+    $sales = quotationDepartment('SALES');
+    $superAdmin = quotationUserWithRole('super_admin', quotationPermissions());
+    config(['business_data_lifecycle.enabled' => true]);
+
+    $this->actingAs($superAdmin)->patch(route('sales.quotations.assign-department', $quotation), [
+        'department_id' => $sales->id,
+        'evidence_reference' => 'UNVERIFIED-REF',
+        'reason' => 'Mismatch harus ditolak.',
+    ])->assertForbidden();
+    expect($quotation->fresh()->department_id)->toBeNull()
+        ->and(AuditLog::query()->where('action', 'quotation.department_assigned')->count())->toBe(0);
+});
+
+it('rejects historical Department assignment for a released quotation', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $creator = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $quotation = quotationDraft($creator, quotationCustomer('Released Historical Customer'), false);
+    $quotation->forceFill(['status' => 'released', 'released_at' => now(), 'released_by' => $creator->id])->save();
+    $sales = quotationDepartment('SALES');
+    $superAdmin = quotationUserWithRole('super_admin', array_merge(quotationPermissions(), ['quotations.assign_historical_department']));
+    config(['business_data_lifecycle.enabled' => true]);
+
+    $this->actingAs($superAdmin)->patch(route('sales.quotations.assign-department', $quotation), [
+        'department_id' => $sales->id,
+        'evidence_reference' => 'BUSINESS-DOC-2026-RELEASED',
+        'reason' => 'Dokumen telah dirilis.',
+    ])->assertForbidden();
+    expect($quotation->fresh()->department_id)->toBeNull()
+        ->and(AuditLog::query()->where('action', 'quotation.department_assigned')->count())->toBe(0);
+});
+
+it('preserves stored Department visibility after the creator is deactivated or soft-deleted', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $sales = quotationDepartment('SALES');
+    $firstCreator = quotationUserWithRole('user', array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $firstCustomer = quotationCustomer('Inactive Creator Customer');
+    $firstSource = quotationTruckingSource($firstCustomer, $firstCreator);
+    $this->actingAs($firstCreator)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking', 'source_id' => $firstSource->id, 'customer_id' => $firstCustomer->id,
+    ])->assertRedirect();
+    $firstCreator->forceFill(['is_active' => false])->save();
+
+    $secondCreator = quotationUserWithRole('user', array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $secondCustomer = quotationCustomer('Deleted Creator Customer');
+    $secondSource = quotationTruckingSource($secondCustomer, $secondCreator);
+    $this->actingAs($secondCreator)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking', 'source_id' => $secondSource->id, 'customer_id' => $secondCustomer->id,
+    ])->assertRedirect();
+    $secondCreator->delete();
+
+    $reader = quotationUser(quotationPermissions(), 'SALES');
+    $this->actingAs($reader)->get(route('sales.quotations.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page->has('quotations.data', 2));
+    expect(Quotation::query()->whereIn('customer_id', [$firstCustomer->id, $secondCustomer->id])
+        ->where('department_id', $sales->id)->count())->toBe(2);
+});
+
+it('limits operational Quotation reference selection to explicitly scoped Departments', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $sales = quotationDepartment('SALES');
+    $creator = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
+    $quotation = quotationDraft($creator, quotationCustomer('Operational Reference Customer'));
+    $quotation->forceFill(['department_id' => $sales->id, 'status' => 'released', 'released_at' => now(), 'released_by' => $creator->id])->save();
+
+    $operationalUser = quotationUserWithRole(
+        'user',
+        ['operational_schedules.create', 'operational_schedules.quotation_reference', 'fleet_units.view'],
+        'OPS',
+        ['operational'],
+    );
+    $authorization = app(OperationalScheduleAuthorization::class);
+
+    expect($authorization->canReferenceQuotation($operationalUser))->toBeTrue()
+        ->and($authorization->quotationReferenceQuery($operationalUser)->whereKey($quotation->id)->exists())->toBeTrue()
+        ->and($authorization->canViewQuotationReference($operationalUser, $quotation))->toBeTrue();
+});
 
 it('shares quotation read access only within a validated Sales department and hides internal snapshots', function () {
     $creator = quotationUser(array_merge(quotationPermissions(), quotationReleasePermissions()), 'SALES');
@@ -171,7 +500,7 @@ it('keeps Admin quotation visibility inside validated Sales creator records', fu
     $salesCreator = quotationUser(quotationPermissions(), 'SALES');
     $salesQuotation = quotationDraft($salesCreator, quotationCustomer('Assigned Admin Customer'));
 
-    $sales = Department::query()->where('code', 'SALES')->firstOrFail();
+    $sales = quotationDepartment('SALES');
     $admin = User::factory()->create(['is_active' => true]);
     $admin->roles()->attach(Role::query()->where('slug', 'admin')->firstOrFail()->id);
     $admin->configureModuleAccess(['sales']);

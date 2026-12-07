@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Quotations\AssignHistoricalQuotationDepartmentRequest;
 use App\Http\Requests\Quotations\StoreQuotationRequest;
 use App\Models\Quotation;
 use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
+use App\Services\AuditLogService;
 use App\Services\BusinessDraftDataLifecycle;
 use App\Services\QuotationAuthorization;
+use App\Services\QuotationDepartmentOwnership;
 use App\Services\QuotationReleaseService;
 use App\Services\QuotationService;
 use App\Services\TradingCalculationAuthorization;
@@ -21,7 +24,7 @@ use Inertia\Response;
 
 class QuotationController extends Controller
 {
-    public function index(Request $request, QuotationAuthorization $authorization, BusinessDraftDataLifecycle $lifecycle): Response
+    public function index(Request $request, QuotationAuthorization $authorization, BusinessDraftDataLifecycle $lifecycle, QuotationDepartmentOwnership $ownership): Response
     {
         Gate::authorize('viewAny', Quotation::class);
         $actor = $request->user();
@@ -34,6 +37,7 @@ class QuotationController extends Controller
         $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
         $quotations = $query
             ->with(['customer:id,name', 'creator:id,name'])
+            ->when($ownership->enabled(), fn ($query) => $query->with('department:id,name,code'))
             ->when($search !== '', function ($query) use ($search, $actor): void {
                 $query->where(function ($query) use ($search, $actor): void {
                     $query->where('quotation_uuid', 'ilike', "%{$search}%")
@@ -46,7 +50,7 @@ class QuotationController extends Controller
                 });
             })
             ->latest('id')->paginate(15)->withQueryString()
-            ->through(fn (Quotation $quotation) => $this->summary($quotation, $authorization->canViewSensitiveDetails($actor, $quotation)) + [
+            ->through(fn (Quotation $quotation) => $this->summary($quotation, $authorization->canViewSensitiveDetails($actor, $quotation), $ownership->enabled()) + [
                 'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $quotation),
                 'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $quotation),
             ]);
@@ -54,6 +58,7 @@ class QuotationController extends Controller
         return Inertia::render('sales/quotations/index', [
             'quotations' => $quotations,
             'canCreate' => $actor->can('create', Quotation::class),
+            'departmentOwnershipEnabled' => $ownership->enabled(),
             'canManageDeleted' => $lifecycle->enabled(),
             'filters' => ['search' => $search, 'view' => $view],
             'status' => ['draft' => 'Draft'],
@@ -66,7 +71,7 @@ class QuotationController extends Controller
         ]);
     }
 
-    public function create(Request $request, TruckingCalculationAuthorization $trucking, TradingCalculationAuthorization $trading): Response
+    public function create(Request $request, TruckingCalculationAuthorization $trucking, TradingCalculationAuthorization $trading, QuotationDepartmentOwnership $ownership): Response
     {
         Gate::authorize('create', Quotation::class);
         $actor = $request->user();
@@ -80,6 +85,11 @@ class QuotationController extends Controller
                 'id' => $item->id, 'calculation_uuid' => $item->calculation_uuid, 'transaction_name' => $item->transaction_name,
                 'customer_id' => $item->customer_id, 'customer' => $item->customer?->name, 'currency' => $item->currency, 'total_amount' => $item->selling_price,
             ]) : [],
+            'departmentOwnership' => [
+                'enabled' => $ownership->enabled(),
+                'actorDepartmentLocked' => $actor instanceof User && $actor->hasRole('user'),
+                'departments' => $actor instanceof User ? $ownership->options($actor) : [],
+            ],
         ]);
     }
 
@@ -91,14 +101,16 @@ class QuotationController extends Controller
         $canViewSensitiveDetails = $authorization->canViewSensitiveDetails($actor, $quotation);
 
         return Inertia::render('sales/quotations/show', [
-            'quotation' => $this->details($quotation->load($canViewSensitiveDetails ? [
+            'quotation' => $this->details($quotation->load(array_merge($canViewSensitiveDetails ? [
                 'customer:id,name,customer_code',
                 'creator:id,name',
                 'truckingCalculation',
                 'tradingCalculation',
                 'releaser:id,name',
-            ] : ['customer:id,name']), $canViewSensitiveDetails),
+            ] : ['customer:id,name'], config('business_data_lifecycle.quotation_department_ownership_enabled') ? ['department:id,name,code'] : [])), $canViewSensitiveDetails, config('business_data_lifecycle.quotation_department_ownership_enabled')),
             'canRelease' => $request->user()?->can('release', $quotation) ?? false,
+            'canAssignHistoricalDepartment' => $request->user()?->can('assignHistoricalDepartment', $quotation) ?? false,
+            'assignmentDepartments' => app(QuotationDepartmentOwnership::class)->options($actor),
             'statusMessage' => $request->session()->get('status'),
         ]);
     }
@@ -124,8 +136,32 @@ class QuotationController extends Controller
         return to_route('sales.quotations.show', $quotation)->with('status', 'Draft quotation berhasil dibuat.');
     }
 
+    public function assignHistoricalDepartment(
+        AssignHistoricalQuotationDepartmentRequest $request,
+        Quotation $quotation,
+        QuotationDepartmentOwnership $ownership,
+        AuditLogService $auditLogService,
+    ): RedirectResponse {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $ownership->assignHistorical(
+            $quotation,
+            $actor,
+            (int) $request->validated('department_id'),
+            $request->validated('evidence_reference'),
+            $request->validated('reason'),
+            $request->validated('evidence_type'),
+            (bool) $request->validated('manual_review_confirmed', false),
+            $request->ip(),
+            $request->userAgent(),
+            $auditLogService,
+        );
+
+        return to_route('sales.quotations.show', $quotation)->with('status', 'Department historis Quotation berhasil ditetapkan dan dicatat pada audit trail.');
+    }
+
     /** @return array<string, mixed> */
-    private function summary(Quotation $quotation, bool $sensitive = true): array
+    private function summary(Quotation $quotation, bool $sensitive = true, bool $showDepartment = false): array
     {
         $source = json_decode(json_encode($quotation->source_snapshot, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
         $source = is_array($source) ? $source : [];
@@ -141,6 +177,9 @@ class QuotationController extends Controller
             'total_amount' => $quotation->total_amount,
             'created_at' => $quotation->created_at,
         ];
+        if ($showDepartment) {
+            $summary['department'] = optional($quotation->department)->name ?? 'Belum ditetapkan';
+        }
         if ($sensitive) {
             $summary['source_calculation_uuid'] = $source['calculation_uuid'] ?? null;
             $summary['created_by'] = $quotation->creator?->name;
@@ -150,9 +189,9 @@ class QuotationController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function details(Quotation $quotation, bool $sensitive = true): array
+    private function details(Quotation $quotation, bool $sensitive = true, bool $showDepartment = false): array
     {
-        $summary = $this->summary($quotation, $sensitive);
+        $summary = $this->summary($quotation, $sensitive, $showDepartment);
         $summary['sensitive_details'] = $sensitive;
         if (! $sensitive) {
             return $summary;

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'calculation_uuid', 'customer_id', 'created_by', 'recalculated_from_id', 'transaction_name', 'status', 'currency',
+    'calculation_uuid', 'customer_id', 'created_by', 'department_id', 'recalculated_from_id', 'transaction_name', 'status', 'currency',
     'input_snapshot', 'items_snapshot', 'costs_snapshot', 'result_snapshot', 'total_capital', 'markup_percent',
     'markup_amount', 'selling_price',
 ])]
@@ -31,6 +31,12 @@ class TradingCalculation extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /** @return BelongsTo<Department, $this> */
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
     }
 
     /** @return BelongsTo<User, $this> */

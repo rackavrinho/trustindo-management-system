@@ -15,7 +15,7 @@ class QuotationAuthorization
 
     public function canCreate(User $user): bool
     {
-        return $this->hasPermissionAndRole($user, 'quotations.create');
+        return $this->ownershipSchemaReady() && $this->hasPermissionAndRole($user, 'quotations.create');
     }
 
     public function canRelease(User $user, Quotation $quotation): bool
@@ -37,7 +37,7 @@ class QuotationAuthorization
     public function visibleQuery(User $user): Builder
     {
         $query = Quotation::query();
-        if (! $this->canViewAny($user)) {
+        if (! $this->ownershipSchemaReady() || ! $this->canViewAny($user)) {
             return $query->whereRaw('1 = 0');
         }
 
@@ -47,7 +47,12 @@ class QuotationAuthorization
 
         return $query->where(function (Builder $visible) use ($user): void {
             $visible->where('created_by', $user->getKey());
-            if ($user->hasDepartmentAccess('SALES')) {
+            if (config('business_data_lifecycle.quotation_department_ownership_enabled')) {
+                $departmentIds = $user->departmentAccessIds();
+                if ($departmentIds !== []) {
+                    $visible->orWhereIn('department_id', $departmentIds);
+                }
+            } elseif ($user->hasDepartmentAccess('SALES')) {
                 $visible->orWhereHas('creator', function (Builder $creator): void {
                     $creator->where('is_active', true)
                         ->whereNull('deleted_at')
@@ -63,6 +68,21 @@ class QuotationAuthorization
         return $user->hasRole('super_admin')
             || $user->hasRole('admin')
             || $quotation->created_by === $user->getKey();
+    }
+
+    public function canAssignHistoricalDepartment(User $user, Quotation $quotation): bool
+    {
+        return config('business_data_lifecycle.quotation_department_ownership_enabled')
+            && $this->ownershipSchemaReady()
+            && $user->is_active
+            && $user->hasPermission('quotations.assign_historical_department')
+            && $this->canManageLifecycle($user, $quotation)
+            && $quotation->department_id === null
+            && $quotation->status === 'draft'
+            && $quotation->released_at === null
+            && $quotation->customer_purchase_order_id === null
+            && ! $quotation->customerPurchaseOrders()->exists()
+            && ! $quotation->operationalSchedules()->withTrashed()->exists();
     }
 
     public function canReferenceInCustomerPurchaseOrder(User $user, Quotation $quotation): bool
@@ -83,6 +103,10 @@ class QuotationAuthorization
             return false;
         }
 
+        if (config('business_data_lifecycle.quotation_department_ownership_enabled')) {
+            return $quotation->department_id !== null && $user->hasDepartmentAccess((int) $quotation->department_id);
+        }
+
         return $quotation->creator()
             ->where('is_active', true)
             ->whereNull('deleted_at')
@@ -93,7 +117,7 @@ class QuotationAuthorization
 
     private function hasPermissionAndRole(User $user, string $permission): bool
     {
-        if (! $user->is_active || ! $user->hasPermission($permission)) {
+        if (! $user->is_active || ! $this->ownershipSchemaReady() || ! $user->hasPermission($permission)) {
             return false;
         }
 
@@ -102,5 +126,11 @@ class QuotationAuthorization
         }
 
         return $user->hasDepartmentAccess('SALES');
+    }
+
+    private function ownershipSchemaReady(): bool
+    {
+        return ! config('business_data_lifecycle.quotation_department_ownership_enabled')
+            || app(QuotationDepartmentOwnership::class)->schemaReady();
     }
 }

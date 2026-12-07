@@ -133,6 +133,8 @@ it('keeps the audited Operational allowlist unchanged and marks the local lifecy
     expect($unapprovedLocalMigrations)->toBe([
         '2026_12_08_090000_add_business_draft_soft_deletes.php',
         '2026_12_08_100000_add_purchasing_draft_soft_deletes.php',
+        '2026_12_09_090000_add_quotation_department_ownership.php',
+        '2026_12_09_100000_add_calculation_department_ownership.php',
     ]);
 });
 

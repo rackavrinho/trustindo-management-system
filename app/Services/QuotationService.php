@@ -19,6 +19,7 @@ class QuotationService
         private readonly AuditLogService $auditLogService,
         private readonly TruckingCalculationAuthorization $truckingAuthorization,
         private readonly TradingCalculationAuthorization $tradingAuthorization,
+        private readonly QuotationDepartmentOwnership $departmentOwnership,
     ) {}
 
     /** @param array<string, mixed> $data */
@@ -29,7 +30,7 @@ class QuotationService
         return DB::transaction(function () use ($data, $actor, $request): Quotation {
             $sourceType = $data['source_type'];
             if ($sourceType === 'trucking') {
-                $source = TruckingCalculation::query()->whereKey((int) $data['source_id'])->firstOrFail();
+                $source = TruckingCalculation::query()->whereKey((int) $data['source_id'])->lockForUpdate()->firstOrFail();
                 if (! $this->truckingAuthorization->canView($actor, $source)) {
                     abort(403);
                 }
@@ -52,7 +53,7 @@ class QuotationService
                 $truckingCalculationId = $source->getKey();
                 $tradingCalculationId = null;
             } else {
-                $source = TradingCalculation::query()->whereKey((int) $data['source_id'])->firstOrFail();
+                $source = TradingCalculation::query()->whereKey((int) $data['source_id'])->lockForUpdate()->firstOrFail();
                 if (! $this->tradingAuthorization->canView($actor, $source)) {
                     abort(403);
                 }
@@ -84,8 +85,10 @@ class QuotationService
                 ]);
             }
 
+            $departmentId = $this->departmentOwnership->resolveForCreate($actor, $data, $source);
+
             $customer = Customer::query()->findOrFail($sourceCustomerId);
-            $quotation = Quotation::create([
+            $attributes = [
                 'quotation_uuid' => (string) Str::uuid(),
                 'customer_id' => $customer->getKey(),
                 'trucking_calculation_id' => $truckingCalculationId,
@@ -102,7 +105,11 @@ class QuotationService
                 'source_snapshot' => $sourceSnapshot,
                 'price_snapshot' => $priceSnapshot,
                 'total_amount' => $priceSnapshot['total_amount'],
-            ]);
+            ];
+            if ($this->departmentOwnership->enabled()) {
+                $attributes['department_id'] = $departmentId;
+            }
+            $quotation = Quotation::create($attributes);
 
             $this->auditLogService->recordQuotationCreated($quotation, $actor, $request);
 

@@ -13,6 +13,7 @@ type Quotation = {
     quotation_uuid: string;
     title: string | null;
     customer: string | null;
+    department?: string;
     source_type: string;
     source_calculation_uuid?: string;
     status: string;
@@ -27,6 +28,7 @@ type Props = {
     filters: { search: string; view: 'active' | 'deleted' };
     canCreate: boolean;
     canManageDeleted: boolean;
+    departmentOwnershipEnabled: boolean;
 };
 
 export default function QuotationIndex({
@@ -34,6 +36,7 @@ export default function QuotationIndex({
     filters,
     canCreate,
     canManageDeleted,
+    departmentOwnershipEnabled,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
@@ -141,6 +144,9 @@ export default function QuotationIndex({
                                 <tr className="text-muted-foreground">
                                     <th className="p-3">Quotation</th>
                                     <th className="p-3">Customer</th>
+                                    {departmentOwnershipEnabled && (
+                                        <th className="p-3">Department</th>
+                                    )}
                                     <th className="p-3">Sumber</th>
                                     <th className="p-3">Status</th>
                                     <th className="p-3">Total penawaran</th>
@@ -182,6 +188,12 @@ export default function QuotationIndex({
                                         <td className="p-3">
                                             {row.customer ?? '—'}
                                         </td>
+                                        {departmentOwnershipEnabled && (
+                                            <td className="p-3">
+                                                {row.department ??
+                                                    'Belum ditetapkan'}
+                                            </td>
+                                        )}
                                         <td className="p-3 capitalize">
                                             {row.source_type}
                                             <div className="text-xs text-muted-foreground">

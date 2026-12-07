@@ -10,6 +10,7 @@ use App\Services\DeliveryNoteAuthorization;
 use App\Services\FleetUnitAuthorization;
 use App\Services\OperationalScheduleAuthorization;
 use App\Services\OperationalScheduleService;
+use App\Services\QuotationDepartmentOwnership;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -104,16 +105,22 @@ class OperationalScheduleController extends Controller
     public function show(
         Request $request,
         OperationalSchedule $operationalSchedule,
+        OperationalScheduleAuthorization $authorization,
         DeliveryNoteAuthorization $deliveryNoteAuthorization,
+        QuotationDepartmentOwnership $ownership,
     ): Response {
         Gate::authorize('view', $operationalSchedule);
         $actor = $request->user();
         abort_unless($actor instanceof User, 401);
+        $quotationColumns = ['id', 'quotation_uuid', 'title', 'customer_id', 'trucking_calculation_id', 'trading_calculation_id', 'status'];
+        if ($ownership->enabled() && $ownership->schemaReady()) {
+            $quotationColumns[] = 'department_id';
+        }
         $operationalSchedule->load([
             'customer:id,customer_code,name',
             'fleetUnit:id,unit_code,license_plate,unit_name',
             'creator:id,name',
-            'quotation:id,quotation_uuid,title,customer_id',
+            'quotation:'.implode(',', $quotationColumns),
         ]);
 
         return Inertia::render('operational/schedules/show', [
@@ -122,7 +129,9 @@ class OperationalScheduleController extends Controller
                 'route_description' => $operationalSchedule->route_description,
                 'created_by' => $operationalSchedule->creator?->name,
                 'created_at' => $operationalSchedule->created_at,
-                'quotation' => $operationalSchedule->quotation?->only(['id', 'quotation_uuid', 'title', 'customer_id']),
+                'quotation' => $authorization->canViewQuotationReference($actor, $operationalSchedule->quotation)
+                    ? $operationalSchedule->quotation?->only(['id', 'quotation_uuid', 'title', 'customer_id'])
+                    : null,
                 'deliveryNotes' => $deliveryNoteAuthorization->deliveryNotesForSchedule($actor, $operationalSchedule)
                     ->orderByDesc('delivery_date')->get(['id', 'delivery_uuid', 'delivery_date', 'status'])
                     ->map(fn ($deliveryNote): array => [

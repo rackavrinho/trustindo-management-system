@@ -65,6 +65,7 @@ return [
         'quotations.release' => 'sales',
         'quotations.delete' => 'sales',
         'quotations.restore' => 'sales',
+        'quotations.assign_historical_department' => 'sales',
         'customer_pos.view' => 'sales',
         'customer_pos.create' => 'sales',
         'customer_invoices.view' => 'sales',
