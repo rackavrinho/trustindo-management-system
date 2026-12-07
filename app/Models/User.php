@@ -166,14 +166,24 @@ class User extends Authenticatable implements MustVerifyEmail
         return Department::query()->where('code', $code)->where('is_active', true)->first();
     }
 
-    /** Validate restored business-account access before its separate reactivation action. */
-    public function hasValidRestorationAccessConfiguration(): bool
+    /**
+     * Explain which access assignments must be reviewed before a restored
+     * business account can be reactivated.
+     *
+     * @return list<string>
+     */
+    public function restorationAccessReviewIssues(): array
     {
         $roles = $this->roles()->pluck('roles.slug')->all();
-        if (count($roles) !== 1 || ! in_array($roles[0], ['admin', 'user'], true) || ! $this->module_access_configured) {
-            return false;
+        if (count($roles) !== 1 || ! in_array($roles[0], ['admin', 'user'], true)) {
+            return ['Akun harus memiliki tepat satu role bisnis Admin atau User.'];
         }
 
+        if (! $this->module_access_configured) {
+            return ['Hak akses modul belum ditinjau.'];
+        }
+
+        $issues = [];
         $moduleAccess = $this->configuredModuleAccessModules();
         $departmentModules = config('rbac.department_modules', []);
         $moduleForDepartment = static function (Department $department) use ($departmentModules): ?string {
@@ -183,39 +193,51 @@ class User extends Authenticatable implements MustVerifyEmail
         };
 
         if ($roles[0] === 'user') {
-            $department = $this->position?->department;
+            $position = $this->position()->with('department')->first();
+            $department = $position?->department;
             $module = $department instanceof Department ? $moduleForDepartment($department) : null;
 
-            return $this->position?->is_active === true
-                && $department?->is_active === true
-                && is_string($module)
-                && in_array($module, $moduleAccess, true);
+            if ($position?->is_active !== true || $department?->is_active !== true) {
+                $issues[] = 'User harus memiliki jabatan aktif pada Department aktif.';
+            } elseif (! is_string($module) || ! in_array($module, $moduleAccess, true)) {
+                $issues[] = 'Module access harus mencakup modul Department utama User.';
+            }
+
+            return $issues;
         }
 
         if ($this->position_id !== null) {
-            $department = $this->position?->department;
+            $position = $this->position()->with('department')->first();
+            $department = $position?->department;
             $module = $department instanceof Department ? $moduleForDepartment($department) : null;
-            if ($this->position?->is_active !== true || $department?->is_active !== true || ! is_string($module) || ! in_array($module, $moduleAccess, true)) {
-                return false;
+            if ($position?->is_active !== true || $department?->is_active !== true || ! is_string($module) || ! in_array($module, $moduleAccess, true)) {
+                $issues[] = 'Jabatan utama harus aktif dan sesuai dengan Department serta module access.';
             }
         } elseif (blank($this->position_title)) {
-            return false;
+            $issues[] = 'Jabatan manual wajib diisi untuk Admin tanpa Department utama.';
         }
 
         $scopeIds = DB::table('user_department_access')->where('user_id', $this->getKey())->pluck('department_id');
         $scopedDepartments = Department::query()->whereIn('id', $scopeIds)->where('is_active', true)->get();
         if ($scopedDepartments->count() !== $scopeIds->count()) {
-            return false;
+            $issues[] = 'Department scope berisi Department yang tidak aktif atau tidak tersedia.';
         }
 
         foreach ($scopedDepartments as $department) {
             $module = $moduleForDepartment($department);
             if (! is_string($module) || ! in_array($module, $moduleAccess, true)) {
-                return false;
+                $issues[] = 'Setiap Department scope harus sesuai dengan module access yang diberikan.';
+                break;
             }
         }
 
-        return true;
+        return array_values(array_unique($issues));
+    }
+
+    /** Validate restored business-account access before its separate reactivation action. */
+    public function hasValidRestorationAccessConfiguration(): bool
+    {
+        return $this->restorationAccessReviewIssues() === [];
     }
 
     /**
@@ -302,6 +324,13 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function hasModuleAccess(string $module): bool
     {
+        // Dashboard is the authenticated workspace landing page, not a business
+        // module. Keep legacy allowlist rows readable but never require one to
+        // open the dashboard.
+        if ($module === 'dashboard') {
+            return $this->exists && ! $this->trashed() && (bool) $this->is_active;
+        }
+
         $businessScoped = ! $this->hasRole('super_admin') && $this->roles()->whereIn('roles.slug', ['admin', 'user'])->exists();
         if (! $this->module_access_configured) {
             return ! $businessScoped;

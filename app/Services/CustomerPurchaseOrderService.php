@@ -39,7 +39,7 @@ class CustomerPurchaseOrderService
             }
 
             foreach ($quotations as $quotation) {
-                if (! $this->quotationAuthorization->canView($actor, $quotation)) {
+                if (! $this->quotationAuthorization->canReferenceInCustomerPurchaseOrder($actor, $quotation)) {
                     abort(403);
                 }
                 if ((int) $quotation->customer_id !== (int) $customer->getKey()) {

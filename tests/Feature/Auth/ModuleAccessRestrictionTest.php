@@ -157,7 +157,7 @@ it('requires each Admin module to have an explicit matching Department scope', f
 
     $admin->departmentAccessScopes()->sync([]);
     expect($admin->fresh()->hasPermission('customers.view'))->toBeFalse()
-        ->and($admin->fresh()->hasModuleAccess('dashboard'))->toBeFalse();
+        ->and($admin->fresh()->hasModuleAccess('dashboard'))->toBeTrue();
 });
 
 it('keeps Medical inaccessible to business roles even when an unsafe grant is attached', function (): void {

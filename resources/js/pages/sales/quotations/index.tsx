@@ -14,7 +14,7 @@ type Quotation = {
     title: string | null;
     customer: string | null;
     source_type: string;
-    source_calculation_uuid: string;
+    source_calculation_uuid?: string;
     status: string;
     currency: string;
     total_amount: string;
@@ -194,7 +194,11 @@ export default function QuotationIndex({
                                         </td>
                                         <td className="p-3">
                                             <span className="rounded-full border border-divider px-2.5 py-1 text-xs">
-                                                Draft
+                                                {row.status === 'released'
+                                                    ? 'Released'
+                                                    : row.status === 'draft'
+                                                      ? 'Draft'
+                                                      : row.status}
                                             </span>
                                         </td>
                                         <td className="p-3 font-semibold">

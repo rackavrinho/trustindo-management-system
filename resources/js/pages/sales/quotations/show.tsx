@@ -10,17 +10,18 @@ type Quotation = {
     quotation_uuid: string;
     title: string | null;
     customer: string | null;
-    source_type: string;
-    source_calculation_uuid: string;
+    source_type?: string;
+    source_calculation_uuid?: string;
+    sensitive_details: boolean;
     status: string;
     currency: string;
     total_amount: string;
     created_at: string;
     released_at: string | null;
     released_by: string | null;
-    customer_snapshot: Record<string, unknown>;
-    source_snapshot: Record<string, unknown>;
-    price_snapshot: Record<string, unknown>;
+    customer_snapshot?: Record<string, unknown>;
+    source_snapshot?: Record<string, unknown>;
+    price_snapshot?: Record<string, unknown>;
 };
 type Props = {
     quotation: Quotation;
@@ -97,9 +98,11 @@ export default function QuotationShow({
                     <p className="mt-1 font-semibold capitalize">
                         {quotation.source_type}
                     </p>
-                    <p className="text-xs break-all text-muted-foreground">
-                        {quotation.source_calculation_uuid}
-                    </p>
+                    {quotation.sensitive_details && (
+                        <p className="text-xs break-all text-muted-foreground">
+                            {quotation.source_calculation_uuid}
+                        </p>
+                    )}
                 </div>
                 <div>
                     <p className="text-xs text-muted-foreground">Status</p>
@@ -150,18 +153,22 @@ export default function QuotationShow({
                     </p>
                 </div>
             </section>
-            <SnapshotPanel
-                title="Snapshot Customer"
-                data={quotation.customer_snapshot}
-            />
-            <SnapshotPanel
-                title="Snapshot sumber kalkulasi"
-                data={quotation.source_snapshot}
-            />
-            <SnapshotPanel
-                title="Snapshot harga (tanpa hitung ulang markup)"
-                data={quotation.price_snapshot}
-            />
+            {quotation.sensitive_details && (
+                <>
+                    <SnapshotPanel
+                        title="Snapshot Customer"
+                        data={quotation.customer_snapshot ?? {}}
+                    />
+                    <SnapshotPanel
+                        title="Snapshot sumber kalkulasi"
+                        data={quotation.source_snapshot ?? {}}
+                    />
+                    <SnapshotPanel
+                        title="Snapshot harga (tanpa hitung ulang markup)"
+                        data={quotation.price_snapshot ?? {}}
+                    />
+                </>
+            )}
         </div>
     );
 }

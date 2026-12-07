@@ -51,3 +51,34 @@ test('dashboard shares only the authenticated user fields required by the client
             ->where('auth.user.is_active', true),
         );
 });
+
+test('dashboard is always available to active business roles without a dashboard allowlist entry', function () {
+    foreach (['super_admin', 'admin', 'user'] as $slug) {
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::query()->create(['name' => ucfirst($slug), 'slug' => $slug]);
+        $user->roles()->attach($role->id);
+        $user->forceFill(['module_access_configured' => true])->save();
+
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('auth.canViewDashboard', true));
+    }
+});
+
+test('dashboard opens without business access while its business data remains empty', function () {
+    $user = User::factory()->create(['is_active' => true]);
+    $role = Role::query()->create(['name' => 'No business access', 'slug' => 'no_business_access']);
+    $user->roles()->attach($role->id);
+    $user->configureModuleAccess([]);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('items.total', 0)
+            ->where('stats.active', 0)
+            ->where('stats.waiting', 0)
+            ->where('stats.attention', 0)
+            ->where('stats.completed', 0)
+            ->where('stats.completedToday', 0)
+            ->where('departments', []));
+});

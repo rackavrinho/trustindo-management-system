@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordFacade;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -60,7 +61,7 @@ class UserManagementController extends Controller
         $userQuery = $view === 'deleted' ? User::onlyTrashed() : User::query();
         $users = $userQuery
             ->with([
-                'position:id,name,department_id',
+                'position:id,name,department_id,is_active',
                 'position.department:id,name',
                 'roles:id,name,slug',
                 'roles.permissions:id,name,slug',
@@ -101,9 +102,11 @@ class UserManagementController extends Controller
                     'can_reset_password' => Gate::allows('resetPassword', $user),
                     'can_delete_account' => ! $user->trashed() && Gate::allows('delete', $user),
                     'can_restore_account' => $user->trashed() && Gate::allows('restore', $user),
-                    'can_deactivate' => $user->is_active
-                        ? Gate::allows('deactivate', $user)
-                        : Gate::allows('reactivate', $user),
+                    'can_deactivate' => $user->is_active && Gate::allows('deactivate', $user),
+                    'can_reactivate' => ! $user->is_active && Gate::allows('reactivate', $user),
+                    'restoration_access_issues' => $user->restoration_review_required
+                        ? $user->restorationAccessReviewIssues()
+                        : [],
                     'created_at' => $user->created_at,
                 ];
             });
@@ -306,7 +309,7 @@ class UserManagementController extends Controller
         Gate::authorize('view', $user);
 
         $user->load([
-            'position:id,name,department_id',
+            'position:id,name,department_id,is_active',
             'position.department:id,name',
             'roles:id,name,slug',
             'creator:id,name,email',
@@ -317,6 +320,10 @@ class UserManagementController extends Controller
             'canUpdate' => Gate::allows('update', $user) && Gate::allows('assignRoles', $user),
             'canDeactivate' => Gate::allows('deactivate', $user),
             'canReactivate' => Gate::allows('reactivate', $user),
+            'restorationReviewRequired' => (bool) $user->restoration_review_required,
+            'restorationAccessIssues' => $user->restoration_review_required
+                ? $user->restorationAccessReviewIssues()
+                : [],
             'employee' => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -540,10 +547,22 @@ class UserManagementController extends Controller
      */
     public function reactivate(User $user, Request $request, AuditLogService $auditLogService): RedirectResponse
     {
-        $reactivated = DB::transaction(function () use ($user, $request, $auditLogService): bool {
+        $actor = $request->user();
+        $reactivated = DB::transaction(function () use ($user, $request, $auditLogService, $actor): bool {
             $employee = User::query()
                 ->lockForUpdate()
                 ->findOrFail($user->id);
+
+            if ($employee->restoration_review_required && $employee->restorationAccessReviewIssues() !== []) {
+                if ($actor instanceof User
+                    && Gate::forUser($actor)->allows('view', $employee)
+                    && Gate::forUser($actor)->allows('update', $employee)
+                    && Gate::forUser($actor)->allows('assignRoles', $employee)) {
+                    throw ValidationException::withMessages([
+                        'restoration_access' => implode(' ', $employee->restorationAccessReviewIssues()),
+                    ]);
+                }
+            }
 
             Gate::authorize('reactivate', $employee);
 

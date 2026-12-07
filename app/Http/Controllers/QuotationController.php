@@ -34,17 +34,19 @@ class QuotationController extends Controller
         $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
         $quotations = $query
             ->with(['customer:id,name', 'creator:id,name'])
-            ->when($search !== '', function ($query) use ($search): void {
-                $query->where(function ($query) use ($search): void {
+            ->when($search !== '', function ($query) use ($search, $actor): void {
+                $query->where(function ($query) use ($search, $actor): void {
                     $query->where('quotation_uuid', 'ilike', "%{$search}%")
                         ->orWhere('title', 'ilike', "%{$search}%")
-                        ->orWhereRaw("source_snapshot->>'calculation_uuid' ILIKE ?", ["%{$search}%"])
-                        ->orWhereHas('customer', fn ($customerQuery) => $customerQuery->whereLike('name', "%{$search}%"))
-                        ->orWhereHas('tradingCalculation', fn ($sourceQuery) => $sourceQuery->whereLike('transaction_name', "%{$search}%"));
+                        ->orWhereHas('customer', fn ($customerQuery) => $customerQuery->whereLike('name', "%{$search}%"));
+                    if ($actor->hasRole('super_admin') || $actor->hasRole('admin')) {
+                        $query->orWhereRaw("source_snapshot->>'calculation_uuid' ILIKE ?", ["%{$search}%"])
+                            ->orWhereHas('tradingCalculation', fn ($sourceQuery) => $sourceQuery->whereLike('transaction_name', "%{$search}%"));
+                    }
                 });
             })
             ->latest('id')->paginate(15)->withQueryString()
-            ->through(fn (Quotation $quotation) => $this->summary($quotation) + [
+            ->through(fn (Quotation $quotation) => $this->summary($quotation, $authorization->canViewSensitiveDetails($actor, $quotation)) + [
                 'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $quotation),
                 'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $quotation),
             ]);
@@ -81,18 +83,21 @@ class QuotationController extends Controller
         ]);
     }
 
-    public function show(Request $request, Quotation $quotation): Response
+    public function show(Request $request, Quotation $quotation, QuotationAuthorization $authorization): Response
     {
         Gate::authorize('view', $quotation);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $canViewSensitiveDetails = $authorization->canViewSensitiveDetails($actor, $quotation);
 
         return Inertia::render('sales/quotations/show', [
-            'quotation' => $this->details($quotation->load([
+            'quotation' => $this->details($quotation->load($canViewSensitiveDetails ? [
                 'customer:id,name,customer_code',
                 'creator:id,name',
                 'truckingCalculation',
                 'tradingCalculation',
                 'releaser:id,name',
-            ])),
+            ] : ['customer:id,name']), $canViewSensitiveDetails),
             'canRelease' => $request->user()?->can('release', $quotation) ?? false,
             'statusMessage' => $request->session()->get('status'),
         ]);
@@ -120,30 +125,40 @@ class QuotationController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function summary(Quotation $quotation): array
+    private function summary(Quotation $quotation, bool $sensitive = true): array
     {
         $source = json_decode(json_encode($quotation->source_snapshot, JSON_THROW_ON_ERROR), true, 512, JSON_THROW_ON_ERROR);
         $source = is_array($source) ? $source : [];
 
-        return [
+        $summary = [
             'id' => $quotation->id,
             'quotation_uuid' => $quotation->quotation_uuid,
             'title' => $quotation->title,
             'customer' => $quotation->customer?->name,
             'source_type' => $source['type'] ?? null,
-            'source_calculation_uuid' => $source['calculation_uuid'] ?? null,
             'status' => $quotation->status,
             'currency' => $quotation->currency,
             'total_amount' => $quotation->total_amount,
-            'created_by' => $quotation->creator?->name,
             'created_at' => $quotation->created_at,
         ];
+        if ($sensitive) {
+            $summary['source_calculation_uuid'] = $source['calculation_uuid'] ?? null;
+            $summary['created_by'] = $quotation->creator?->name;
+        }
+
+        return $summary;
     }
 
     /** @return array<string, mixed> */
-    private function details(Quotation $quotation): array
+    private function details(Quotation $quotation, bool $sensitive = true): array
     {
-        return $this->summary($quotation) + [
+        $summary = $this->summary($quotation, $sensitive);
+        $summary['sensitive_details'] = $sensitive;
+        if (! $sensitive) {
+            return $summary;
+        }
+
+        return $summary + [
             'customer_id' => $quotation->customer_id,
             'customer_snapshot' => $quotation->customer_snapshot,
             'source_snapshot' => $quotation->source_snapshot,

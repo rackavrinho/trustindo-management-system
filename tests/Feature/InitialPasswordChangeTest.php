@@ -73,7 +73,7 @@ it('redirects authenticated users whose initial password is already cleared inst
     expect(Hash::check('InitialPassword123!', $user->fresh()->password))->toBeTrue();
 });
 
-it('lands on an authorized module when the user has no Dashboard access', function (): void {
+it('lands on Dashboard after initial password change even without a Dashboard allowlist entry', function (): void {
     $department = Department::query()->create(['code' => 'SALES', 'name' => 'Sales', 'is_active' => true]);
     $position = Position::query()->create(['department_id' => $department->id, 'code' => 'SALES-STAFF', 'name' => 'Sales Staff', 'is_active' => true]);
     $role = Role::query()->create(['name' => 'User', 'slug' => 'user']);
@@ -97,6 +97,6 @@ it('lands on an authorized module when the user has no Dashboard access', functi
         'current_password' => 'InitialPassword123!',
         'password' => 'UpdatedPassword456!',
         'password_confirmation' => 'UpdatedPassword456!',
-    ])->assertRedirect(route('sales.trucking.index'))
+    ])->assertRedirect(route('dashboard'))
         ->assertSessionHasNoErrors();
 });

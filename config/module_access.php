@@ -19,7 +19,7 @@ return [
         ],
         'dashboard' => [
             'label' => 'Dashboard',
-            'description' => 'Membatasi permission Dashboard yang diberikan melalui Role.',
+            'description' => 'Dashboard menjadi halaman utama seluruh akun aktif; grant lama tetap kompatibel.',
             'available' => true,
         ],
         'ai_manager' => [

@@ -38,12 +38,16 @@ class VendorQuotationController extends Controller
         }
 
         return Inertia::render('purchasing/vendor-quotations/index', [
-            'quotations' => $query->select(['id', 'quotation_uuid', 'supplier_name_snapshot', 'vendor_reference_number', 'quotation_date', 'currency', 'amount', 'status', 'department_id', 'created_at'])
+            'quotations' => $query->select(['id', 'quotation_uuid', 'supplier_id', 'supplier_name_snapshot', 'vendor_reference_number', 'quotation_date', 'currency', 'amount', 'status', 'department_id', 'department_code_snapshot', 'created_by', 'created_at', 'deleted_at'])
                 ->orderByDesc('quotation_date')->orderByDesc('id')->paginate(10)->withQueryString()
-                ->through(fn (VendorQuotation $quotation) => $quotation->toArray() + [
-                    'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $quotation),
-                    'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $quotation),
-                ]),
+                ->through(function (VendorQuotation $quotation) use ($actor, $view, $lifecycle): array {
+                    $canDelete = $view === 'active' && $lifecycle->canDelete($actor, $quotation);
+                    $canRestore = $view === 'deleted' && $lifecycle->canRestore($actor, $quotation);
+                    $data = $quotation->toArray();
+                    unset($data['created_by'], $data['supplier_id'], $data['department_code_snapshot'], $data['deleted_at']);
+
+                    return $data + ['canDelete' => $canDelete, 'canRestore' => $canRestore];
+                }),
             'filters' => ['search' => $search, 'view' => $view],
             'canCreate' => $actor->can('create', VendorQuotation::class),
             'canManageDeleted' => $lifecycle->enabled(),

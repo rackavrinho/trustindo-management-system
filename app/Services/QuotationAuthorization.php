@@ -21,12 +21,16 @@ class QuotationAuthorization
     public function canRelease(User $user, Quotation $quotation): bool
     {
         return $this->canView($user, $quotation)
+            && ($user->hasRole('super_admin') || $user->hasRole('admin') || $quotation->created_by === $user->getKey())
             && $this->hasPermissionAndRole($user, 'quotations.release');
     }
 
     public function canView(User $user, Quotation $quotation): bool
     {
-        return $this->canViewAny($user) && ($user->hasRole('super_admin') || $user->hasRole('admin') || $quotation->created_by === $user->getKey());
+        return $this->canViewAny($user)
+            && ($user->hasRole('super_admin')
+                || $quotation->created_by === $user->getKey()
+                || $this->isDepartmentSharedRead($user, $quotation));
     }
 
     /** @return Builder<Quotation> */
@@ -37,7 +41,54 @@ class QuotationAuthorization
             return $query->whereRaw('1 = 0');
         }
 
-        return $user->hasRole('super_admin') || $user->hasRole('admin') ? $query : $query->where('created_by', $user->getKey());
+        if ($user->hasRole('super_admin')) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $visible) use ($user): void {
+            $visible->where('created_by', $user->getKey());
+            if ($user->hasDepartmentAccess('SALES')) {
+                $visible->orWhereHas('creator', function (Builder $creator): void {
+                    $creator->where('is_active', true)
+                        ->whereNull('deleted_at')
+                        ->whereHas('position', fn (Builder $position) => $position->where('is_active', true)
+                            ->whereHas('department', fn (Builder $department) => $department->where('code', 'SALES')->where('is_active', true)));
+                });
+            }
+        });
+    }
+
+    public function canViewSensitiveDetails(User $user, Quotation $quotation): bool
+    {
+        return $user->hasRole('super_admin')
+            || $user->hasRole('admin')
+            || $quotation->created_by === $user->getKey();
+    }
+
+    public function canReferenceInCustomerPurchaseOrder(User $user, Quotation $quotation): bool
+    {
+        return $this->canView($user, $quotation)
+            && ($user->hasRole('super_admin') || $user->hasRole('admin') || $quotation->created_by === $user->getKey());
+    }
+
+    public function canManageLifecycle(User $user, Quotation $quotation): bool
+    {
+        return $this->canView($user, $quotation)
+            && ($user->hasRole('super_admin') || $user->hasRole('admin') || $quotation->created_by === $user->getKey());
+    }
+
+    private function isDepartmentSharedRead(User $user, Quotation $quotation): bool
+    {
+        if ($user->hasRole('super_admin') || $quotation->created_by === $user->getKey() || ! $user->hasDepartmentAccess('SALES')) {
+            return false;
+        }
+
+        return $quotation->creator()
+            ->where('is_active', true)
+            ->whereNull('deleted_at')
+            ->whereHas('position', fn (Builder $position) => $position->where('is_active', true)
+                ->whereHas('department', fn (Builder $department) => $department->where('code', 'SALES')->where('is_active', true)))
+            ->exists();
     }
 
     private function hasPermissionAndRole(User $user, string $permission): bool

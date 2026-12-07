@@ -14,6 +14,7 @@ use App\Models\TruckingCalculation;
 use App\Models\User;
 use App\Models\VendorPurchaseOrder;
 use App\Models\VendorQuotation;
+use App\Services\BusinessDraftDataLifecycle;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Support\Str;
 
@@ -68,13 +69,11 @@ function businessLifecycleQuotation(): Quotation
     ]);
 }
 
-/** @param list<string> $modules */
-function businessLifecycleAdmin(array $modules, array $scopes): User
+/** @param list<string> $modules @param list<string> $permissions */
+function businessLifecycleAdmin(array $modules, array $scopes, array $permissions = ['quotations.view', 'quotations.delete', 'quotations.restore']): User
 {
     $role = Role::query()->where('slug', 'admin')->firstOrFail();
-    $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', [
-        'quotations.view', 'quotations.delete', 'quotations.restore',
-    ])->pluck('id'));
+    $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', $permissions)->pluck('id'));
     $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => null]);
     $user->roles()->attach($role->id);
     $user->configureModuleAccess($modules);
@@ -202,6 +201,9 @@ it('soft deletes only draft Purchase Requests and schedules through their module
         'status' => 'draft',
         'total_estimated' => '0.00',
     ]);
+    $this->actingAs($purchaseRequestActor)->get(route('accounting.purchase-requests.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('purchaseRequests.data.0.canDelete', true));
     $this->actingAs($purchaseRequestActor)->delete(route('business-data.destroy', ['type' => 'purchase-request', 'record' => $purchaseRequest->id]))->assertRedirect();
     expect(PurchaseRequest::withTrashed()->findOrFail($purchaseRequest->id)->trashed())->toBeTrue();
     $this->actingAs($purchaseRequestActor)->post(route('business-data.restore', ['type' => 'purchase-request', 'record' => $purchaseRequest->id]))->assertRedirect();
@@ -227,12 +229,12 @@ it('soft deletes only draft Purchase Requests and schedules through their module
 });
 
 it('soft deletes and restores Purchasing drafts when no downstream records exist', function (): void {
-    $actor = businessLifecycleActor([
+    $department = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $actor = businessLifecycleAdmin(['purchasing'], [$department->id], [
         'vendor_quotations.view', 'vendor_quotations.delete', 'vendor_quotations.restore',
         'vendor_purchase_orders.view', 'vendor_purchase_orders.delete', 'vendor_purchase_orders.restore',
     ]);
     $supplier = Supplier::query()->create(['name' => 'Lifecycle Supplier', 'created_by' => $actor->id]);
-    $department = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
     $vendorQuotation = VendorQuotation::query()->create([
         'quotation_uuid' => (string) Str::uuid(),
         'supplier_id' => $supplier->id,
@@ -247,7 +249,14 @@ it('soft deletes and restores Purchasing drafts when no downstream records exist
         'department_code_snapshot' => $department->code,
         'status' => 'draft',
     ]);
+    $this->actingAs($actor)->get(route('purchasing.vendor-quotations.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('quotations.data.0.canDelete', true));
     $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'vendor-quotation', 'record' => $vendorQuotation->id]))->assertRedirect();
+    expect(app(BusinessDraftDataLifecycle::class)->canRestore($actor, VendorQuotation::withTrashed()->findOrFail($vendorQuotation->id)))->toBeTrue();
+    $this->actingAs($actor)->get(route('purchasing.vendor-quotations.index', ['view' => 'deleted']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('quotations.data.0.canRestore', true));
     $this->actingAs($actor)->post(route('business-data.restore', ['type' => 'vendor-quotation', 'record' => $vendorQuotation->id]))->assertRedirect();
     expect(VendorQuotation::query()->findOrFail($vendorQuotation->id)->trashed())->toBeFalse();
 
@@ -265,7 +274,13 @@ it('soft deletes and restores Purchasing drafts when no downstream records exist
         'department_code_snapshot' => $department->code,
         'status' => 'draft',
     ]);
+    $this->actingAs($actor)->get(route('purchasing.vendor-purchase-orders.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('purchaseOrders.data.0.canDelete', true));
     $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'vendor-po', 'record' => $purchaseOrder->id]))->assertRedirect();
+    $this->actingAs($actor)->get(route('purchasing.vendor-purchase-orders.index', ['view' => 'deleted']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('purchaseOrders.data.0.canRestore', true));
     $this->actingAs($actor)->post(route('business-data.restore', ['type' => 'vendor-po', 'record' => $purchaseOrder->id]))->assertRedirect();
     expect(VendorPurchaseOrder::query()->findOrFail($purchaseOrder->id)->trashed())->toBeFalse();
 });

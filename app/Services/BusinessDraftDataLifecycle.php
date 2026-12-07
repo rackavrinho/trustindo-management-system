@@ -93,13 +93,13 @@ class BusinessDraftDataLifecycle
         }
 
         if ($record instanceof Quotation) {
-            return app(QuotationAuthorization::class)->canView($actor, $record);
+            return app(QuotationAuthorization::class)->canManageLifecycle($actor, $record);
         }
 
         if ($record instanceof PurchaseRequest) {
             return $record->requester_id === $actor->getKey()
                 && $actor->hasDepartmentAccess((int) $record->department_id)
-                && $record->department?->is_active === true;
+                && $record->department()->where('is_active', true)->exists();
         }
 
         if ($record instanceof OperationalSchedule) {
@@ -158,14 +158,14 @@ class BusinessDraftDataLifecycle
 
         if ($record instanceof VendorQuotation) {
             return $record->status === 'draft'
-                && $record->department?->is_active === true
+                && $record->department()->where('is_active', true)->exists()
                 && ! $record->vendorPurchaseOrders()->withTrashed()->exists();
         }
 
         if ($record instanceof VendorPurchaseOrder) {
             return $record->status === 'draft'
                 && $record->released_at === null
-                && $record->department?->is_active === true
+                && $record->department()->where('is_active', true)->exists()
                 && ! $record->goodsReceipts()->exists()
                 && ! DB::table('vendor_invoice_vendor_purchase_order')->where('vendor_purchase_order_id', $record->getKey())->exists()
                 && ! DB::table('customer_purchase_order_vendor_purchase_order')->where('vendor_purchase_order_id', $record->getKey())->exists();

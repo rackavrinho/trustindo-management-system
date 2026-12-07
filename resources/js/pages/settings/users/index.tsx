@@ -444,10 +444,28 @@ export default function Users({
                                                   : 'Nonaktif'}
                                         </p>
                                         {user.restoration_review_required && (
-                                            <p className="text-xs text-amber-700">
-                                                Perlu pemeriksaan akses sebelum
-                                                diaktifkan
-                                            </p>
+                                            <div className="mt-1 space-y-1 text-xs text-amber-700">
+                                                <p>
+                                                    Perlu pemeriksaan akses
+                                                    sebelum diaktifkan.
+                                                </p>
+                                                {user.restoration_access_issues?.map(
+                                                    (issue) => (
+                                                        <p key={issue}>
+                                                            {issue}
+                                                        </p>
+                                                    ),
+                                                )}
+                                                {user.can_update && (
+                                                    <Link
+                                                        className="font-semibold underline"
+                                                        href={`/settings/users/${user.id}#employee-access-form`}
+                                                    >
+                                                        Periksa konfigurasi
+                                                        akses
+                                                    </Link>
+                                                )}
+                                            </div>
                                         )}
                                     </td>
                                     <td className="px-4 py-3">
@@ -518,7 +536,10 @@ export default function Users({
                                                     </Button>
                                                 )}
                                             {filters.view === 'active' &&
-                                                user.can_deactivate && (
+                                                ((user.is_active &&
+                                                    user.can_deactivate) ||
+                                                    (!user.is_active &&
+                                                        user.can_reactivate)) && (
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"

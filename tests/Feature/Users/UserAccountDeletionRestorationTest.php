@@ -3,6 +3,7 @@
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Permission;
+use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -22,7 +23,15 @@ beforeEach(function (): void {
     $this->deletePermission = Permission::create(['name' => 'Deactivate Users', 'slug' => 'users.deactivate', 'module' => 'users']);
     $this->restorePermission = Permission::create(['name' => 'Reactivate Users', 'slug' => 'users.reactivate', 'module' => 'users']);
     $this->viewPermission = Permission::create(['name' => 'View Users', 'slug' => 'users.view', 'module' => 'users']);
-    $this->superRole->permissions()->attach([$this->deletePermission->id, $this->restorePermission->id, $this->viewPermission->id]);
+    $updatePermission = Permission::create(['name' => 'Update Users', 'slug' => 'users.update', 'module' => 'users']);
+    $assignPermission = Permission::create(['name' => 'Assign Roles', 'slug' => 'roles.assign', 'module' => 'users']);
+    $this->superRole->permissions()->attach([
+        $this->deletePermission->id,
+        $this->restorePermission->id,
+        $this->viewPermission->id,
+        $updatePermission->id,
+        $assignPermission->id,
+    ]);
     $this->actor = User::factory()->create(['is_active' => true, 'password' => Hash::make('super-secret')]);
     $this->actor->roles()->attach($this->superRole->id);
     $this->target = User::factory()->create(['is_active' => true, 'password' => Hash::make('target-secret')]);
@@ -168,14 +177,129 @@ it('requires authorization and the current Super Admin password to restore accou
 it('prevents reactivation until restored account access configuration is valid', function (): void {
     $this->target->forceFill(['is_active' => false, 'restoration_review_required' => true])->save();
 
-    $this->actingAs($this->actor)->patch(route('settings.users.reactivate', $this->target))->assertForbidden();
+    $this->actingAs($this->actor)->get(route('settings.users.show', $this->target))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('canReactivate', false)
+            ->where('restorationReviewRequired', true)
+            ->where('restorationAccessIssues.0', 'Hak akses modul belum ditinjau.'));
+
+    $this->actingAs($this->actor)->get(route('settings.users.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('users.data.0.can_reactivate', false)
+            ->where('users.data.0.can_deactivate', false)
+            ->where('users.data.0.restoration_access_issues.0', 'Hak akses modul belum ditinjau.'));
+
+    $this->actingAs($this->actor)
+        ->patch(route('settings.users.reactivate', $this->target))
+        ->assertSessionHasErrors('restoration_access');
     expect($this->target->fresh()->is_active)->toBeFalse();
 
     $this->target->forceFill(['position_title' => 'Direksi'])->save();
     $this->target->configureModuleAccess(['sales']);
+
+    $this->actingAs($this->actor)->get(route('settings.users.show', $this->target->fresh()))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('canReactivate', true)
+            ->where('restorationReviewRequired', true)
+            ->where('restorationAccessIssues', []));
+
+    $this->actingAs($this->actor)->get(route('settings.users.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('users.data.0.can_reactivate', true)
+            ->where('users.data.0.can_deactivate', false)
+            ->where('users.data.0.restoration_access_issues', []));
+
     $this->actingAs($this->actor)->patch(route('settings.users.reactivate', $this->target->fresh()))->assertRedirect();
     expect($this->target->fresh()->is_active)->toBeTrue()
         ->and($this->target->fresh()->restoration_review_required)->toBeFalse();
+});
+
+it('reports invalid Department scopes and returns access review feedback before reactivation', function (): void {
+    $department = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
+    $this->target->forceFill([
+        'is_active' => false,
+        'restoration_review_required' => true,
+        'position_title' => 'Direksi',
+    ])->save();
+    $this->target->configureModuleAccess(['sales']);
+    $this->target->departmentAccessScopes()->sync([$department->id]);
+
+    $this->actingAs($this->actor)->get(route('settings.users.show', $this->target->fresh()))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('canReactivate', false)
+            ->where('restorationAccessIssues.0', 'Setiap Department scope harus sesuai dengan module access yang diberikan.'));
+
+    $this->actingAs($this->actor)
+        ->patch(route('settings.users.reactivate', $this->target->fresh()))
+        ->assertSessionHasErrors('restoration_access');
+
+    expect($this->target->fresh()->is_active)->toBeFalse()
+        ->and($this->target->fresh()->restoration_review_required)->toBeTrue();
+});
+
+it('rejects access review for a User without an active Department position', function (): void {
+    $userRole = Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $this->target->roles()->sync([$userRole->id]);
+    $this->target->forceFill([
+        'is_active' => false,
+        'restoration_review_required' => true,
+        'position_title' => 'Sales Staff',
+    ])->save();
+    $this->target->configureModuleAccess(['sales']);
+
+    $this->actingAs($this->actor)->get(route('settings.users.show', $this->target->fresh()))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('canReactivate', false)
+            ->where('restorationAccessIssues.0', 'User harus memiliki jabatan aktif pada Department aktif.'));
+
+    $this->actingAs($this->actor)
+        ->patch(route('settings.users.reactivate', $this->target->fresh()))
+        ->assertSessionHasErrors('restoration_access');
+
+    expect($this->target->fresh()->is_active)->toBeFalse()
+        ->and($this->target->fresh()->restoration_review_required)->toBeTrue();
+});
+
+it('rejects access review when a User module allowlist does not cover its Department', function (): void {
+    $department = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
+    $position = Position::query()->create([
+        'department_id' => $department->id,
+        'code' => 'PURCHASING-USER',
+        'name' => 'Purchasing User',
+        'is_active' => true,
+    ]);
+    $userRole = Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $this->target->roles()->sync([$userRole->id]);
+    $this->target->forceFill([
+        'is_active' => false,
+        'restoration_review_required' => true,
+        'position_id' => $position->id,
+    ])->save();
+    $this->target->configureModuleAccess(['sales']);
+
+    expect($this->target->fresh()->position_id)->toBe($position->id)
+        ->and($position->fresh()->is_active)->toBeTrue()
+        ->and($department->fresh()->is_active)->toBeTrue()
+        ->and($position->fresh()->department?->is_active)->toBeTrue();
+
+    $this->actingAs($this->actor)->get(route('settings.users.show', $this->target->fresh()))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('canReactivate', false)
+            ->where('restorationAccessIssues.0', 'Module access harus mencakup modul Department utama User.'));
+
+    $this->actingAs($this->actor)
+        ->patch(route('settings.users.reactivate', $this->target->fresh()))
+        ->assertSessionHasErrors('restoration_access');
+
+    expect($this->target->fresh()->is_active)->toBeFalse()
+        ->and($this->target->fresh()->restoration_review_required)->toBeTrue();
 });
 
 it('handles repeated delete and restore requests without duplicating lifecycle audit events', function (): void {

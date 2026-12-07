@@ -44,13 +44,17 @@ class VendorPurchaseOrderController extends Controller
 
         return Inertia::render('purchasing/vendor-purchase-orders/index', [
             'purchaseOrders' => $query->select([
-                'id', 'purchase_order_uuid', 'supplier_name_snapshot', 'vendor_quotation_reference_snapshot', 'department_id',
-                'draft_date', 'currency', 'total_amount', 'status', 'created_at',
+                'id', 'purchase_order_uuid', 'supplier_id', 'vendor_quotation_id', 'supplier_name_snapshot', 'vendor_quotation_reference_snapshot',
+                'department_id', 'department_code_snapshot', 'created_by', 'draft_date', 'currency', 'total_amount', 'status', 'released_at', 'created_at', 'deleted_at',
             ])->orderByDesc('draft_date')->orderByDesc('id')->paginate(10)->withQueryString()
-                ->through(fn (VendorPurchaseOrder $purchaseOrder) => $purchaseOrder->toArray() + [
-                    'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $purchaseOrder),
-                    'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $purchaseOrder),
-                ]),
+                ->through(function (VendorPurchaseOrder $purchaseOrder) use ($actor, $view, $lifecycle): array {
+                    $canDelete = $view === 'active' && $lifecycle->canDelete($actor, $purchaseOrder);
+                    $canRestore = $view === 'deleted' && $lifecycle->canRestore($actor, $purchaseOrder);
+                    $data = $purchaseOrder->toArray();
+                    unset($data['created_by'], $data['supplier_id'], $data['vendor_quotation_id'], $data['department_code_snapshot'], $data['released_at'], $data['deleted_at']);
+
+                    return $data + ['canDelete' => $canDelete, 'canRestore' => $canRestore];
+                }),
             'filters' => ['search' => $search, 'view' => $view],
             'canCreate' => $actor->can('create', VendorPurchaseOrder::class),
             'canManageDeleted' => $lifecycle->enabled(),

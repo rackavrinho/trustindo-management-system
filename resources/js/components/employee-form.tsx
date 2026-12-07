@@ -39,9 +39,11 @@ export type Employee = {
     can_update?: boolean;
     can_reset_password?: boolean;
     can_deactivate?: boolean;
+    can_reactivate?: boolean;
     can_delete_account?: boolean;
     can_restore_account?: boolean;
     restoration_review_required?: boolean;
+    restoration_access_issues?: string[];
     module_access_configured: boolean;
     module_access: string[];
     department_access: number[];
@@ -118,7 +120,11 @@ export default function EmployeeForm({
     };
 
     return (
-        <form className="panel space-y-5 p-5" onSubmit={submit}>
+        <form
+            id="employee-access-form"
+            className="panel space-y-5 p-5"
+            onSubmit={submit}
+        >
             <div>
                 <h2 className="section-title">
                     {employee ? 'Ubah pengguna' : 'Tambah pengguna'}
@@ -462,8 +468,10 @@ export default function EmployeeForm({
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                         {modules.map((module) => {
                             const automatic = isSuperAdmin && module.available;
+                            const alwaysOn = module.key === 'dashboard';
                             const checked =
                                 automatic ||
+                                alwaysOn ||
                                 form.data.module_access.includes(module.key);
                             return (
                                 <label
@@ -474,7 +482,9 @@ export default function EmployeeForm({
                                         type="checkbox"
                                         checked={checked}
                                         disabled={
-                                            !module.available || automatic
+                                            !module.available ||
+                                            automatic ||
+                                            alwaysOn
                                         }
                                         onChange={(event) => {
                                             const next = event.target.checked

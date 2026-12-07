@@ -30,7 +30,7 @@ test('users can authenticate using the login screen', function () {
     $response->assertRedirect(route('dashboard', absolute: false));
 });
 
-test('users without dashboard or module grants are sent to the safe home page after login', function () {
+test('active business users land on Dashboard even without a Dashboard module grant', function () {
     $user = User::factory()->create([
         'is_active' => true,
         'email_verified_at' => now(),
@@ -42,10 +42,10 @@ test('users without dashboard or module grants are sent to the safe home page af
     $this->post(route('login.store'), [
         'email' => $user->email,
         'password' => 'password',
-    ])->assertRedirect(route('home', absolute: false));
+    ])->assertRedirect(route('dashboard', absolute: false));
 });
 
-test('Admin without Dashboard access is redirected to the first authorized module', function () {
+test('Admin lands on Dashboard without changing its department-scoped module access', function () {
     $department = Department::query()->create(['code' => 'SALES', 'name' => 'Sales', 'is_active' => true]);
     $role = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
     $permission = Permission::query()->create(['name' => 'View Customers', 'slug' => 'customers.view', 'module' => 'customers']);
@@ -58,7 +58,7 @@ test('Admin without Dashboard access is redirected to the first authorized modul
     $this->post(route('login.store'), [
         'email' => $user->email,
         'password' => 'password',
-    ])->assertRedirect(route('sales.customers.index', absolute: false));
+    ])->assertRedirect(route('dashboard', absolute: false));
 });
 
 test('users with two factor enabled are redirected to two factor challenge', function () {

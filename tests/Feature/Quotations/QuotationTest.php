@@ -98,6 +98,93 @@ function tradingSourcePermissions(): array
     return ['trading_calculations.view', 'trading_calculations.create'];
 }
 
+function quotationDraft(User $creator, Customer $customer): Quotation
+{
+    $source = quotationTruckingSource($customer, $creator);
+
+    return Quotation::query()->create([
+        'quotation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'trucking_calculation_id' => $source->id,
+        'created_by' => $creator->id,
+        'status' => 'draft',
+        'currency' => 'IDR',
+        'title' => 'Shared quotation',
+        'customer_snapshot' => ['name' => $customer->name],
+        'source_snapshot' => ['type' => 'trucking', 'calculation_uuid' => 'internal-source-uuid', 'cost_breakdown' => ['capital' => 100]],
+        'price_snapshot' => ['margin' => 50],
+        'total_amount' => '150.00',
+    ]);
+}
+
+it('shares quotation read access only within a validated Sales department and hides internal snapshots', function () {
+    $creator = quotationUser(array_merge(quotationPermissions(), quotationReleasePermissions()), 'SALES');
+    $quotation = quotationDraft($creator, quotationCustomer('Shared Customer'));
+    $sameDepartmentReader = quotationUser(array_merge(quotationPermissions(), quotationReleasePermissions(), ['quotations.delete', 'quotations.restore']), 'SALES');
+    config(['business_data_lifecycle.enabled' => true]);
+
+    $this->actingAs($sameDepartmentReader)->get(route('sales.quotations.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('quotations.data', 1)
+            ->where('quotations.data.0.customer', 'Shared Customer')
+            ->missing('quotations.data.0.source_calculation_uuid')
+            ->missing('quotations.data.0.created_by'));
+
+    $this->actingAs($sameDepartmentReader)->get(route('sales.quotations.show', $quotation))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('quotation.sensitive_details', false)
+            ->where('quotation.customer', 'Shared Customer')
+            ->missing('quotation.source_calculation_uuid')
+            ->missing('quotation.source_snapshot')
+            ->missing('quotation.price_snapshot')
+            ->where('canRelease', false));
+    $source = TruckingCalculation::query()->where('created_by', $creator->id)->firstOrFail();
+    $this->actingAs($sameDepartmentReader)->get(route('sales.trucking.show', $source))->assertForbidden();
+    $this->actingAs($sameDepartmentReader)->get(route('sales.quotations.index', ['search' => 'internal-source-uuid']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('quotations.data', 0));
+
+    $this->actingAs($sameDepartmentReader)->post(route('sales.quotations.release', $quotation))->assertForbidden();
+    expect($sameDepartmentReader->can('update', $quotation))->toBeFalse()
+        ->and($sameDepartmentReader->can('delete', $quotation))->toBeFalse()
+        ->and($sameDepartmentReader->can('restore', $quotation))->toBeFalse();
+
+    $outsideDepartment = quotationUser(array_merge(quotationPermissions(), quotationReleasePermissions()), 'OPS');
+    $this->actingAs($outsideDepartment)->get(route('sales.quotations.index'))->assertForbidden();
+    $this->actingAs($outsideDepartment)->get(route('sales.quotations.show', $quotation))->assertForbidden();
+});
+
+it('does not share a quotation when its creator has no validated active Sales department', function () {
+    $unassignedCreator = quotationUser(array_merge(quotationPermissions(), quotationReleasePermissions()));
+    $quotation = quotationDraft($unassignedCreator, quotationCustomer('Unassigned Customer'));
+    $salesReader = quotationUser(quotationPermissions(), 'SALES');
+
+    $this->actingAs($salesReader)->get(route('sales.quotations.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('quotations.data', 0));
+    $this->actingAs($salesReader)->get(route('sales.quotations.show', $quotation))->assertForbidden();
+});
+
+it('keeps Admin quotation visibility inside validated Sales creator records', function () {
+    $unassignedCreator = quotationUser(array_merge(quotationPermissions(), quotationReleasePermissions()));
+    $unassigned = quotationDraft($unassignedCreator, quotationCustomer('Unassigned Admin Customer'));
+    $salesCreator = quotationUser(quotationPermissions(), 'SALES');
+    $salesQuotation = quotationDraft($salesCreator, quotationCustomer('Assigned Admin Customer'));
+
+    $sales = Department::query()->where('code', 'SALES')->firstOrFail();
+    $admin = User::factory()->create(['is_active' => true]);
+    $admin->roles()->attach(Role::query()->where('slug', 'admin')->firstOrFail()->id);
+    $admin->configureModuleAccess(['sales']);
+    $admin->departmentAccessScopes()->sync([$sales->id]);
+
+    $this->actingAs($admin)->get(route('sales.quotations.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('quotations.data', 1)
+            ->where('quotations.data.0.customer', 'Assigned Admin Customer'));
+    $this->actingAs($admin)->get(route('sales.quotations.show', $unassigned))->assertForbidden();
+    $this->actingAs($admin)->get(route('sales.quotations.show', $salesQuotation))->assertOk();
+});
+
 function truckingSourcePermissions(): array
 {
     return ['trucking_calculations.view', 'trucking_calculations.create'];
