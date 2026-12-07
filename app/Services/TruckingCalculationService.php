@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
 use App\Models\TruckingCalculation;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -26,6 +27,9 @@ class TruckingCalculationService
                 Gate::forUser($actor)->authorize('view', $source);
             }
             $departmentId = $this->departmentOwnership->resolveCalculationForCreate($actor, $input, $source);
+            if (! $source instanceof TruckingCalculation && ! empty($input['customer_id'])) {
+                Customer::query()->whereKey((int) $input['customer_id'])->lockForUpdate()->firstOrFail();
+            }
 
             $markupPercent = $this->decimalToScaled((string) config('trucking.markup_percent', '50.0000'), 4);
             // NUMERIC(7,4) stores at most 999.9999 percent.

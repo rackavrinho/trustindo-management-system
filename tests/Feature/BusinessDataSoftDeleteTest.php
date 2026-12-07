@@ -10,6 +10,7 @@ use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\Role;
 use App\Models\Supplier;
+use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
 use App\Models\VendorPurchaseOrder;
@@ -67,6 +68,47 @@ function businessLifecycleQuotation(): Quotation
         'price_snapshot' => ['selling_price' => '150000.00'],
         'total_amount' => '150000.00',
     ]);
+}
+
+function businessLifecycleTruckingCalculation(array $overrides = []): TruckingCalculation
+{
+    $creator = User::factory()->create(['is_active' => true]);
+
+    return TruckingCalculation::query()->create(array_merge([
+        'calculation_uuid' => (string) Str::uuid(),
+        'created_by' => $creator->id,
+        'status' => 'calculated',
+        'currency' => 'IDR',
+        'vehicle_unit' => 'CDD 6 Roda',
+        'input_snapshot' => ['vehicle_unit' => 'CDD 6 Roda'],
+        'cost_breakdown_snapshot' => ['items' => []],
+        'result_snapshot' => ['selling_price' => '150000.00'],
+        'total_capital' => '100000.00',
+        'markup_percent' => '50.0000',
+        'markup_amount' => '50000.00',
+        'selling_price' => '150000.00',
+    ], $overrides));
+}
+
+function businessLifecycleTradingCalculation(array $overrides = []): TradingCalculation
+{
+    $creator = User::factory()->create(['is_active' => true]);
+
+    return TradingCalculation::query()->create(array_merge([
+        'calculation_uuid' => (string) Str::uuid(),
+        'created_by' => $creator->id,
+        'transaction_name' => 'Lifecycle Trading',
+        'status' => 'draft',
+        'currency' => 'IDR',
+        'input_snapshot' => ['items' => []],
+        'items_snapshot' => ['items' => []],
+        'costs_snapshot' => ['additional_costs' => []],
+        'result_snapshot' => ['selling_price' => '100.00'],
+        'total_capital' => '80.00',
+        'markup_percent' => '25.0000',
+        'markup_amount' => '20.00',
+        'selling_price' => '100.00',
+    ], $overrides));
 }
 
 /** @param list<string> $modules @param list<string> $permissions */
@@ -283,4 +325,125 @@ it('soft deletes and restores Purchasing drafts when no downstream records exist
         ->assertInertia(fn ($page) => $page->where('purchaseOrders.data.0.canRestore', true));
     $this->actingAs($actor)->post(route('business-data.restore', ['type' => 'vendor-po', 'record' => $purchaseOrder->id]))->assertRedirect();
     expect(VendorPurchaseOrder::query()->findOrFail($purchaseOrder->id)->trashed())->toBeFalse();
+});
+
+it('soft deletes and restores unused customers, suppliers, fleet units, and calculations with audit history', function (): void {
+    $actor = businessLifecycleActor([
+        'customers.view', 'customers.delete', 'customers.restore',
+        'suppliers.view', 'suppliers.delete', 'suppliers.restore',
+        'fleet_units.view', 'fleet_units.delete', 'fleet_units.restore',
+        'trucking_calculations.view', 'trucking_calculations.delete', 'trucking_calculations.restore',
+        'trading_calculations.view', 'trading_calculations.delete', 'trading_calculations.restore',
+    ]);
+    $records = [
+        'customer' => Customer::query()->create(['name' => 'Unused Lifecycle Customer']),
+        'supplier' => Supplier::query()->create(['name' => 'Unused Lifecycle Supplier', 'created_by' => $actor->id]),
+        'fleet-unit' => FleetUnit::query()->create(['unit_code' => 'UNUSED-1', 'license_plate' => 'UNUSED 1', 'created_by' => $actor->id]),
+        'trucking-calculation' => businessLifecycleTruckingCalculation(),
+        'trading-calculation' => businessLifecycleTradingCalculation(),
+    ];
+
+    foreach ($records as $type => $record) {
+        $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => $type, 'record' => $record->id]))->assertRedirect();
+        expect($record::withTrashed()->findOrFail($record->id)->trashed())->toBeTrue();
+    }
+
+    $this->actingAs($actor)->get(route('sales.customers.index', ['view' => 'deleted']))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('customers.total', 1));
+    $this->actingAs($actor)->get(route('purchasing.suppliers.index', ['view' => 'deleted']))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('suppliers.total', 1));
+    $this->actingAs($actor)->get(route('operational.fleet-units.index', ['view' => 'deleted']))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('units.total', 1));
+    $this->actingAs($actor)->get(route('sales.trucking.index', ['view' => 'deleted']))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('calculations.total', 1));
+    $this->actingAs($actor)->get(route('sales.trading.index', ['view' => 'deleted']))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('calculations.total', 1));
+
+    foreach ($records as $type => $record) {
+        $this->actingAs($actor)->post(route('business-data.restore', ['type' => $type, 'record' => $record->id]))->assertRedirect();
+        expect($record::query()->findOrFail($record->id)->trashed())->toBeFalse();
+    }
+
+    expect(AuditLog::query()->whereIn('action', ['business_data.soft_deleted', 'business_data.restored'])->count())->toBe(10);
+});
+
+it('blocks deleting referenced master data and calculations used in quotation or recalculation history', function (): void {
+    $actor = businessLifecycleActor([
+        'customers.view', 'customers.delete', 'customers.restore',
+        'suppliers.view', 'suppliers.delete', 'suppliers.restore',
+        'fleet_units.view', 'fleet_units.delete', 'fleet_units.restore',
+        'trucking_calculations.view', 'trucking_calculations.delete', 'trucking_calculations.restore',
+        'trading_calculations.view', 'trading_calculations.delete', 'trading_calculations.restore',
+    ]);
+
+    $customer = Customer::query()->create(['name' => 'Referenced Lifecycle Customer']);
+    $customerCalculation = businessLifecycleTruckingCalculation(['customer_id' => $customer->id]);
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'customer', 'record' => $customer->id]))->assertForbidden();
+
+    $supplier = Supplier::query()->create(['name' => 'Referenced Lifecycle Supplier', 'created_by' => $actor->id]);
+    $purchasing = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    VendorQuotation::query()->create([
+        'quotation_uuid' => (string) Str::uuid(), 'supplier_id' => $supplier->id,
+        'supplier_name_snapshot' => $supplier->name, 'quotation_date' => today(), 'currency' => 'IDR',
+        'amount' => '100.00', 'created_by' => $actor->id, 'department_id' => $purchasing->id,
+        'creator_name_snapshot' => $actor->name, 'department_name_snapshot' => $purchasing->name,
+        'department_code_snapshot' => $purchasing->code, 'status' => 'draft',
+    ]);
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'supplier', 'record' => $supplier->id]))->assertForbidden();
+
+    $fleetUnit = FleetUnit::query()->create(['unit_code' => 'USED-1', 'license_plate' => 'USED 1', 'created_by' => $actor->id]);
+    $scheduleCustomer = Customer::query()->create(['name' => 'Schedule Customer']);
+    OperationalSchedule::query()->create([
+        'schedule_reference' => 'SCH-USED-FLEET', 'scheduled_at' => now(), 'customer_id' => $scheduleCustomer->id,
+        'fleet_unit_id' => $fleetUnit->id, 'driver_name' => 'Synthetic Driver', 'route_description' => 'Synthetic route',
+        'status' => 'draft', 'created_by' => $actor->id,
+    ]);
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'fleet-unit', 'record' => $fleetUnit->id]))->assertForbidden();
+
+    $quotation = businessLifecycleQuotation();
+    $source = TruckingCalculation::query()->findOrFail($quotation->trucking_calculation_id);
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'trucking-calculation', 'record' => $source->id]))->assertForbidden();
+
+    $tradingCustomer = Customer::query()->create(['name' => 'Trading Quotation Customer']);
+    $tradingSource = businessLifecycleTradingCalculation(['customer_id' => $tradingCustomer->id]);
+    Quotation::query()->create([
+        'quotation_uuid' => (string) Str::uuid(), 'customer_id' => $tradingCustomer->id,
+        'trading_calculation_id' => $tradingSource->id, 'created_by' => $actor->id,
+        'status' => 'draft', 'currency' => 'IDR', 'title' => 'Trading Lifecycle Reference',
+        'customer_snapshot' => ['name' => $tradingCustomer->name],
+        'source_snapshot' => ['calculation_uuid' => $tradingSource->calculation_uuid],
+        'price_snapshot' => ['selling_price' => '100.00'], 'total_amount' => '100.00',
+    ]);
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'trading-calculation', 'record' => $tradingSource->id]))->assertForbidden();
+
+    $parent = businessLifecycleTruckingCalculation();
+    $child = businessLifecycleTruckingCalculation(['recalculated_from_id' => $parent->id]);
+    $this->actingAs($actor)->delete(route('business-data.destroy', ['type' => 'trucking-calculation', 'record' => $parent->id]))->assertForbidden();
+    expect($customerCalculation->fresh()->trashed())->toBeFalse()
+        ->and($source->fresh()->trashed())->toBeFalse()
+        ->and($tradingSource->fresh()->trashed())->toBeFalse()
+        ->and($child->fresh()->trashed())->toBeFalse();
+});
+
+it('keeps User lifecycle access denied and enforces Admin calculation Department scope', function (): void {
+    $sales = Department::query()->firstOrCreate(['code' => 'SALES'], ['name' => 'Sales & Marketing', 'is_active' => true]);
+    $other = Department::query()->create(['code' => 'SALES-OTHER', 'name' => 'Other Sales', 'is_active' => true]);
+    $admin = businessLifecycleAdmin(['sales'], [$sales->id], [
+        'trucking_calculations.view', 'trucking_calculations.delete', 'trucking_calculations.restore',
+    ]);
+    $outOfScope = businessLifecycleTruckingCalculation(['department_id' => $other->id]);
+    $this->actingAs($admin)->delete(route('business-data.destroy', ['type' => 'trucking-calculation', 'record' => $outOfScope->id]))->assertForbidden();
+    $this->actingAs($admin)->get(route('sales.trucking.index', ['view' => 'deleted']))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('calculations.total', 0));
+
+    $position = $sales->positions()->create(['name' => 'Lifecycle User', 'code' => 'LIFE-'.Str::upper(Str::random(8)), 'is_active' => true]);
+    $userRole = Role::query()->where('slug', 'user')->firstOrFail();
+    $userRole->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', ['customers.view', 'customers.delete', 'customers.restore'])->pluck('id'));
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => $position->id]);
+    $user->roles()->attach($userRole->id);
+    $user->configureModuleAccess(['sales']);
+    $customer = Customer::query()->create(['name' => 'User Protected Customer']);
+    $this->actingAs($user)->delete(route('business-data.destroy', ['type' => 'customer', 'record' => $customer->id]))->assertForbidden();
+    $this->actingAs($user)->get(route('sales.customers.index', ['view' => 'deleted']))->assertForbidden();
+    expect($customer->fresh()->trashed())->toBeFalse();
 });

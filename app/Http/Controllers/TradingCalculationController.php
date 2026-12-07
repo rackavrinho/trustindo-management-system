@@ -6,6 +6,7 @@ use App\Http\Requests\Trading\StoreTradingCalculationRequest;
 use App\Models\Quotation;
 use App\Models\TradingCalculation;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\CustomerAuthorization;
 use App\Services\QuotationDepartmentOwnership;
 use App\Services\TradingCalculationAuthorization;
@@ -18,16 +19,26 @@ use Inertia\Response;
 
 class TradingCalculationController extends Controller
 {
-    public function index(Request $request, TradingCalculationAuthorization $authorization): Response
+    public function index(Request $request, TradingCalculationAuthorization $authorization, BusinessDraftDataLifecycle $lifecycle): Response
     {
         Gate::authorize('viewAny', TradingCalculation::class);
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'string', 'in:draft,ready_for_review,approved,revision_required'],
+            'view' => ['nullable', 'in:active,deleted'],
         ]);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
         $search = trim((string) ($validated['search'] ?? ''));
+        $view = $validated['view'] ?? 'active';
+        $canManageDeleted = $lifecycle->canViewDeleted($actor, 'trading-calculation');
+        abort_if($view === 'deleted' && ! $canManageDeleted, 403);
 
-        $calculations = $authorization->visibleQuery($request->user())
+        $query = $authorization->visibleQuery($actor);
+        if ($view === 'deleted') {
+            $query->withTrashed()->onlyTrashed();
+        }
+        $calculations = $query
             ->with(['customer:id,name', 'creator:id,name'])
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
@@ -37,12 +48,16 @@ class TradingCalculationController extends Controller
             })
             ->when(isset($validated['status']), fn ($query) => $query->where('status', $validated['status']))
             ->latest('id')->paginate(15)->withQueryString()
-            ->through(fn (TradingCalculation $item) => $this->summary($item));
+            ->through(fn (TradingCalculation $item) => $this->summary($item) + [
+                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $item),
+                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $item),
+            ]);
 
         return Inertia::render('sales/trading/index', [
             'calculations' => $calculations,
             'canCreate' => $request->user()?->can('create', TradingCalculation::class) ?? false,
-            'filters' => ['search' => $search, 'status' => $validated['status'] ?? null],
+            'filters' => ['search' => $search, 'status' => $validated['status'] ?? null, 'view' => $view],
+            'canManageDeleted' => $canManageDeleted,
             'quotation_contract' => [
                 'calculation_uuid' => 'stable snapshot identifier',
                 'currency' => 'IDR',

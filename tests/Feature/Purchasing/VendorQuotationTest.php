@@ -205,7 +205,11 @@ it('keeps supplier snapshot stable and restricts supplier deletion while allowin
     $this->actingAs($actor)->post(route('purchasing.vendor-quotations.store'), vendorQuotationPayload($supplier))->assertRedirect();
     $supplier->update(['name' => 'Nama Baru']);
     expect(VendorQuotation::query()->where('supplier_id', $supplier->id)->where('supplier_name_snapshot', 'Nama Awal')->count())->toBe(2);
-    expect(fn () => $supplier->delete())->toThrow(QueryException::class);
+    $administrator = vendorQuotationActor(['suppliers.view', 'suppliers.delete'], superAdmin: true);
+    $this->actingAs($administrator)
+        ->delete(route('business-data.destroy', ['type' => 'supplier', 'record' => $supplier->id]))
+        ->assertForbidden();
+    expect(Supplier::query()->find($supplier->id))->not->toBeNull();
 });
 
 it('enforces draft and positive amount database constraints', function () {

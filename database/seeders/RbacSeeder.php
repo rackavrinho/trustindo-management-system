@@ -96,6 +96,18 @@ class RbacSeeder extends Seeder
                     'description' => 'Menambahkan customer baru',
                 ],
                 [
+                    'name' => 'Delete Unused Customers',
+                    'slug' => 'customers.delete',
+                    'module' => 'customers',
+                    'description' => 'Menghapus sementara customer tanpa referensi transaksi',
+                ],
+                [
+                    'name' => 'Restore Customers',
+                    'slug' => 'customers.restore',
+                    'module' => 'customers',
+                    'description' => 'Memulihkan customer yang dihapus sementara',
+                ],
+                [
                     'name' => 'View Suppliers & Vendors',
                     'slug' => 'suppliers.view',
                     'module' => 'suppliers',
@@ -106,6 +118,18 @@ class RbacSeeder extends Seeder
                     'slug' => 'suppliers.create',
                     'module' => 'suppliers',
                     'description' => 'Menambahkan Supplier/Vendor pada master Purchasing',
+                ],
+                [
+                    'name' => 'Delete Unused Suppliers & Vendors',
+                    'slug' => 'suppliers.delete',
+                    'module' => 'suppliers',
+                    'description' => 'Menghapus sementara Supplier tanpa referensi transaksi',
+                ],
+                [
+                    'name' => 'Restore Suppliers & Vendors',
+                    'slug' => 'suppliers.restore',
+                    'module' => 'suppliers',
+                    'description' => 'Memulihkan Supplier yang dihapus sementara',
                 ],
                 [
                     'name' => 'View Vendor Quotations',
@@ -144,6 +168,18 @@ class RbacSeeder extends Seeder
                     'description' => 'Membuat dan menghitung ulang snapshot trucking',
                 ],
                 [
+                    'name' => 'Delete Unused Trucking Calculations',
+                    'slug' => 'trucking_calculations.delete',
+                    'module' => 'trucking_calculations',
+                    'description' => 'Menghapus sementara kalkulasi trucking yang tidak digunakan transaksi',
+                ],
+                [
+                    'name' => 'Restore Trucking Calculations',
+                    'slug' => 'trucking_calculations.restore',
+                    'module' => 'trucking_calculations',
+                    'description' => 'Memulihkan kalkulasi trucking yang dihapus sementara',
+                ],
+                [
                     'name' => 'View Trading Calculations',
                     'slug' => 'trading_calculations.view',
                     'module' => 'trading_calculations',
@@ -154,6 +190,18 @@ class RbacSeeder extends Seeder
                     'slug' => 'trading_calculations.create',
                     'module' => 'trading_calculations',
                     'description' => 'Membuat dan menghitung ulang snapshot trading',
+                ],
+                [
+                    'name' => 'Delete Unused Trading Calculations',
+                    'slug' => 'trading_calculations.delete',
+                    'module' => 'trading_calculations',
+                    'description' => 'Menghapus sementara kalkulasi trading yang tidak digunakan transaksi',
+                ],
+                [
+                    'name' => 'Restore Trading Calculations',
+                    'slug' => 'trading_calculations.restore',
+                    'module' => 'trading_calculations',
+                    'description' => 'Memulihkan kalkulasi trading yang dihapus sementara',
                 ],
                 [
                     'name' => 'View Quotations',
@@ -418,6 +466,18 @@ class RbacSeeder extends Seeder
                     'slug' => 'fleet_units.create',
                     'module' => 'fleet_units',
                     'description' => 'Mencatat Unit Armada pada Operasional',
+                ],
+                [
+                    'name' => 'Delete Unused Fleet Units',
+                    'slug' => 'fleet_units.delete',
+                    'module' => 'fleet_units',
+                    'description' => 'Menghapus sementara unit yang belum memiliki Schedule',
+                ],
+                [
+                    'name' => 'Restore Fleet Units',
+                    'slug' => 'fleet_units.restore',
+                    'module' => 'fleet_units',
+                    'description' => 'Memulihkan unit armada yang dihapus sementara',
                 ],
                 [
                     'name' => 'View Operational Schedules',
@@ -770,6 +830,13 @@ class RbacSeeder extends Seeder
                 'company_assets.deactivate',
                 'company_assets.reactivate',
             ];
+            $controlledDeletePermissionSlugs = [
+                'customers.delete', 'customers.restore',
+                'suppliers.delete', 'suppliers.restore',
+                'fleet_units.delete', 'fleet_units.restore',
+                'trucking_calculations.delete', 'trucking_calculations.restore',
+                'trading_calculations.delete', 'trading_calculations.restore',
+            ];
 
             foreach ($permissions as $data) {
                 $permission = Permission::updateOrCreate(
@@ -778,13 +845,15 @@ class RbacSeeder extends Seeder
                 );
                 $permissionIdsBySlug[$data['slug']] = $permission->id;
 
-                if (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations', 'hr_ga', 'qms'], true)
+                if (! in_array($data['slug'], $controlledDeletePermissionSlugs, true)
+                    && (! in_array($data['module'], ['trading_calculations', 'quotations', 'customer_pos', 'delivery_notes', 'service_completions', 'customer_invoices', 'accounting', 'purchase_requests', 'payment_requests', 'accounting_accounts', 'vendor_invoices', 'reconciliation', 'suppliers', 'vendor_quotations', 'purchasing', 'vendor_purchase_orders', 'goods_receipts', 'fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations', 'hr_ga', 'qms'], true)
                     || in_array($data['slug'], $superAdminSalesPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminAccountingPermissionSlugs, true)
                     || in_array($data['slug'], $superAdminPurchasingPermissionSlugs, true)
-                    || in_array($data['slug'], $superAdminOperationalPermissionSlugs, true)) {
+                    || in_array($data['slug'], $superAdminOperationalPermissionSlugs, true))) {
                     $superAdminDefaultPermissionIds[] = $permission->id;
-                } elseif (in_array($data['slug'], $superAdminHrgaPermissionSlugs, true)) {
+                } elseif (! in_array($data['slug'], $controlledDeletePermissionSlugs, true)
+                    && in_array($data['slug'], $superAdminHrgaPermissionSlugs, true)) {
                     $superAdminDefaultPermissionIds[] = $permission->id;
                 }
             }

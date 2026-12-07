@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate, formatMoney, statusLabel } from '@/lib/sales-format';
 import { FilterSheet } from '@/components/filter-sheet';
+import { BusinessDataLifecycleAction } from '@/components/business-data-lifecycle-action';
 
 type Calculation = {
     id: number;
@@ -17,12 +18,19 @@ type Calculation = {
     total_capital: string;
     selling_price: string;
     created_at: string;
+    canDelete: boolean;
+    canRestore: boolean;
 };
 type Props = {
     calculations: Paginated<Calculation>;
-    filters: { search: string; status: string | null };
+    filters: {
+        search: string;
+        status: string | null;
+        view: 'active' | 'deleted';
+    };
     statuses: Record<string, string>;
     canCreate: boolean;
+    canManageDeleted: boolean;
 };
 
 export default function TradingIndex({
@@ -30,6 +38,7 @@ export default function TradingIndex({
     filters,
     statuses,
     canCreate,
+    canManageDeleted,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const [status, setStatus] = useState(filters.status ?? '');
@@ -37,7 +46,11 @@ export default function TradingIndex({
         event.preventDefault();
         router.get(
             '/sales/trading',
-            { search: search || undefined, status: status || undefined },
+            {
+                search: search || undefined,
+                status: status || undefined,
+                view: filters.view,
+            },
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
@@ -57,6 +70,26 @@ export default function TradingIndex({
                 title="Kalkulator Trading"
                 description="Kalkulasi item dan biaya tambahan dengan status yang ditampilkan sesuai snapshot."
             />
+            {canManageDeleted && (
+                <div className="flex gap-2">
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'active' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/sales/trading?view=active">Aktif</Link>
+                    </Button>
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'deleted' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/sales/trading?view=deleted">Terhapus</Link>
+                    </Button>
+                </div>
+            )}
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
                     <FilterSheet
@@ -138,6 +171,7 @@ export default function TradingIndex({
                                     <th className="p-3">Modal</th>
                                     <th className="p-3">Harga Jual</th>
                                     <th className="p-3">Tanggal</th>
+                                    <th className="p-3">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -147,12 +181,18 @@ export default function TradingIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/sales/trading/${row.id}`}
-                                            >
-                                                {row.transaction_name}
-                                            </Link>
+                                            {filters.view === 'active' ? (
+                                                <Link
+                                                    className="font-semibold text-primary hover:underline"
+                                                    href={`/sales/trading/${row.id}`}
+                                                >
+                                                    {row.transaction_name}
+                                                </Link>
+                                            ) : (
+                                                <span className="font-semibold">
+                                                    {row.transaction_name}
+                                                </span>
+                                            )}
                                             <div className="text-xs text-muted-foreground">
                                                 {row.calculation_uuid.slice(
                                                     0,
@@ -183,6 +223,22 @@ export default function TradingIndex({
                                         </td>
                                         <td className="p-3">
                                             {formatDate(row.created_at)}
+                                        </td>
+                                        <td className="p-3">
+                                            {(row.canDelete ||
+                                                row.canRestore) && (
+                                                <BusinessDataLifecycleAction
+                                                    type="trading-calculation"
+                                                    id={row.id}
+                                                    identifier={
+                                                        row.calculation_uuid
+                                                    }
+                                                    deleted={
+                                                        filters.view ===
+                                                        'deleted'
+                                                    }
+                                                />
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

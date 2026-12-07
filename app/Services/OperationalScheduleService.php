@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
 use App\Models\FleetUnit;
 use App\Models\OperationalSchedule;
 use App\Models\Quotation;
@@ -33,7 +34,8 @@ class OperationalScheduleService
             DB::statement("SET LOCAL TIME ZONE 'UTC'");
 
             $customerId = (int) $data['customer_id'];
-            if (! $this->authorization->customerReferenceQuery($actor)->whereKey($customerId)->exists()) {
+            $customer = Customer::query()->whereKey($customerId)->lockForUpdate()->first();
+            if (! $customer instanceof Customer || ! $this->authorization->customerReferenceQuery($actor)->whereKey($customerId)->exists()) {
                 throw ValidationException::withMessages(['customer_id' => 'Customer tidak tersedia untuk Schedule ini.']);
             }
 
@@ -51,7 +53,7 @@ class OperationalScheduleService
                 }
             }
 
-            $fleetUnit = FleetUnit::query()->find((int) $data['fleet_unit_id']);
+            $fleetUnit = FleetUnit::query()->whereKey((int) $data['fleet_unit_id'])->lockForUpdate()->first();
             if (! $fleetUnit instanceof FleetUnit || ! $this->fleetUnitAuthorization->canView($actor, $fleetUnit)) {
                 throw ValidationException::withMessages(['fleet_unit_id' => 'Unit tidak tersedia untuk Schedule ini.']);
             }

@@ -49,10 +49,10 @@ Route::inertia('/', 'welcome')->name('home');
 Route::middleware(['auth', RequireEmailVerificationIfEnabled::class, RequireInitialPasswordChange::class])->group(function () {
     Route::get('qms', [QmsFoundationController::class, 'index'])->name('qms.index');
     Route::delete('/business-data/{type}/{record}', [BusinessDraftDataLifecycleController::class, 'destroy'])
-        ->whereIn('type', ['quotation', 'purchase-request', 'schedule', 'vendor-quotation', 'vendor-po'])->whereNumber('record')
+        ->whereIn('type', ['quotation', 'purchase-request', 'schedule', 'vendor-quotation', 'vendor-po', 'customer', 'supplier', 'fleet-unit', 'trucking-calculation', 'trading-calculation'])->whereNumber('record')
         ->middleware('throttle:10,1')->name('business-data.destroy');
     Route::post('/business-data/{type}/{record}/restore', [BusinessDraftDataLifecycleController::class, 'restore'])
-        ->whereIn('type', ['quotation', 'purchase-request', 'schedule', 'vendor-quotation', 'vendor-po'])->whereNumber('record')
+        ->whereIn('type', ['quotation', 'purchase-request', 'schedule', 'vendor-quotation', 'vendor-po', 'customer', 'supplier', 'fleet-unit', 'trucking-calculation', 'trading-calculation'])->whereNumber('record')
         ->middleware('throttle:10,1')->name('business-data.restore');
     Route::get('/account/initial-password', [InitialPasswordController::class, 'edit'])->name('account.initial-password.edit');
     Route::put('/account/initial-password', [InitialPasswordController::class, 'update'])->middleware('throttle:6,1')->name('account.initial-password.update');

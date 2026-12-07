@@ -12,7 +12,7 @@ class BusinessDraftDataLifecycleController extends Controller
 {
     public function destroy(Request $request, string $type, int $record, BusinessDraftDataLifecycle $lifecycle): RedirectResponse
     {
-        abort_unless(in_array($type, $lifecycle->supportedTypes(), true) && $lifecycle->enabled(), 404);
+        abort_unless(in_array($type, $lifecycle->supportedTypes(), true) && $lifecycle->enabledForType($type), 404);
         $actor = $request->user();
         abort_unless($actor instanceof User, 401);
         $subject = $lifecycle->find($type, $record);
@@ -24,7 +24,7 @@ class BusinessDraftDataLifecycleController extends Controller
 
     public function restore(Request $request, string $type, int $record, BusinessDraftDataLifecycle $lifecycle): RedirectResponse
     {
-        abort_unless(in_array($type, $lifecycle->supportedTypes(), true) && $lifecycle->enabled(), 404);
+        abort_unless(in_array($type, $lifecycle->supportedTypes(), true) && $lifecycle->enabledForType($type), 404);
         $actor = $request->user();
         abort_unless($actor instanceof User, 401);
         $subject = $lifecycle->find($type, $record, withTrashed: true);

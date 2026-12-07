@@ -18,7 +18,12 @@ type Props = {
         | 'purchase-request'
         | 'schedule'
         | 'vendor-quotation'
-        | 'vendor-po';
+        | 'vendor-po'
+        | 'customer'
+        | 'supplier'
+        | 'fleet-unit'
+        | 'trucking-calculation'
+        | 'trading-calculation';
     id: number;
     identifier: string;
     deleted: boolean;
@@ -38,6 +43,11 @@ export function BusinessDataLifecycleAction({
         schedule: 'Schedule',
         'vendor-quotation': 'Quotation Vendor',
         'vendor-po': 'Vendor Purchase Order',
+        customer: 'Customer',
+        supplier: 'Supplier/Vendor',
+        'fleet-unit': 'Fleet Unit',
+        'trucking-calculation': 'Kalkulasi Trucking',
+        'trading-calculation': 'Kalkulasi Trading',
     }[type];
     const consequence = deleted
         ? 'Data akan dikembalikan ke daftar aktif setelah validasi integritas.'

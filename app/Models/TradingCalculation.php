@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Concerns\UsesSoftDeletesWhenColumnExists;
+use App\Contracts\BusinessSoftDeletable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,8 +13,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'input_snapshot', 'items_snapshot', 'costs_snapshot', 'result_snapshot', 'total_capital', 'markup_percent',
     'markup_amount', 'selling_price',
 ])]
-class TradingCalculation extends Model
+class TradingCalculation extends Model implements BusinessSoftDeletable
 {
+    use UsesSoftDeletesWhenColumnExists;
+
     protected function casts(): array
     {
         return [

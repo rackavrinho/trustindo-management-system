@@ -6,6 +6,7 @@ use App\Http\Requests\Trucking\StoreTruckingCalculationRequest;
 use App\Models\Quotation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\CustomerAuthorization;
 use App\Services\QuotationDepartmentOwnership;
 use App\Services\TruckingCalculationAuthorization;
@@ -18,12 +19,24 @@ use Inertia\Response;
 
 class TruckingCalculationController extends Controller
 {
-    public function index(Request $request, TruckingCalculationAuthorization $authorization): Response
+    public function index(Request $request, TruckingCalculationAuthorization $authorization, BusinessDraftDataLifecycle $lifecycle): Response
     {
         Gate::authorize('viewAny', TruckingCalculation::class);
-        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
+        $validated = $request->validate([
+            'search' => ['nullable', 'string', 'max:100'],
+            'view' => ['nullable', 'in:active,deleted'],
+        ]);
         $search = trim((string) ($validated['search'] ?? ''));
-        $items = $authorization->visibleQuery($request->user())
+        $view = $validated['view'] ?? 'active';
+        $canManageDeleted = $lifecycle->canViewDeleted($actor, 'trucking-calculation');
+        abort_if($view === 'deleted' && ! $canManageDeleted, 403);
+        $query = $authorization->visibleQuery($actor);
+        if ($view === 'deleted') {
+            $query->withTrashed()->onlyTrashed();
+        }
+        $items = $query
             ->with(['customer:id,name', 'creator:id,name'])
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($query) use ($search): void {
@@ -33,12 +46,16 @@ class TruckingCalculationController extends Controller
                 });
             })
             ->latest('id')->paginate(15)->withQueryString()
-            ->through(fn (TruckingCalculation $item) => $this->summary($item));
+            ->through(fn (TruckingCalculation $item) => $this->summary($item) + [
+                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $item),
+                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $item),
+            ]);
 
         return Inertia::render('sales/trucking/index', [
             'calculations' => $items,
-            'filters' => ['search' => $search],
+            'filters' => ['search' => $search, 'view' => $view],
             'canCreate' => $request->user()?->can('create', TruckingCalculation::class) ?? false,
+            'canManageDeleted' => $canManageDeleted,
             'quotation_contract' => [
                 'calculation_uuid' => 'stable snapshot identifier',
                 'currency' => 'IDR',

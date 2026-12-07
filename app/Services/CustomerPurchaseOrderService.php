@@ -25,7 +25,7 @@ class CustomerPurchaseOrderService
         Gate::forUser($actor)->authorize('create', CustomerPurchaseOrder::class);
 
         return DB::transaction(function () use ($data, $actor, $request): CustomerPurchaseOrder {
-            $customer = Customer::query()->findOrFail((int) $data['customer_id']);
+            $customer = Customer::query()->whereKey((int) $data['customer_id'])->lockForUpdate()->firstOrFail();
             if (! $this->customerAuthorization->canView($actor, $customer)) {
                 abort(403);
             }
