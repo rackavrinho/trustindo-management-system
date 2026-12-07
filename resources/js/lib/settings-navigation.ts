@@ -1,6 +1,5 @@
 import {
     Building2,
-    Database,
     FileText,
     Settings2,
     ShieldCheck,
@@ -33,13 +32,6 @@ const settingsCategories = [
         icon: Settings2,
         href: '/settings/integrations',
         permission: 'canViewSettings',
-    },
-    {
-        id: 'database',
-        title: 'Database',
-        description:
-            'Pusat data karyawan, customer, supplier, unit, rekening, dan tarif tol.',
-        icon: Database,
     },
     {
         id: 'templates',

@@ -63,7 +63,7 @@ function getSearchItems(auth: Auth): SearchItem[] {
         {
             id: 'settings-home',
             title: 'Settings',
-            description: 'Buka enam kategori pengaturan.',
+            description: 'Buka lima kategori pengaturan.',
             section: 'Workspace',
             href: '/dashboard?panel=settings',
         },

@@ -74,11 +74,7 @@ test('dashboard opens without business access while its business data remains em
     $this->actingAs($user)->get(route('dashboard'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('items.total', 0)
-            ->where('stats.active', 0)
-            ->where('stats.waiting', 0)
-            ->where('stats.attention', 0)
-            ->where('stats.completed', 0)
-            ->where('stats.completedToday', 0)
+            ->where('summary', [])
+            ->where('activities', [])
             ->where('departments', []));
 });

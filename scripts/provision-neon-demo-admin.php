@@ -21,6 +21,45 @@ if (PHP_SAPI !== 'cli' || ! extension_loaded('pdo_pgsql')) {
     $abort('Run with PHP CLI and pdo_pgsql enabled.');
 }
 
+$makePdoArgs = static function (string $host, int $port, string $database, string $username, string $dbPassword): array {
+    return [
+        'dsn' => "pgsql:host={$host};port={$port};dbname={$database};sslmode=verify-full",
+        'username' => $username,
+        'password' => $dbPassword,
+        'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false],
+    ];
+};
+$makeCapsuleConfig = static function (string $host, int $port, string $database, string $username, string $dbPassword): array {
+    return [
+        'driver' => 'pgsql', 'host' => $host, 'port' => $port, 'database' => $database,
+        'username' => $username, 'password' => $dbPassword, 'charset' => 'utf8', 'prefix' => '',
+        'prefix_indexes' => true, 'search_path' => 'public', 'sslmode' => 'verify-full',
+        'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
+    ];
+};
+
+if (($argv[1] ?? null) === '--self-test-credential-isolation') {
+    $mockDbPassword = 'MOCK_DATABASE_CREDENTIAL_ONLY_9!';
+    $mockAdminPassword = 'MOCK_ADMIN_CREDENTIAL_ONLY_8!';
+    $pdoArgs = $makePdoArgs('ep-mock.ap-southeast-1.aws.neon.tech', 5432, 'neondb', 'neondb_owner', $mockDbPassword);
+    $capsuleConfig = $makeCapsuleConfig('ep-mock.ap-southeast-1.aws.neon.tech', 5432, 'neondb', 'neondb_owner', $mockDbPassword);
+    $mockCapsule = new Capsule;
+    $mockHashManager = new HashManager($mockCapsule->getContainer());
+    $mockAdminHash = $mockHashManager->make($mockAdminPassword);
+
+    if ($pdoArgs['password'] !== $mockDbPassword
+        || $capsuleConfig['password'] !== $mockDbPassword
+        || $pdoArgs['password'] === $mockAdminPassword
+        || $capsuleConfig['password'] === $mockAdminPassword
+        || ! $mockHashManager->check($mockAdminPassword, $mockAdminHash)
+        || password_verify($mockDbPassword, $mockAdminHash)) {
+        $abort('Mock credential-isolation self-test failed.');
+    }
+
+    fwrite(STDOUT, "Credential isolation self-test PASS (mock values only; no database connection).\n");
+    exit(0);
+}
+
 // Fail closed if public registration or Fortify 2FA configuration has drifted.
 $fortifyPath = $root.'/config/fortify.php';
 $fortifySource = file_get_contents($fortifyPath);
@@ -156,45 +195,6 @@ $secret = static function (string $label) use ($abort): string {
 
     return $value === false ? '' : rtrim($value, "\r\n");
 };
-
-$makePdoArgs = static function (string $host, int $port, string $database, string $username, string $dbPassword): array {
-    return [
-        'dsn' => "pgsql:host={$host};port={$port};dbname={$database};sslmode=verify-full",
-        'username' => $username,
-        'password' => $dbPassword,
-        'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false],
-    ];
-};
-$makeCapsuleConfig = static function (string $host, int $port, string $database, string $username, string $dbPassword): array {
-    return [
-        'driver' => 'pgsql', 'host' => $host, 'port' => $port, 'database' => $database,
-        'username' => $username, 'password' => $dbPassword, 'charset' => 'utf8', 'prefix' => '',
-        'prefix_indexes' => true, 'search_path' => 'public', 'sslmode' => 'verify-full',
-        'options' => [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
-    ];
-};
-
-if (($argv[1] ?? null) === '--self-test-credential-isolation') {
-    $mockDbPassword = 'MOCK_DATABASE_CREDENTIAL_ONLY_9!';
-    $mockAdminPassword = 'MOCK_ADMIN_CREDENTIAL_ONLY_8!';
-    $pdoArgs = $makePdoArgs('ep-mock.ap-southeast-1.aws.neon.tech', 5432, 'neondb', 'neondb_owner', $mockDbPassword);
-    $capsuleConfig = $makeCapsuleConfig('ep-mock.ap-southeast-1.aws.neon.tech', 5432, 'neondb', 'neondb_owner', $mockDbPassword);
-    $mockCapsule = new Capsule;
-    $mockHashManager = new HashManager($mockCapsule->getContainer());
-    $mockAdminHash = $mockHashManager->make($mockAdminPassword);
-
-    if ($pdoArgs['password'] !== $mockDbPassword
-        || $capsuleConfig['password'] !== $mockDbPassword
-        || $pdoArgs['password'] === $mockAdminPassword
-        || $capsuleConfig['password'] === $mockAdminPassword
-        || ! $mockHashManager->check($mockAdminPassword, $mockAdminHash)
-        || password_verify($mockDbPassword, $mockAdminHash)) {
-        $abort('Mock credential-isolation self-test failed.');
-    }
-
-    fwrite(STDOUT, "Credential isolation self-test PASS (mock values only; no database connection).\n");
-    exit(0);
-}
 
 $host = strtolower($prompt('Neon PRODUCTION direct hostname (without port): '));
 if ($host === '' || str_contains($host, '://') || str_contains($host, '/') || str_contains($host, '@') || str_contains($host, ':')) {
