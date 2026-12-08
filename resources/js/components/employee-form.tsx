@@ -404,7 +404,7 @@ export default function EmployeeForm({
                             boleh diakses bersama modulnya. Tanpa scope, Admin
                             tidak dapat membuka data bisnis.
                         </p>
-                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                             {departments.map((department) => {
                                 const allowedByModule =
                                     department.module !== null &&
@@ -465,7 +465,7 @@ export default function EmployeeForm({
                         mengikuti permission role. Tanpa pilihan, Admin/User
                         tidak mendapat akses modul.
                     </p>
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
                         {modules.map((module) => {
                             const automatic = isSuperAdmin && module.available;
                             const alwaysOn = module.key === 'dashboard';

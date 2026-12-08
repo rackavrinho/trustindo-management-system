@@ -46,34 +46,96 @@ export function getPageBreadcrumbs(
         return [workspace, page('AI Manager', '/ai')];
     }
 
-    if (pathname.startsWith('/qms/internal-audits')) {
+    const qmsPage = [
+        {
+            base: '/qms/internal-audits',
+            title: 'Internal Audit',
+            detail: 'audit',
+        },
+        {
+            base: '/qms/problem-records',
+            title: 'Problem Record',
+            detail: 'problem record',
+        },
+    ].find(({ base }) => pathname === base || pathname.startsWith(`${base}/`));
+    if (qmsPage) {
         const base = [
             workspace,
-            page('QMS', '/qms/internal-audits'),
-            page('Internal Audit', '/qms/internal-audits'),
+            page('QMS', qmsPage.base),
+            page(qmsPage.title, qmsPage.base),
         ];
-        if (pathname.endsWith('/create'))
+        if (pathname.endsWith('/create')) {
             return [...base, page('Tambah data', pathname)];
-        if (/^\/qms\/internal-audits\/\d+\/edit$/.test(pathname))
-            return [...base, page('Edit audit', pathname)];
-        if (/^\/qms\/internal-audits\/\d+$/.test(pathname))
-            return [...base, page('Detail audit', pathname)];
+        }
+        if (new RegExp(`^${qmsPage.base}/\\d+/edit$`).test(pathname)) {
+            return [...base, page(`Edit ${qmsPage.detail}`, pathname)];
+        }
+        if (new RegExp(`^${qmsPage.base}/\\d+$`).test(pathname)) {
+            return [...base, page(`Detail ${qmsPage.detail}`, pathname)];
+        }
 
         return base;
     }
 
-    if (pathname.startsWith('/qms/problem-records')) {
+    if (pathname === '/hr-ga') {
+        return [workspace, page('HR & GA', pathname)];
+    }
+
+    const hrgaPage = [
+        {
+            base: '/hr-ga/employees',
+            category: 'Administrasi',
+            title: 'Karyawan',
+            detail: data.employee?.name || 'Detail Karyawan',
+        },
+        {
+            base: '/hr-ga/attendance',
+            category: 'Administrasi',
+            title: 'Presensi Karyawan',
+            detail: 'Detail Presensi',
+        },
+        {
+            base: '/hr-ga/leave',
+            category: 'Administrasi',
+            title: 'Cuti',
+            detail: 'Detail Cuti',
+        },
+        {
+            base: '/hr-ga/training',
+            category: 'Pengembangan SDM',
+            title: 'Training Karyawan',
+            detail: 'Detail Training',
+        },
+        {
+            base: '/hr-ga/medical',
+            category: 'Pengembangan SDM',
+            title: 'Medical',
+            detail: 'Detail Medical',
+        },
+        {
+            base: '/hr-ga/company-assets',
+            category: 'General Affairs',
+            title: 'Barang Perusahaan',
+            detail: 'Detail Barang Perusahaan',
+        },
+    ].find(({ base }) => pathname === base || pathname.startsWith(`${base}/`));
+    if (hrgaPage) {
         const base = [
             workspace,
-            page('QMS', '/qms/problem-records'),
-            page('Problem Record', '/qms/problem-records'),
+            page('HR & GA', hrgaPage.base),
+            page(hrgaPage.category, hrgaPage.base),
+            page(hrgaPage.title, hrgaPage.base),
         ];
-        if (pathname.endsWith('/create'))
+        if (pathname.endsWith('/create')) {
             return [...base, page('Tambah data', pathname)];
-        if (/^\/qms\/problem-records\/\d+\/edit$/.test(pathname))
-            return [...base, page('Edit problem record', pathname)];
-        if (/^\/qms\/problem-records\/\d+$/.test(pathname))
-            return [...base, page('Detail problem record', pathname)];
+        }
+        if (/^\/hr-ga\/.+\/\d+\/edit$/.test(pathname)) {
+            return [...base, page(`Edit ${hrgaPage.title}`, pathname)];
+        }
+        if (/^\/hr-ga\/.+\/\d+$/.test(pathname)) {
+            return [...base, page(hrgaPage.detail, pathname)];
+        }
+
         return base;
     }
 

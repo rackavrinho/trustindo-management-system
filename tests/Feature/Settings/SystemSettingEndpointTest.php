@@ -100,7 +100,7 @@ test('staff with both settings permissions still cannot access super admin setti
     ])->assertForbidden();
 
     expect(SystemSetting::query()->count())->toBe(0)
-        ->and(AuditLog::query()->count())->toBe(0);
+        ->and(AuditLog::query()->where('action', 'authorization.denied')->count())->toBe(2);
 });
 
 test('super admin without view permission cannot read system settings', function () {

@@ -141,9 +141,9 @@ export default function Profile(props: Props) {
                 </a>
             </nav>
 
-            <div className="grid min-w-0 gap-6 lg:grid-cols-[260px_minmax(0,1fr)] xl:gap-7">
+            <div className="grid min-w-0 gap-6 xl:grid-cols-[260px_minmax(0,1fr)] xl:gap-7">
                 <aside className="min-w-0">
-                    <Card className="lg:sticky lg:top-6">
+                    <Card className="xl:sticky xl:top-6">
                         <CardContent className="flex flex-col items-center gap-4 pt-6 text-center">
                             <Avatar className="size-24 border border-border">
                                 <AvatarFallback className="bg-muted text-2xl font-semibold">

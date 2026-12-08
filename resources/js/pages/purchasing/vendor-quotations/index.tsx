@@ -158,6 +158,20 @@ export default function VendorQuotationsIndex({
                                             {row.vendor_reference_number || '—'}
                                         </td>
                                         <td className="p-3">
+                                            {formatDate(row.quotation_date)}
+                                        </td>
+                                        <td className="p-3 font-semibold">
+                                            {formatMoney(
+                                                row.amount,
+                                                row.currency,
+                                            )}
+                                        </td>
+                                        <td className="p-3">
+                                            <span className="rounded-full border border-divider px-2.5 py-1 text-xs">
+                                                Draft
+                                            </span>
+                                        </td>
+                                        <td className="p-3">
                                             {(row.canDelete ||
                                                 row.canRestore) && (
                                                 <BusinessDataLifecycleAction
@@ -172,20 +186,6 @@ export default function VendorQuotationsIndex({
                                                     }
                                                 />
                                             )}
-                                        </td>
-                                        <td className="p-3">
-                                            {formatDate(row.quotation_date)}
-                                        </td>
-                                        <td className="p-3 font-semibold">
-                                            {formatMoney(
-                                                row.amount,
-                                                row.currency,
-                                            )}
-                                        </td>
-                                        <td className="p-3">
-                                            <span className="rounded-full border border-divider px-2.5 py-1 text-xs">
-                                                Draft
-                                            </span>
                                         </td>
                                     </tr>
                                 ))}

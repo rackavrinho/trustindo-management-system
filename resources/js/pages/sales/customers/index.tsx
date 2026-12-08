@@ -201,6 +201,16 @@ export default function CustomerIndex({
                                                     customer.name
                                                 )}
                                             </td>
+                                            <td className="px-3 py-3 text-muted-foreground">
+                                                {customer.responsible_user
+                                                    ?.name ??
+                                                    'Belum ditentukan'}
+                                            </td>
+                                            <td className="px-3 py-3 text-muted-foreground">
+                                                {formatDate(
+                                                    customer.created_at,
+                                                )}
+                                            </td>
                                             <td className="px-3 py-3">
                                                 {(customer.canDelete ||
                                                     customer.canRestore) && (
@@ -216,16 +226,6 @@ export default function CustomerIndex({
                                                             'deleted'
                                                         }
                                                     />
-                                                )}
-                                            </td>
-                                            <td className="px-3 py-3 text-muted-foreground">
-                                                {customer.responsible_user
-                                                    ?.name ??
-                                                    'Belum ditentukan'}
-                                            </td>
-                                            <td className="px-3 py-3 text-muted-foreground">
-                                                {formatDate(
-                                                    customer.created_at,
                                                 )}
                                             </td>
                                         </tr>

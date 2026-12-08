@@ -88,6 +88,12 @@ it('requires QMS module selection for configured users and does not grant HRGA a
         ->assertInertia(fn (Assert $page) => $page->where('auth.canAccessQms', true));
 });
 
+it('does not expose a QMS content landing page; users enter through authorized sidebar links', function (): void {
+    $user = qmsFoundationUser(['qms.access']);
+
+    $this->actingAs($user)->get('/qms')->assertNotFound();
+});
+
 it('shares QMS access with navigation only for users who have the effective permission', function (): void {
     $user = qmsFoundationUser(['qms.access']);
 

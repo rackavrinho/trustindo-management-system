@@ -312,14 +312,14 @@ export default function ProblemRecordsIndex({
 
 function Summary({ title, value }: { title: string; value: number }) {
     return (
-        <Card>
-            <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
+        <Card className="gap-2 py-4">
+            <CardHeader className="px-4">
+                <CardTitle className="text-sm font-normal text-muted-foreground">
                     {title}
                 </CardTitle>
             </CardHeader>
-            <CardContent>
-                <p className="text-2xl font-semibold">{value}</p>
+            <CardContent className="px-4 text-lg font-semibold">
+                {value}
             </CardContent>
         </Card>
     );

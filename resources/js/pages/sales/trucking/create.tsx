@@ -205,7 +205,7 @@ export default function TruckingCreate({
                     {form.data.destinations.map((destination, index) => (
                         <div
                             key={index}
-                            className="grid gap-3 rounded-lg border border-divider p-4 md:grid-cols-[1fr_1.5fr_150px_auto]"
+                            className="grid gap-3 rounded-lg border border-divider p-4 lg:grid-cols-[1fr_1.5fr_150px_auto]"
                         >
                             <Field
                                 label={`Nama tujuan ${index + 1}`}
@@ -435,7 +435,7 @@ export default function TruckingCreate({
                     {form.data.costs.map((cost, index) => (
                         <div
                             key={index}
-                            className="grid gap-3 rounded-lg border border-divider p-4 md:grid-cols-[0.7fr_1.2fr_1fr_120px_120px_auto]"
+                            className="grid gap-3 rounded-lg border border-divider p-4 xl:grid-cols-[0.7fr_1.2fr_1fr_120px_120px_auto]"
                         >
                             <Field
                                 label="Kode"

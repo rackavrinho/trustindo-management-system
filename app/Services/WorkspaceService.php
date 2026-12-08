@@ -31,7 +31,7 @@ use Illuminate\Support\Facades\Gate;
 class WorkspaceService
 {
     /**
-     * @return array{summary: list<array{name: string, metrics: list<array{label: string, count: int}>}>, activities: list<array{id: int, type: string, status: string|null, created_at: mixed}>}
+     * @return array{summary: list<array{name: string, metrics: list<array{label: string, count: int}>}>, activities: list<array{id: int, type: string, department: string, status: string|null, updated_at: mixed}>}
      */
     public function businessSummary(User $user): array
     {
@@ -47,7 +47,7 @@ class WorkspaceService
             $summary[$department][] = ['label' => $label, 'count' => (clone $query)->count()];
 
             if ($activityType !== null) {
-                array_push($activities, ...$this->recentActivities($query, $activityType, $hasStatus));
+                array_push($activities, ...$this->recentActivities($query, $activityType, $department, $hasStatus));
             }
         };
 
@@ -71,7 +71,7 @@ class WorkspaceService
             );
             $summary['Operasional'] ??= [];
             $summary['Operasional'][] = ['label' => 'Surat Jalan', 'count' => (clone $operationalDeliveryNotes)->count()];
-            array_push($activities, ...$this->recentActivities($operationalDeliveryNotes, 'Surat Jalan'));
+            array_push($activities, ...$this->recentActivities($operationalDeliveryNotes, 'Surat Jalan', 'Operasional'));
         }
 
         $add('HR & GA', 'Karyawan', Employee::class, app(EmployeeAuthorization::class)->visibleQuery($user));
@@ -94,10 +94,10 @@ class WorkspaceService
             }
             $summary['Accounting'] = [['label' => 'Purchase Request', 'count' => $purchaseRequestCount]];
             if ($canViewOwnRequests) {
-                array_push($activities, ...$this->recentActivities($purchaseRequestQuery, 'Purchase Request'));
+                array_push($activities, ...$this->recentActivities($purchaseRequestQuery, 'Purchase Request', 'Accounting'));
             }
             if ($canReviewRequests) {
-                array_push($activities, ...$this->recentActivities($reviewQuery, 'Purchase Request'));
+                array_push($activities, ...$this->recentActivities($reviewQuery, 'Purchase Request', 'Accounting'));
             }
         }
         $add('Accounting', 'Payment Request', PaymentRequest::class, app(PaymentRequestAuthorization::class)->visibleQuery($user), 'Payment Request');
@@ -119,10 +119,10 @@ class WorkspaceService
             $invoiceCount += $vendorInvoiceQuery?->count() ?? 0;
             $summary['Accounting'][] = ['label' => 'Invoice', 'count' => $invoiceCount];
             if ($customerInvoiceQuery !== null) {
-                array_push($activities, ...$this->recentActivities($customerInvoiceQuery, 'Invoice Pelanggan'));
+                array_push($activities, ...$this->recentActivities($customerInvoiceQuery, 'Invoice Pelanggan', 'Accounting'));
             }
             if ($vendorInvoiceQuery !== null) {
-                array_push($activities, ...$this->recentActivities($vendorInvoiceQuery, 'Invoice Vendor'));
+                array_push($activities, ...$this->recentActivities($vendorInvoiceQuery, 'Invoice Vendor', 'Accounting'));
             }
         }
         if ($customerInvoiceQuery === null
@@ -130,6 +130,7 @@ class WorkspaceService
             array_push($activities, ...$this->recentActivities(
                 $customerInvoiceAuthorization->visibleQuery($user),
                 'Invoice Pelanggan',
+                'Accounting',
             ));
         }
 
@@ -145,9 +146,9 @@ class WorkspaceService
 
         $activities = collect($activities)
             ->unique(fn (array $activity): string => $activity['type'].':'.$activity['id'])
-            ->sortByDesc(fn (array $activity): int => $activity['created_at'] instanceof \DateTimeInterface
-                ? $activity['created_at']->getTimestamp()
-                : (strtotime((string) $activity['created_at']) ?: 0))
+            ->sortByDesc(fn (array $activity): int => $activity['updated_at'] instanceof \DateTimeInterface
+                ? $activity['updated_at']->getTimestamp()
+                : (strtotime((string) $activity['updated_at']) ?: 0))
             ->values()
             ->all();
 
@@ -158,20 +159,37 @@ class WorkspaceService
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
-     * @return list<array{id: int, type: string, status: string|null, created_at: mixed}>
+     * @return list<array{id: int, type: string, department: string, status: string|null, updated_at: mixed}>
      */
-    private function recentActivities(Builder $query, string $type, bool $hasStatus = true): array
+    private function recentActivities(Builder $query, string $type, string $department, bool $hasStatus = true): array
     {
-        return array_values((clone $query)
-            ->orderByDesc('created_at')
+        $model = $query->getModel();
+        $hasDepartmentRelation = method_exists($model, 'department');
+        $columns = $hasStatus ? ['id', 'status', 'updated_at'] : ['id', 'updated_at'];
+        if ($hasDepartmentRelation) {
+            $columns[] = 'department_id';
+        }
+
+        $activityQuery = clone $query;
+        if ($hasDepartmentRelation) {
+            $activityQuery->with('department:id,name');
+        }
+
+        return array_values($activityQuery
+            ->orderByDesc('updated_at')
             ->limit(5)
-            ->get($hasStatus ? ['id', 'status', 'created_at'] : ['id', 'created_at'])
-            ->map(fn (Model $record): array => [
-                'id' => (int) $record->getAttribute('id'),
-                'type' => $type,
-                'status' => $hasStatus ? (string) $record->getAttribute('status') : null,
-                'created_at' => $record->getAttribute('created_at'),
-            ])
+            ->get($columns)
+            ->map(function (Model $record) use ($type, $department, $hasDepartmentRelation, $hasStatus): array {
+                $recordDepartment = $hasDepartmentRelation ? $record->getRelation('department') : null;
+
+                return [
+                    'id' => (int) $record->getAttribute('id'),
+                    'type' => $type,
+                    'department' => $recordDepartment instanceof Department ? $recordDepartment->name : $department,
+                    'status' => $hasStatus ? (string) $record->getAttribute('status') : null,
+                    'updated_at' => $record->getAttribute('updated_at'),
+                ];
+            })
             ->values()
             ->all());
     }

@@ -307,16 +307,20 @@ export default function InternalAuditsIndex({
 
 function Summary({ title, value }: { title: string; value: number | null }) {
     return (
-        <Card>
-            <CardHeader className="pb-2">
+        <Card className="gap-2 py-4">
+            <CardHeader className="px-4">
                 <CardTitle className="text-sm font-normal text-muted-foreground">
                     {title}
                 </CardTitle>
             </CardHeader>
-            <CardContent>
-                <p className="text-2xl font-semibold">
-                    {value === null ? 'Belum ditentukan' : value}
-                </p>
+            <CardContent className="px-4 text-lg font-semibold">
+                {value === null ? (
+                    <span className="text-sm font-normal text-muted-foreground">
+                        Belum ditentukan
+                    </span>
+                ) : (
+                    value
+                )}
             </CardContent>
         </Card>
     );

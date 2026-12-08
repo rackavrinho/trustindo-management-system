@@ -37,11 +37,64 @@ use App\Models\VendorQuotation;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 class AuditLogService
 {
+    public function recordAuthenticationEvent(string $action, ?User $user, ?Request $request = null): ?AuditLog
+    {
+        if (! in_array($action, ['authentication.login', 'authentication.logout', 'authentication.failed', 'authentication.password_reset', 'authentication.password_changed'], true)) {
+            throw new InvalidArgumentException('Unsupported authentication audit action.');
+        }
+
+        if ($action === 'authentication.failed' && ! $this->claimSecurityAuditWindow('authentication.failed.'.hash('sha256', (string) ($request?->ip() ?? 'unknown')))) {
+            return null;
+        }
+
+        return AuditLog::create([
+            'actor_id' => $action === 'authentication.failed' ? null : $user?->getKey(),
+            'subject_type' => $user?->getMorphClass() ?? 'authentication.attempt',
+            'subject_id' => $user?->getKey() ?? 0,
+            'action' => $action,
+            'new_values' => ['result' => $action === 'authentication.failed' ? 'denied' : 'success'],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    public function recordAuthorizationDenied(User $actor, string $routeName, string $method, ?Request $request = null): ?AuditLog
+    {
+        $windowKey = 'authorization.denied.'.$actor->getKey().'.'.hash('sha256', $routeName.'|'.$method);
+        if (! $this->claimSecurityAuditWindow($windowKey)) {
+            return null;
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $actor->getMorphClass(),
+            'subject_id' => $actor->getKey(),
+            'action' => 'authorization.denied',
+            'new_values' => [
+                'route' => Str::limit(preg_replace('/[^A-Za-z0-9_.-]/', '', $routeName) ?? '', 120, ''),
+                'method' => Str::upper(Str::limit($method, 10, '')),
+                'result' => 'denied',
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    private function claimSecurityAuditWindow(string $key): bool
+    {
+        try {
+            return Cache::add($key, true, now()->addMinute());
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     /** @param list<string> $changedFields */
     public function recordProblemRecordAction(
         ProblemRecord $subject,

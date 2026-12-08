@@ -1,4 +1,4 @@
-import { LockKeyhole, ShieldCheck, Sparkles, UsersRound } from 'lucide-react';
+import { LockKeyhole, ShieldCheck, UsersRound } from 'lucide-react';
 
 export default function AuthLayout({
     title = '',
@@ -70,7 +70,7 @@ export default function AuthLayout({
 
     return (
         <main className="auth-page min-h-svh px-4 py-6 sm:px-8 sm:py-10">
-            <div className="auth-frame mx-auto grid min-h-[min(850px,calc(100svh-3rem))] w-full max-w-[1192px] overflow-hidden rounded-[22px] border border-border bg-card text-card-foreground shadow-[0_24px_80px_rgba(0,0,0,.08)] lg:grid-cols-[1fr_1fr]">
+            <div className="auth-frame mx-auto grid min-h-[min(850px,calc(100svh-3rem))] w-full max-w-[1280px] overflow-hidden rounded-[22px] border border-border bg-card text-card-foreground shadow-[0_24px_80px_rgba(0,0,0,.08)] lg:grid-cols-[1fr_1fr]">
                 <aside className="auth-brand relative flex min-h-[360px] flex-col overflow-hidden border-b border-border px-8 py-9 text-foreground sm:px-12 sm:py-12 lg:min-h-0 lg:border-r lg:border-b-0 lg:px-16">
                     <div className="auth-orbit auth-orbit-one" />
                     <div className="auth-orbit auth-orbit-two" />
@@ -92,29 +92,12 @@ export default function AuthLayout({
                     <div
                         className={`relative z-10 max-w-[460px] ${isSecurityVerification ? 'mt-8 sm:mt-10' : 'mt-12 lg:mt-14'}`}
                     >
-                        {!isSecurityVerification && (
-                            <>
-                                <p className="mb-4 flex items-center gap-3 text-xs font-semibold tracking-[.28em] text-muted-foreground">
-                                    <span className="h-[2px] w-8 rounded bg-primary" />{' '}
-                                    TRUSTINDO AI
-                                </p>
-                                <h2 className="text-4xl leading-[1.08] font-bold tracking-tight sm:text-5xl">
-                                    Enterprise AI{' '}
-                                    <span className="block text-primary">
-                                        Workspace
-                                    </span>
-                                </h2>
-                            </>
-                        )}
-                        <p
-                            className={`${isSecurityVerification ? '' : 'mt-6 '}max-w-[410px] text-sm leading-6 text-muted-foreground sm:text-base`}
-                        >
+                        <p className="max-w-[460px] text-base leading-7 text-muted-foreground sm:text-lg">
                             Satu platform internal untuk meningkatkan efisiensi
-                            kerja, memperkuat kolaborasi antar departemen, dan
-                            memanfaatkan AI dalam mendukung pertumbuhan
-                            perusahaan.
+                            kerja dan memperkuat kolaborasi antar departemen
+                            dalam mendukung pertumbuhan perusahaan.
                         </p>
-                        <div className="mt-8 space-y-5 sm:mt-9">
+                        <div className="mt-10 space-y-6 sm:mt-12">
                             {[
                                 {
                                     Icon: ShieldCheck,
@@ -126,24 +109,19 @@ export default function AuthLayout({
                                     title: 'Kolaborasi antar departemen',
                                     copy: 'Semua tim terhubung dalam satu platform',
                                 },
-                                {
-                                    Icon: Sparkles,
-                                    title: 'Dukungan AI untuk produktivitas',
-                                    copy: 'Permudah pekerjaan, percepat hasil',
-                                },
                             ].map(({ Icon, title: itemTitle, copy }) => (
                                 <div
                                     className="flex items-center gap-4"
                                     key={itemTitle}
                                 >
-                                    <span className="flex size-[54px] shrink-0 items-center justify-center rounded-2xl bg-muted text-primary">
-                                        <Icon size={23} />
+                                    <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-muted text-primary sm:size-[72px]">
+                                        <Icon size={28} />
                                     </span>
                                     <span>
-                                        <b className="block text-sm">
+                                        <b className="block text-base sm:text-lg">
                                             {itemTitle}
                                         </b>
-                                        <small className="mt-1 block text-xs text-muted-foreground">
+                                        <small className="mt-1 block text-sm text-muted-foreground sm:text-base">
                                             {copy}
                                         </small>
                                     </span>
@@ -152,8 +130,8 @@ export default function AuthLayout({
                         </div>
                     </div>
                 </aside>
-                <section className="flex items-center justify-center px-6 py-10 sm:px-12 lg:px-14 xl:px-[58px]">
-                    <div className="w-full max-w-[420px]">
+                <section className="flex items-center justify-center px-6 py-10 sm:px-12 lg:px-10 xl:px-10">
+                    <div className="w-full max-w-[560px]">
                         {!isSecurityVerification && (
                             <div className="mb-7 flex flex-col items-center">
                                 <img
@@ -161,19 +139,20 @@ export default function AuthLayout({
                                     alt=""
                                     className="mb-2 size-12 object-contain"
                                 />
-                                <span className="text-xs font-semibold tracking-[.2em] text-muted-foreground">
-                                    TRUSTINDO AI
-                                </span>
                             </div>
                         )}
-                        <h1 className="text-center text-3xl font-bold tracking-tight text-foreground">
-                            {title}
-                        </h1>
-                        <p className="mx-auto mt-3 max-w-sm text-center text-sm leading-6 text-muted-foreground">
-                            {description}
-                        </p>
+                        {title && (
+                            <h1 className="text-center text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+                                {title}
+                            </h1>
+                        )}
+                        {description && (
+                            <p className="mx-auto mt-3 max-w-sm text-center text-base leading-7 text-muted-foreground sm:text-lg">
+                                {description}
+                            </p>
+                        )}
                         <div className="mt-8">{children}</div>
-                        <div className="mt-8 border-t border-divider pt-6 text-center text-xs leading-5 text-muted-foreground">
+                        <div className="mt-8 border-t border-divider pt-6 text-center text-sm leading-6 text-muted-foreground">
                             <p className="inline-flex items-center justify-center gap-2">
                                 <LockKeyhole size={15} /> Akses ini khusus untuk
                                 karyawan PT Trustindo Abadi Makmur.

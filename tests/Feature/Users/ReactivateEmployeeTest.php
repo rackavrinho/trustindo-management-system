@@ -192,7 +192,7 @@ it('does not create duplicate audit logs for active employees', function () {
     $this->assertDatabaseCount('audit_logs', 0);
 });
 
-it('does not record an audit log for unauthorized reactivation', function () {
+it('records an authorization denial for unauthorized reactivation', function () {
     $actor = User::factory()->create([
         'is_active' => true,
         'email_verified_at' => now(),
@@ -204,7 +204,10 @@ it('does not record an audit log for unauthorized reactivation', function () {
 
     expect($this->employee->fresh()->is_active)->toBeFalse();
 
-    $this->assertDatabaseCount('audit_logs', 0);
+    $this->assertDatabaseHas('audit_logs', [
+        'actor_id' => $actor->id,
+        'action' => 'authorization.denied',
+    ]);
 });
 
 it('rolls back reactivation when audit logging fails', function () {
