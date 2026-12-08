@@ -26,7 +26,7 @@ Pastikan `pdo_pgsql` muncul pada hasil `php -m`.
 Buka Terminal atau PowerShell di folder tempat project akan disimpan:
 
 ```bash
-git clone https://github.com/rackavrinho/trustindo-ai.git
+git clone https://github.com/rackavrinho/trustindo-management-system.git
 cd trustindo-ai
 ```
 
