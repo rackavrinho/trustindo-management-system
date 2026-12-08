@@ -75,7 +75,7 @@ class WorkspaceController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($data, $request, $newLogoPath) {
+            $previousLogoPath = DB::transaction(function () use ($data, $request, $newLogoPath): ?string {
                 $old = DB::table('company_profiles')->lockForUpdate()->find(1);
                 abort_unless($old instanceof \stdClass, 404);
                 if ($old->version !== (int) $data['version']) {
@@ -90,6 +90,8 @@ class WorkspaceController extends Controller
 
                 DB::table('company_profiles')->where('id', 1)->update([...$data, 'updated_at' => now()]);
                 $this->audit($request, 'company.updated', 'company_profile', 1, ['version' => $old->version], ['version' => $data['version']]);
+
+                return is_string($old->document_logo_path) ? $old->document_logo_path : null;
             });
         } catch (\Throwable $exception) {
             if ($newLogoPath !== null) {
@@ -97,6 +99,16 @@ class WorkspaceController extends Controller
             }
 
             throw $exception;
+        }
+
+        if ($newLogoPath !== null && $previousLogoPath !== null && $previousLogoPath !== $newLogoPath
+            && str_starts_with($previousLogoPath, 'company/document-logos/')
+            && ! DB::table('company_profiles')->where('document_logo_path', $previousLogoPath)->exists()) {
+            try {
+                Storage::disk('public')->delete($previousLogoPath);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
         }
 
         return back()->with('status', 'Profil perusahaan berhasil disimpan.');

@@ -59,7 +59,7 @@ const integrations: Integration[] = [
     {
         id: 'storage',
         title: 'Penyimpanan File',
-        description: 'Dokumen, logo, lampiran, dan foto',
+        description: 'Laravel Local Storage untuk logo Profil Perusahaan',
         icon: Archive,
     },
     {
@@ -82,9 +82,27 @@ const integrations: Integration[] = [
     },
 ];
 
-function IntegrationRow({ integration }: { integration: Integration }) {
+type FileStorageStatus = {
+    publicDiskDriver: string;
+    publicStorageLinked: boolean;
+};
+
+function IntegrationRow({
+    integration,
+    fileStorage,
+}: {
+    integration: Integration;
+    fileStorage: FileStorageStatus;
+}) {
     const [open, setOpen] = useState(false);
     const Icon = integration.icon;
+    const isFileStorage = integration.id === 'storage';
+    const storageStatus =
+        fileStorage.publicDiskDriver === 'local'
+            ? fileStorage.publicStorageLinked
+                ? 'Aktif · lokal'
+                : 'Link publik belum tersedia'
+            : `Driver ${fileStorage.publicDiskDriver}`;
 
     return (
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
@@ -112,9 +130,27 @@ function IntegrationRow({ integration }: { integration: Integration }) {
                         {integration.description}
                     </span>
                 </span>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-500/10 px-2.5 py-1 text-[10px] font-medium text-amber-700 sm:text-xs dark:text-amber-300">
-                    <span className="size-1.5 rounded-full bg-amber-500" />
-                    Belum dikonfigurasi
+                <span
+                    className={cn(
+                        'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-medium sm:text-xs',
+                        isFileStorage &&
+                            fileStorage.publicDiskDriver === 'local' &&
+                            fileStorage.publicStorageLinked
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
+                    )}
+                >
+                    <span
+                        className={cn(
+                            'size-1.5 rounded-full',
+                            isFileStorage &&
+                                fileStorage.publicDiskDriver === 'local' &&
+                                fileStorage.publicStorageLinked
+                                ? 'bg-emerald-500'
+                                : 'bg-amber-500',
+                        )}
+                    />
+                    {isFileStorage ? storageStatus : 'Belum dikonfigurasi'}
                 </span>
                 <ChevronDown
                     size={16}
@@ -130,20 +166,52 @@ function IntegrationRow({ integration }: { integration: Integration }) {
                     id={`integration-${integration.id}`}
                     className="border-t border-border bg-muted/20 px-4 py-4 sm:px-5 sm:py-5"
                 >
-                    <p className="text-sm font-medium">
-                        Konfigurasi {integration.title}
-                    </p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        Integrasi ini belum dikonfigurasi. Pengaturan kredensial
-                        dan koneksi akan tersedia setelah provider diaktifkan.
-                    </p>
+                    {isFileStorage ? (
+                        <>
+                            <p className="text-sm font-medium">
+                                Penyimpanan aktif
+                            </p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Driver public: {fileStorage.publicDiskDriver}.
+                                Logo dokumen Profil Perusahaan disimpan di{' '}
+                                <code>storage/app/public</code> dan disajikan
+                                melalui <code>public/storage</code>.
+                                {fileStorage.publicDiskDriver === 'local' &&
+                                !fileStorage.publicStorageLinked
+                                    ? ' Jalankan php artisan storage:link untuk mengaktifkan akses web.'
+                                    : ''}
+                            </p>
+                            <p className="mt-2 text-sm text-muted-foreground">
+                                Upload dokumen untuk modul lain belum tersedia.
+                                File lokal tidak persisten lintas penggantian
+                                instance server.
+                            </p>
+                        </>
+                    ) : (
+                        <>
+                            <p className="text-sm font-medium">
+                                Konfigurasi {integration.title}
+                            </p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                Integrasi ini belum dikonfigurasi. Pengaturan
+                                kredensial dan koneksi akan tersedia setelah
+                                provider diaktifkan.
+                            </p>
+                        </>
+                    )}
                 </div>
             )}
         </section>
     );
 }
 
-export default function Integrations({ canEdit }: { canEdit: boolean }) {
+export default function Integrations({
+    canEdit,
+    fileStorage,
+}: {
+    canEdit: boolean;
+    fileStorage: FileStorageStatus;
+}) {
     return (
         <>
             <Head title="Integrasi & API" />
@@ -161,6 +229,7 @@ export default function Integrations({ canEdit }: { canEdit: boolean }) {
                     <IntegrationRow
                         key={integration.id}
                         integration={integration}
+                        fileStorage={fileStorage}
                     />
                 ))}
             </div>

@@ -38,6 +38,16 @@ test('guest cannot access system settings', function () {
     ])->assertRedirect(route('login'));
 });
 
+test('integrations page reports the current public file storage driver and symlink state', function () {
+    $this->actingAs($this->admin)
+        ->get(route('settings.integrations.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('settings/integrations')
+            ->where('fileStorage.publicDiskDriver', config('filesystems.disks.public.driver'))
+            ->where('fileStorage.publicStorageLinked', is_link(public_path('storage')) && is_dir(public_path('storage'))));
+});
+
 test('regular employee cannot view system settings', function () {
     $employee = User::factory()->create([
         'is_active' => true,
