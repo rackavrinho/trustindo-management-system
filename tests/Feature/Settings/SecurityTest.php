@@ -23,7 +23,7 @@ test('security route redirects to the protected unified profile page', function 
         ->assertRedirect(route('profile.edit'));
 });
 
-test('security page requires password confirmation when enabled', function () {
+test('security page can be opened without a separate password or two-factor challenge', function () {
     $this->skipUnlessFortifyHas(Features::twoFactorAuthentication());
 
     $user = User::factory()->create([
@@ -35,10 +35,10 @@ test('security page requires password confirmation when enabled', function () {
         'confirmPassword' => true,
     ]);
 
-    $response = $this->actingAs($user)
-        ->get(route('profile.edit'));
-
-    $response->assertRedirect(route('password.confirm'));
+    $this->actingAs($user)
+        ->get(route('profile.edit'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('settings/profile'));
 });
 
 test('security page renders without two factor when feature is disabled', function () {

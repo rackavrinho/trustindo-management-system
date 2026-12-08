@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
+import { formatDate } from '@/lib/sales-format';
 
 type Employee = {
     id: number;
@@ -188,9 +189,7 @@ export default function EmployeesIndex({
                                         <td className="p-3">Employee Record</td>
                                         <td className="p-3">—</td>
                                         <td className="p-3">
-                                            {new Date(
-                                                employee.created_at,
-                                            ).toLocaleDateString('id-ID')}
+                                            {formatDate(employee.created_at)}
                                         </td>
                                         <td className="p-3">
                                             <StatusBadge

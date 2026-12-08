@@ -5,7 +5,7 @@ import { RecordEmpty, StatusBadge } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
-import { formatDate } from '@/lib/sales-format';
+import { formatDate, formatMoney } from '@/lib/sales-format';
 
 type PaymentRequest = {
     id: number;
@@ -24,11 +24,6 @@ type Props = {
     filters: { search: string };
     canCreate: boolean;
 };
-function formatAmount(value: string): string {
-    const [integer, fraction] = value.split('.');
-    return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${fraction ? `,${fraction}` : ''}`;
-}
-
 export default function PaymentRequestsIndex({
     paymentRequests,
     filters,
@@ -142,8 +137,10 @@ export default function PaymentRequestsIndex({
                                         </td>
                                         <td className="p-3">{row.recipient}</td>
                                         <td className="p-3 font-semibold">
-                                            {row.currency}{' '}
-                                            {formatAmount(row.amount)}
+                                            {formatMoney(
+                                                row.amount,
+                                                row.currency,
+                                            )}
                                         </td>
                                         <td className="p-3">
                                             {row.department}

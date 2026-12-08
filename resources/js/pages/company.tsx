@@ -364,11 +364,11 @@ export default function Company({
             </nav>
 
             <form
-                className="grid min-w-0 gap-6 pb-6 lg:grid-cols-[280px_minmax(0,1fr)] xl:gap-7"
+                className="grid min-w-0 gap-6 pb-6 xl:grid-cols-[280px_minmax(0,1fr)] xl:gap-7"
                 onSubmit={saveCurrentTab}
             >
                 <aside className="min-w-0">
-                    <Card className="lg:sticky lg:top-6">
+                    <Card className="xl:sticky xl:top-6">
                         <CardContent className="flex flex-col items-center gap-4 pt-6 text-center">
                             <div className="flex size-24 items-center justify-center overflow-hidden rounded-xl border border-border bg-background p-3">
                                 {summaryLogoFailed ? (
@@ -496,18 +496,18 @@ export default function Company({
                                 description="Kelola logo, favicon, nama aplikasi, dan identitas visual perusahaan."
                                 icon={PanelsTopLeft}
                             >
-                                <div className="grid gap-4 lg:grid-cols-3">
+                                <div className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
                                     <div className="flex min-w-0 items-center gap-3 rounded-xl border p-3">
                                         <ImagePreview
                                             src={mainLogoUrl}
                                             alt="Logo utama perusahaan"
                                             className="h-12 w-24"
                                         />
-                                        <div className="min-w-0">
-                                            <p className="font-medium">
+                                        <div className="min-w-0 flex-1">
+                                            <p className="font-medium break-words">
                                                 Logo utama perusahaan
                                             </p>
-                                            <p className="text-sm text-muted-foreground">
+                                            <p className="text-sm break-words text-muted-foreground">
                                                 Aset branding yang sedang
                                                 digunakan
                                             </p>
@@ -558,10 +558,10 @@ export default function Company({
                                             alt="Favicon website"
                                         />
                                         <div className="min-w-0">
-                                            <p className="font-medium">
+                                            <p className="min-w-0 flex-1 font-medium break-words">
                                                 Favicon website
                                             </p>
-                                            <p className="text-sm text-muted-foreground">
+                                            <p className="min-w-0 flex-1 text-sm break-words text-muted-foreground">
                                                 Favicon yang sedang digunakan
                                             </p>
                                         </div>

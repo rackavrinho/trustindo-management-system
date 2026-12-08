@@ -4,7 +4,7 @@
 
 - Branch: `raska`; HEAD remains `3462f4c34d7ae3d5553775a39ddf12c26b67f9d6`; `origin/raska` is even with the local branch.
 - Staging area is empty. Phase 6B–6D remain local and uncommitted.
-- QMS has 15 routes: one foundation route and seven routes each for Internal Audit and Problem Record. Route names are namespaced under `qms.*`; `route:list --path=qms` reports 15 routes with no duplicate names.
+- QMS has 14 domain routes: seven each for Internal Audit and Problem Record. Route names are namespaced under `qms.*`; the sidebar provides the entry point and has no content landing route.
 - Domain implementation inventory: QMS foundation, Internal Audit and Problem Record controllers/models/policies/authorization and domain services, Form Requests, additive migrations, separate permission catalogs, module mappings, Inertia authorization props, sidebar and breadcrumbs, pages/forms/status components, Audit Log integration, feature tests, and phase decision documents.
 - No findings, Internal Audit ↔ Problem Record relation, CAPA, approval, ISO flow, Work Item automation, or import/export action is implemented.
 

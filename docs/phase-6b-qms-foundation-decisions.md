@@ -2,11 +2,11 @@
 
 ## Scope and status
 
-This phase establishes QMS access and navigation only. It does not implement Internal Audit or Problem Record. Their menu entries and the QMS overview identify those areas as unavailable; there are no QMS domain records, forms, counts, or workflow actions yet.
+This phase establishes QMS access and navigation only. It does not implement Internal Audit or Problem Record. There are no QMS domain records, forms, counts, or workflow actions yet; subsequent phases implement the two domain pages.
 
-The QMS route is `GET /qms` (`qms.index`) and renders the foundation page through the globally applied Inertia `AppLayout`. The controller checks the effective `qms.access` permission on every request. The shared `auth.canAccessQms` prop is used to expose navigation only to authorized users. Problem Record and Internal Audit remain disabled menu entries.
+QMS is entered through its authorized sidebar submenus; there is no QMS landing route or content hub. The QMS parent row only expands or collapses the submenu. The shared `auth.canAccessQms` prop controls whether the department appears, while each child is independently filtered by its feature view permission. Domain routes retain their own server-side authorization.
 
-The sidebar follows the screenshot hierarchy with exactly two QMS submenu entries: Problem Record and Internal Audit. Both are visibly marked unavailable and have no action. The foundation page uses the existing `PageTitle` and `Card` components, global breadcrumb, and global layout; it does not mount another AppLayout or duplicate the content container.
+The sidebar follows the screenshot hierarchy with exactly two QMS submenu entries: Problem Record and Internal Audit. Both open their existing authorized domain pages. No extra AppLayout, landing page, or duplicate content container is used.
 
 ## Screenshot requirements preserved for later domain phases
 

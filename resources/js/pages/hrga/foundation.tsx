@@ -75,7 +75,7 @@ export default function HrgaFoundation() {
                     Affairs.
                 </p>
                 {visibleAreas.length > 0 ? (
-                    <div className="mt-6 grid gap-4 md:grid-cols-3">
+                    <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                         {visibleAreas.map((area) => (
                             <Card key={area.title}>
                                 <CardHeader>

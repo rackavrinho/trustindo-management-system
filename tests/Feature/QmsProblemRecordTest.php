@@ -353,7 +353,7 @@ it('exposes Problem Record navigation only with its independent effective view p
     $viewer = problemActor($department, ['qms.access', 'problem_records.view']);
     $this->actingAs($viewer)->get(route('qms.problem-records.index'))->assertInertia(fn (Assert $page) => $page->where('auth.canViewProblemRecords', true)->where('auth.canViewInternalAudits', false));
     $auditViewer = problemActor($department, ['qms.access', 'internal_audits.view']);
-    $this->actingAs($auditViewer)->get(route('qms.index'))->assertInertia(fn (Assert $page) => $page->where('auth.canViewProblemRecords', false)->where('auth.canViewInternalAudits', true));
+    $this->actingAs($auditViewer)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('auth.canViewProblemRecords', false)->where('auth.canViewInternalAudits', true));
 });
 
 it('registers Problem Record permissions in the QMS module without automatic role grants', function (): void {

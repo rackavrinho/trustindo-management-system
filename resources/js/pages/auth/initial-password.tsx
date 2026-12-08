@@ -3,7 +3,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import InputError from '@/components/input-error';
-import { Field, PageTitle } from '@/components/workspace';
+import { Field } from '@/components/workspace';
 
 export default function InitialPassword() {
     const [showCurrent, setShowCurrent] = useState(false);
@@ -22,14 +22,22 @@ export default function InitialPassword() {
     };
 
     return (
-        <main className="mx-auto flex min-h-[70vh] w-full max-w-2xl items-center px-4 py-10">
+        <main className="mx-auto w-full max-w-2xl">
             <div className="w-full space-y-5">
                 <Head title="Ganti Password Awal" />
-                <PageTitle
-                    title="Ganti Password Awal"
-                    description="Untuk melindungi akun, buat password baru sebelum membuka modul kerja."
-                />
-                <form className="panel space-y-4 p-5" onSubmit={submit}>
+                <div className="mb-6">
+                    <h1 className="text-4xl font-bold tracking-tight">
+                        Ganti Password Awal
+                    </h1>
+                    <p className="mt-3 text-base leading-7 text-muted-foreground sm:text-lg">
+                        Untuk melindungi akun, buat password baru sebelum
+                        membuka modul kerja.
+                    </p>
+                </div>
+                <form
+                    className="panel space-y-5 p-6 [&_.field]:min-h-12 [&_.field]:text-base [&_.label]:mb-3 [&_.label]:text-base"
+                    onSubmit={submit}
+                >
                     <div>
                         <Field label="Password awal saat ini *">
                             <div className="flex gap-2">
@@ -161,7 +169,10 @@ export default function InitialPassword() {
                     <p className="text-xs text-muted-foreground">
                         Sesi aktif lain akan dicabut setelah password diganti.
                     </p>
-                    <Button disabled={form.processing}>
+                    <Button
+                        className="h-14 w-full text-lg"
+                        disabled={form.processing}
+                    >
                         {form.processing
                             ? 'Menyimpan…'
                             : 'Ganti password dan lanjutkan'}

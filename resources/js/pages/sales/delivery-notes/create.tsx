@@ -215,7 +215,7 @@ export default function DeliveryNoteCreate({ purchaseOrders, today }: Props) {
                     {form.data.items.map((item, index) => (
                         <div
                             key={index}
-                            className="grid gap-3 rounded-lg border border-divider p-3 sm:grid-cols-[1fr_160px_160px_auto]"
+                            className="grid gap-3 rounded-lg border border-divider p-3 lg:grid-cols-[1fr_160px_160px_auto]"
                         >
                             <Field
                                 label="Deskripsi"

@@ -156,22 +156,6 @@ export default function VendorPurchaseOrdersIndex({
                                             {row.supplier_name_snapshot}
                                         </td>
                                         <td className="p-3">
-                                            {(row.canDelete ||
-                                                row.canRestore) && (
-                                                <BusinessDataLifecycleAction
-                                                    type="vendor-po"
-                                                    id={row.id}
-                                                    identifier={
-                                                        row.purchase_order_uuid
-                                                    }
-                                                    deleted={
-                                                        filters.view ===
-                                                        'deleted'
-                                                    }
-                                                />
-                                            )}
-                                        </td>
-                                        <td className="p-3">
                                             {row.vendor_quotation_reference_snapshot ||
                                                 '—'}
                                         </td>
@@ -190,6 +174,22 @@ export default function VendorPurchaseOrdersIndex({
                                                     ? 'Released'
                                                     : 'Draft'}
                                             </span>
+                                        </td>
+                                        <td className="p-3">
+                                            {(row.canDelete ||
+                                                row.canRestore) && (
+                                                <BusinessDataLifecycleAction
+                                                    type="vendor-po"
+                                                    id={row.id}
+                                                    identifier={
+                                                        row.purchase_order_uuid
+                                                    }
+                                                    deleted={
+                                                        filters.view ===
+                                                        'deleted'
+                                                    }
+                                                />
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

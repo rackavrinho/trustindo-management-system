@@ -27,7 +27,6 @@ use App\Http\Controllers\PaymentRequestController;
 use App\Http\Controllers\ProblemRecordController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\PurchasingVendorInvoiceController;
-use App\Http\Controllers\QmsFoundationController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\ServiceCompletionController;
 use App\Http\Controllers\SupplierController;
@@ -47,7 +46,6 @@ use Illuminate\Support\Facades\Route;
 Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth', RequireEmailVerificationIfEnabled::class, RequireInitialPasswordChange::class])->group(function () {
-    Route::get('qms', [QmsFoundationController::class, 'index'])->name('qms.index');
     Route::delete('/business-data/{type}/{record}', [BusinessDraftDataLifecycleController::class, 'destroy'])
         ->whereIn('type', ['quotation', 'purchase-request', 'schedule', 'vendor-quotation', 'vendor-po', 'customer', 'supplier', 'fleet-unit', 'trucking-calculation', 'trading-calculation'])->whereNumber('record')
         ->middleware('throttle:10,1')->name('business-data.destroy');

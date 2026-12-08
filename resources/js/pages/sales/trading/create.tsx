@@ -79,7 +79,7 @@ export default function TradingCreate({
             </div>
             <form className="panel space-y-6 p-5" onSubmit={submit}>
                 <Errors errors={form.errors} />
-                <div className="grid gap-4 md:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     {departmentOwnershipEnabled && canChooseDepartment && (
                         <Field
                             label="Department pemilik"
@@ -176,7 +176,7 @@ export default function TradingCreate({
                     {form.data.items.map((item, index) => (
                         <div
                             key={index}
-                            className="grid gap-3 rounded-lg border border-divider p-4 md:grid-cols-5"
+                            className="grid gap-3 rounded-lg border border-divider p-4 sm:grid-cols-2 2xl:grid-cols-5"
                         >
                             <Field
                                 label={`Nama item ${index + 1}`}
@@ -323,7 +323,7 @@ export default function TradingCreate({
                     {form.data.additional_costs.map((cost, index) => (
                         <div
                             key={index}
-                            className="grid gap-3 rounded-lg border border-divider p-4 md:grid-cols-5"
+                            className="grid gap-3 rounded-lg border border-divider p-4 sm:grid-cols-2 2xl:grid-cols-5"
                         >
                             <Field
                                 label="Kode biaya"
