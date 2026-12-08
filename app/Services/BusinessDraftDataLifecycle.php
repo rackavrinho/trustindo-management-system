@@ -129,6 +129,15 @@ class BusinessDraftDataLifecycle
             return false;
         }
 
+        if ($actor->hasRole('admin') && ! $actor->hasRole('super_admin')
+            && ($record instanceof Quotation || $record instanceof TruckingCalculation || $record instanceof TradingCalculation)) {
+            $departmentId = $record->getAttribute('department_id');
+            if ((! is_int($departmentId) && ! (is_string($departmentId) && ctype_digit($departmentId)))
+                || ! $actor->hasDepartmentAccess((int) $departmentId)) {
+                return false;
+            }
+        }
+
         if ($record instanceof Quotation) {
             return app(QuotationAuthorization::class)->canManageLifecycle($actor, $record);
         }

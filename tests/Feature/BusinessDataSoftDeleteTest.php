@@ -433,6 +433,7 @@ it('keeps User lifecycle access denied and enforces Admin calculation Department
     ]);
     $outOfScope = businessLifecycleTruckingCalculation(['department_id' => $other->id]);
     $this->actingAs($admin)->delete(route('business-data.destroy', ['type' => 'trucking-calculation', 'record' => $outOfScope->id]))->assertForbidden();
+    expect(TruckingCalculation::withTrashed()->findOrFail($outOfScope->id)->trashed())->toBeFalse();
     $this->actingAs($admin)->get(route('sales.trucking.index', ['view' => 'deleted']))->assertOk()
         ->assertInertia(fn ($page) => $page->where('calculations.total', 0));
 
@@ -446,4 +447,32 @@ it('keeps User lifecycle access denied and enforces Admin calculation Department
     $this->actingAs($user)->delete(route('business-data.destroy', ['type' => 'customer', 'record' => $customer->id]))->assertForbidden();
     $this->actingAs($user)->get(route('sales.customers.index', ['view' => 'deleted']))->assertForbidden();
     expect($customer->fresh()->trashed())->toBeFalse();
+});
+
+it('fails closed for Admin lifecycle deletion when Department ownership is disabled', function (): void {
+    config(['business_data_lifecycle.enabled' => true, 'business_data_lifecycle.quotation_department_ownership_enabled' => false]);
+
+    $sales = Department::query()->firstOrCreate(['code' => 'SALES'], ['name' => 'Sales & Marketing', 'is_active' => true]);
+    $outside = Department::query()->create(['code' => 'SALES-OUTSIDE', 'name' => 'Outside Sales', 'is_active' => true]);
+    $admin = businessLifecycleAdmin(['sales'], [$sales->id], [
+        'quotations.view', 'quotations.delete', 'trucking_calculations.view', 'trucking_calculations.delete',
+    ]);
+
+    $calculation = businessLifecycleTruckingCalculation(['department_id' => $outside->id]);
+    $this->actingAs($admin)
+        ->delete(route('business-data.destroy', ['type' => 'trucking-calculation', 'record' => $calculation->id]))
+        ->assertForbidden();
+    expect(TruckingCalculation::withTrashed()->findOrFail($calculation->id)->trashed())->toBeFalse();
+
+    $salesPosition = $sales->positions()->create([
+        'name' => 'Sales Creator', 'code' => 'SCOPE-'.Str::upper(Str::random(8)), 'is_active' => true,
+    ]);
+    $quotation = businessLifecycleQuotation();
+    $quotation->creator()->update(['position_id' => $salesPosition->id]);
+    $quotation->update(['department_id' => $outside->id]);
+
+    $this->actingAs($admin)
+        ->delete(route('business-data.destroy', ['type' => 'quotation', 'record' => $quotation->id]))
+        ->assertForbidden();
+    expect(Quotation::withTrashed()->findOrFail($quotation->id)->trashed())->toBeFalse();
 });
