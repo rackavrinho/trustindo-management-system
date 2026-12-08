@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,29 +21,17 @@ class AuditLogController extends Controller
     {
         Gate::authorize('viewAny', AuditLog::class);
 
-        $actions = [
-            'user.created',
-            'user.updated',
-            'user.deactivated',
-            'user.reactivated',
-            'user.password_reset_by_admin',
-            'user.soft_deleted',
-            'user.restored',
-            'business_data.soft_deleted',
-            'business_data.restored',
-            'setting.created',
-            'setting.updated',
-            'company.updated',
-            'template.version_created',
-            'customer_po.recorded',
-            'delivery_note.recorded',
-            'service_completion.recorded',
-            'customer_invoice.draft_created',
-        ];
+        $actions = AuditLog::query()
+            ->select('action')
+            ->distinct()
+            ->orderBy('action')
+            ->pluck('action')
+            ->all();
 
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'action' => ['nullable', Rule::in($actions)],
+            'tab' => ['nullable', Rule::in(['sessions', 'activity'])],
         ]);
 
         $search = trim((string) ($validated['search'] ?? ''));
@@ -65,15 +55,6 @@ class AuditLogController extends Controller
             ->paginate(10)
             ->withQueryString()
             ->through(function (AuditLog $log) {
-                $allowedFields = [
-                    'name',
-                    'email',
-                    'position_id',
-                    'role_ids',
-                    'is_active',
-                    'invoice_uuid', 'customer_id', 'purchase_order_id', 'draft_date', 'currency', 'total_amount', 'status',
-                ];
-
                 return [
                     'id' => $log->id,
                     'actor' => $log->actor ? [
@@ -93,12 +74,108 @@ class AuditLogController extends Controller
 
         return Inertia::render('settings/audit-logs/index', [
             'logs' => $logs,
+            'sessions' => $this->sessionPage(),
+            'session_available' => $this->sessionStorageAvailable(),
+            'active_tab' => $validated['tab'] ?? 'sessions',
             'filters' => [
                 'search' => $search,
                 'action' => $action,
             ],
             'actions' => $actions,
         ]);
+    }
+
+    private function sessionStorageAvailable(): bool
+    {
+        if (config('session.driver') !== 'database') {
+            return false;
+        }
+
+        $connection = config('session.connection') ?: config('database.default');
+
+        return Schema::connection($connection)->hasTable((string) config('session.table', 'sessions'));
+    }
+
+    /**
+     * @return array{
+     *     data: list<array{user: string, device: string, ip_address: ?string, last_activity: int, status: string}>,
+     *     current_page: int,
+     *     last_page: int,
+     *     per_page: int,
+     *     total: int
+     * }
+     */
+    private function sessionPage(): array
+    {
+        if (! $this->sessionStorageAvailable()) {
+            return ['data' => [], 'current_page' => 1, 'last_page' => 1, 'per_page' => 20, 'total' => 0];
+        }
+
+        $connection = config('session.connection') ?: config('database.default');
+        $table = (string) config('session.table', 'sessions');
+        $lifetime = max(1, (int) config('session.lifetime', 120));
+        $expiresAt = (int) now()->timestamp - ($lifetime * 60);
+
+        $query = DB::connection($connection)->table($table.' as session_rows')
+            ->join('users', 'users.id', '=', 'session_rows.user_id')
+            ->whereNotNull('session_rows.user_id')
+            ->whereNull('users.deleted_at')
+            ->select([
+                'users.name as user_name',
+                'session_rows.user_agent',
+                'session_rows.ip_address',
+                'session_rows.last_activity',
+            ])
+            ->orderByDesc('session_rows.last_activity');
+
+        $total = (int) (clone $query)->count();
+        $lastPage = max(1, (int) ceil($total / 20));
+        $currentPage = min(max(1, (int) request()->query('sessions_page', 1)), $lastPage);
+        $data = [];
+
+        foreach ($query->forPage($currentPage, 20)->get() as $row) {
+            $lastActivity = (int) data_get($row, 'last_activity');
+            $userAgent = data_get($row, 'user_agent');
+            $ipAddress = data_get($row, 'ip_address');
+            $data[] = [
+                'user' => (string) data_get($row, 'user_name', ''),
+                'device' => $this->describeUserAgent(is_string($userAgent) ? $userAgent : null),
+                'ip_address' => is_string($ipAddress) ? $ipAddress : null,
+                'last_activity' => $lastActivity,
+                'status' => $lastActivity >= $expiresAt ? 'Berlaku' : 'Kedaluwarsa',
+            ];
+        }
+
+        return [
+            'data' => $data,
+            'current_page' => $currentPage,
+            'last_page' => $lastPage,
+            'per_page' => 20,
+            'total' => $total,
+        ];
+    }
+
+    private function describeUserAgent(?string $userAgent): string
+    {
+        $agent = (string) $userAgent;
+        $browser = match (true) {
+            preg_match('/Edg\//i', $agent) === 1 => 'Edge',
+            preg_match('/OPR\//i', $agent) === 1 => 'Opera',
+            preg_match('/Chrome\//i', $agent) === 1 => 'Chrome',
+            preg_match('/Firefox\//i', $agent) === 1 => 'Firefox',
+            preg_match('/Safari\//i', $agent) === 1 => 'Safari',
+            default => 'Browser tidak diketahui',
+        };
+        $os = match (true) {
+            preg_match('/Windows NT/i', $agent) === 1 => 'Windows',
+            preg_match('/Android/i', $agent) === 1 => 'Android',
+            preg_match('/iPhone|iPad|iPod/i', $agent) === 1 => 'iOS',
+            preg_match('/Mac OS X/i', $agent) === 1 => 'macOS',
+            preg_match('/Linux/i', $agent) === 1 => 'Linux',
+            default => 'Sistem operasi tidak diketahui',
+        };
+
+        return $browser.' · '.$os;
     }
 
     /**
@@ -154,6 +231,30 @@ class AuditLogController extends Controller
             return [];
         }
 
+        if (str_starts_with($log->action, 'authentication.')) {
+            return Arr::only($values, ['result']);
+        }
+
+        if ($log->action === 'authorization.denied') {
+            return Arr::only($values, ['route', 'method', 'result']);
+        }
+
+        if (in_array($log->action, ['business_data.soft_deleted', 'business_data.restored'], true)) {
+            return Arr::only($values, ['entity_type', 'record_id', 'document_identifier', 'department_id', 'result']);
+        }
+
+        if ($log->action === 'role.permissions_updated') {
+            return Arr::only($values, ['role_slug', 'permissions_added', 'permissions_removed', 'affected_users', 'permission_version']);
+        }
+
+        if (in_array($log->action, ['attendance.created', 'attendance.corrected', 'leave.created', 'leave.updated', 'employee_training.created', 'employee_training.updated', 'medical_record.created', 'medical_record.updated'], true)) {
+            return Arr::only($values, ['record_id', 'changed_fields']);
+        }
+
+        if (str_starts_with($log->action, 'problem_record.') || str_starts_with($log->action, 'internal_audit.')) {
+            return Arr::only($values, ['problem_record_id', 'internal_audit_id', 'status', 'changed_fields']);
+        }
+
         if (in_array($log->action, ['company.updated', 'template.version_created'], true)) {
             return Arr::only($values, ['version']);
         }
@@ -206,7 +307,11 @@ class AuditLogController extends Controller
                 'name',
                 'email',
                 'position_id',
+                'position_title',
                 'role_ids',
+                'module_access_configured',
+                'module_access',
+                'department_access',
                 'is_active',
             ]);
         }

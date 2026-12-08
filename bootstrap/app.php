@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\ApplySecurityHeaders;
+use App\Http\Middleware\AuditAuthorizationDenial;
 use App\Http\Middleware\EnsureSessionVersion;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -35,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
             EnsureSessionVersion::class,
+            AuditAuthorizationDenial::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

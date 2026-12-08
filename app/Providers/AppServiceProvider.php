@@ -60,9 +60,16 @@ use App\Policies\VendorGoodsReceiptPolicy;
 use App\Policies\VendorInvoicePolicy;
 use App\Policies\VendorPurchaseOrderPolicy;
 use App\Policies\VendorQuotationPolicy;
+use App\Services\AuditLogService;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Auth\Events\PasswordReset;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -83,6 +90,19 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        Event::listen(Login::class, fn (Login $event) => $this->recordAuthenticationAudit('authentication.login', $event->user instanceof User ? $event->user : null));
+        Event::listen(Logout::class, fn (Logout $event) => $this->recordAuthenticationAudit('authentication.logout', $event->user instanceof User ? $event->user : null));
+        Event::listen(Failed::class, function (Failed $event): void {
+            $request = request();
+            $user = $event->user instanceof User
+                ? $event->user
+                : (is_string($request->input('email'))
+                    ? User::query()->where('email', $request->input('email'))->first()
+                    : null);
+
+            $this->recordAuthenticationAudit('authentication.failed', $user, $request);
+        });
+        Event::listen(PasswordReset::class, fn (PasswordReset $event) => $this->recordAuthenticationAudit('authentication.password_reset', $event->user instanceof User ? $event->user : null));
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(TruckingCalculation::class, TruckingCalculationPolicy::class);
         Gate::policy(TradingCalculation::class, TradingCalculationPolicy::class);
@@ -115,6 +135,15 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(VendorQuotation::class, VendorQuotationPolicy::class);
         Gate::policy(VendorPurchaseOrder::class, VendorPurchaseOrderPolicy::class);
         Gate::policy(VendorGoodsReceipt::class, VendorGoodsReceiptPolicy::class);
+    }
+
+    private function recordAuthenticationAudit(string $action, ?User $user, ?Request $request = null): void
+    {
+        try {
+            app(AuditLogService::class)->recordAuthenticationEvent($action, $user, $request ?? request());
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**

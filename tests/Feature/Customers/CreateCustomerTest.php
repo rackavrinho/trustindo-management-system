@@ -94,7 +94,10 @@ it('rejects users without customer creation permission', function () {
     ])->assertForbidden();
 
     $this->assertDatabaseCount('customers', 0);
-    $this->assertDatabaseCount('audit_logs', 0);
+    $this->assertDatabaseHas('audit_logs', [
+        'actor_id' => $user->id,
+        'action' => 'authorization.denied',
+    ]);
 });
 
 it('rejects invalid customer data', function () {

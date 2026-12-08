@@ -147,7 +147,10 @@ it('rejects users without update permission', function () {
         'name' => 'PT Restricted Customer',
     ]);
 
-    $this->assertDatabaseCount('audit_logs', 0);
+    $this->assertDatabaseHas('audit_logs', [
+        'actor_id' => $user->id,
+        'action' => 'authorization.denied',
+    ]);
 });
 
 it('rejects duplicate customer codes', function () {
