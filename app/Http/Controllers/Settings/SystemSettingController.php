@@ -58,6 +58,10 @@ class SystemSettingController extends Controller
 
         return Inertia::render('settings/integrations', [
             'canEdit' => Gate::allows('manage', SystemSetting::class),
+            'fileStorage' => [
+                'publicDiskDriver' => config('filesystems.disks.public.driver'),
+                'publicStorageLinked' => is_link(public_path('storage')) && is_dir(public_path('storage')),
+            ],
         ]);
     }
 

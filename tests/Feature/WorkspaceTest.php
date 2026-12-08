@@ -172,6 +172,72 @@ test('company profile rejects invalid WhatsApp and document logo uploads without
     $this->assertDatabaseMissing('audit_logs', ['action' => 'company.updated', 'actor_id' => $admin->id]);
 });
 
+test('replacing the company document logo deletes the previous unreferenced file', function () {
+    $admin = workspaceUser('super_admin');
+    Storage::fake('public');
+    $previousLogo = 'company/document-logos/previous-logo.png';
+    Storage::disk('public')->put($previousLogo, 'old logo');
+    DB::table('company_profiles')->where('id', 1)->update(['document_logo_path' => $previousLogo]);
+
+    $this->actingAs($admin)->put('/perusahaan/profil', [
+        'name' => 'PT Trustindo Abadi Makmur',
+        'document_logo' => UploadedFile::fake()->image('replacement-logo.png', 300, 100),
+        'version' => 0,
+    ])->assertRedirect();
+
+    $newPath = DB::table('company_profiles')->where('id', 1)->value('document_logo_path');
+    expect($newPath)->not->toBe($previousLogo);
+    Storage::disk('public')->assertMissing($previousLogo);
+    Storage::disk('public')->assertExists($newPath);
+});
+
+test('replacing a logo preserves the old file while another profile still references it', function () {
+    $admin = workspaceUser('super_admin');
+    Storage::fake('public');
+    $sharedLogo = 'company/document-logos/shared-logo.png';
+    Storage::disk('public')->put($sharedLogo, 'shared logo');
+    DB::table('company_profiles')->where('id', 1)->update(['document_logo_path' => $sharedLogo]);
+    DB::table('company_profiles')->insert([
+        'id' => 2,
+        'name' => 'Referenced Profile Fixture',
+        'document_logo_path' => $sharedLogo,
+        'created_at' => now(),
+        'updated_at' => now(),
+    ]);
+
+    $this->actingAs($admin)->put('/perusahaan/profil', [
+        'name' => 'PT Trustindo Abadi Makmur',
+        'document_logo' => UploadedFile::fake()->image('replacement-logo.png', 300, 100),
+        'version' => 0,
+    ])->assertRedirect();
+
+    Storage::disk('public')->assertExists($sharedLogo);
+    expect(DB::table('company_profiles')->where('document_logo_path', $sharedLogo)->count())->toBe(1);
+});
+
+test('logo cleanup failure does not break the newly saved company logo', function () {
+    $admin = workspaceUser('super_admin');
+    Storage::fake('public');
+    $previousLogo = 'company/document-logos/previous-logo.png';
+    Storage::disk('public')->put($previousLogo, 'old logo');
+    DB::table('company_profiles')->where('id', 1)->update(['document_logo_path' => $previousLogo]);
+
+    $disk = Mockery::mock(Storage::disk('public'))->makePartial();
+    $disk->shouldReceive('delete')->once()->with($previousLogo)->andThrow(new RuntimeException('Simulated cleanup failure'));
+    Storage::set('public', $disk);
+
+    $this->actingAs($admin)->put('/perusahaan/profil', [
+        'name' => 'PT Trustindo Abadi Makmur',
+        'document_logo' => UploadedFile::fake()->image('replacement-logo.png', 300, 100),
+        'version' => 0,
+    ])->assertRedirect();
+
+    $newPath = DB::table('company_profiles')->where('id', 1)->value('document_logo_path');
+    expect($newPath)->not->toBe($previousLogo);
+    Storage::disk('public')->assertExists($newPath);
+    Storage::disk('public')->assertExists($previousLogo);
+});
+
 test('template versions remain intact and stale or unauthorized writes fail', function () {
     $admin = workspaceUser('super_admin');
     $staff = workspaceUser('user');
