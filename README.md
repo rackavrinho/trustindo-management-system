@@ -1,248 +1,174 @@
-# TRUSTINDO AI — Cara Menjalankan Project
+# Trustindo Management System
 
-Migrasi tampilan dan fitur MVP dari Next.js ke backend Laravel tersedia. Lihat [panduan migrasi MVP](docs/MIGRATION-MVP.md) untuk migration, seeder, hak akses, pengujian, dan batas fitur.
+Panduan onboarding untuk backend Laravel dan frontend React dalam satu repository: <https://github.com/rackavrinho/trustindo-management-system.git>.
 
-Panduan ini untuk anggota tim yang baru mengambil project dari GitHub. Project memakai **Laravel 13, React + Inertia, dan PostgreSQL**. Backend dan frontend berada di **satu folder project**.
+Enam departemen: Sales & Marketing, Purchasing, Operasional, HR & GA, Accounting, dan QMS. AI Manager/integrasi eksternal belum aktif.
 
-## 1. Siapkan aplikasi yang dibutuhkan
+## 1. Persyaratan
 
-Instal **Git, PHP (minimal 8.3), Composer, Node.js + npm, dan PostgreSQL**. PHP harus memiliki ekstensi `pdo_pgsql`.
+| Software      | Versi / catatan                                        |
+| ------------- | ------------------------------------------------------ |
+| Git           | Mendukung `git switch`                                 |
+| PHP           | 8.3+ dengan ekstensi `pdo_pgsql`                       |
+| Composer      | 2.x                                                    |
+| Node.js + npm | Node 22+                                               |
+| PostgreSQL    | Lokal, TCP `127.0.0.1:5432` (CI memakai PostgreSQL 18) |
 
-Cek instalasi melalui Terminal (Linux) atau PowerShell (Windows):
+Cek di PowerShell (Windows) atau Terminal (Linux):
 
-```bash
-git --version
-php -v
-composer --version
-node -v
-npm -v
-php -m
+Cek: `git --version`, `php -v`, `php -m`, `composer --version`, `node -v`, `npm -v`, dan `psql --version`. Pastikan `pdo_pgsql` tercantum pada `php -m` untuk PHP CLI yang digunakan.
+
+## 2. Clone dan pilih branch
+
+Clone baru menghasilkan folder `trustindo-management-system`:
+
+```sh
+git clone https://github.com/rackavrinho/trustindo-management-system.git
+cd trustindo-management-system
+git switch --track origin/raska
 ```
 
-Pastikan `pdo_pgsql` muncul pada hasil `php -m`.
+Repository private; akun GitHub harus memiliki akses. Baseline yang memuat implementasi terbaru pada checkout panduan ini adalah `raska`; jangan menganggap `main` sudah memuat perubahan tersebut.
 
-## 2. Ambil project dari GitHub
+Jika clone lama bernama `trustindo-ai`, gunakan folder itu dan ubah remote tanpa clone ulang:
 
-Buka Terminal atau PowerShell di folder tempat project akan disimpan:
-
-```bash
-git clone https://github.com/rackavrinho/trustindo-ai.git
+```sh
 cd trustindo-ai
+git status
+git remote set-url origin https://github.com/rackavrinho/trustindo-management-system.git
+git fetch origin
+git switch raska
+git pull --ff-only origin raska
 ```
 
-Repository bersifat **private**. Pastikan akun GitHub kamu sudah diundang dan telah menerima undangannya. Jika folder project sudah ada, **tidak perlu clone ulang**.
+Jika branch lokal belum ada, jalankan `git switch --track origin/raska`. Periksa dan simpan perubahan lokal sebelum berpindah branch.
 
-## 3. Instal dan atur `.env`
+## 3. Dependency dan environment
 
-Di dalam folder `trustindo-ai`, jalankan:
+Dari root repository:
 
-```bash
+```sh
 composer install
 npm ci
 ```
 
-Salin konfigurasi contoh menjadi `.env`:
+Buat `.env` hanya jika belum ada.
 
-**Linux (Ubuntu):**
+Buat `.env` hanya jika belum ada (Linux: `test -f .env || cp .env.example .env`; PowerShell: `if (-not (Test-Path .env)) { Copy-Item .env.example .env }`).
 
-```bash
-cp .env.example .env
+Untuk instalasi baru saja, jalankan `php artisan key:generate`. Jangan menimpa `.env` atau mengganti `APP_KEY` yang sudah ada.
+
+### PostgreSQL lokal
+
+Gunakan role dan database lokal milik sendiri, terhubung via TCP/password. Masuk sebagai administrator PostgreSQL (Windows: SQL Shell/PowerShell; Linux: `sudo -u postgres psql`):
+
+Jalankan `psql -h 127.0.0.1 -U postgres -d postgres`. Di prompt `psql`, ganti password contoh dengan password lokal yang kuat:
+
+```sql
+CREATE ROLE trustindo_local LOGIN PASSWORD 'PASSWORD_LOKAL_KUAT';
+CREATE DATABASE trustindo_local OWNER trustindo_local;
 ```
 
-**Windows (PowerShell):**
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Lalu jalankan:
-
-```bash
-php artisan key:generate
-```
-
-Buka `.env`, lalu sesuaikan bagian `DB_` dengan PostgreSQL di komputer masing-masing.
-
-**Linux — hanya untuk komputer backend yang sudah memakai peer authentication:**
+Jika sudah ada, jangan buat ulang. Keluar dengan `\q`. Atur `.env` berikut dan ganti password sesuai nilai saat membuat role:
 
 ```dotenv
-DB_CONNECTION=pgsql
-DB_HOST=/var/run/postgresql
-DB_PORT=5432
-DB_DATABASE=trustindo_ai
-DB_USERNAME=trustindo_app
-DB_PASSWORD=
-```
+APP_NAME="Trustindo Management System"
+APP_ENV=local
+APP_DEBUG=true
+APP_URL=http://127.0.0.1:8000
 
-**Windows — atau komputer lain yang menggunakan password PostgreSQL:**
-
-```dotenv
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
 DB_PORT=5432
-DB_DATABASE=trustindo_ai
-DB_USERNAME=trustindo_app
-DB_PASSWORD=password_lokal
+DB_DATABASE=trustindo_local
+DB_USERNAME=trustindo_local
+DB_PASSWORD="PASSWORD_LOKAL_KUAT"
+DB_URL=
+DB_SSLMODE=prefer
+
+SESSION_DRIVER=database
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+FILESYSTEM_DISK=local
+MAIL_MAILER=log
+EMAIL_VERIFICATION_ENABLED=false
+PASSWORD_RECOVERY_MODE=admin_assisted
+BUSINESS_DATA_LIFECYCLE_ENABLED=true
+QUOTATION_DEPARTMENT_OWNERSHIP_ENABLED=true
 ```
 
-`password_lokal` **hanya contoh**. Ganti dengan password user database di komputermu. Jangan menyalin `.env` milik anggota tim lain.
+Email hanya identitas/login; verifikasi email tidak digunakan. Registrasi publik nonaktif. Password recovery lokal dibantu Super Admin; tidak perlu SMTP atau layanan email. Initial password tetap wajib diganti saat login pertama. 2FA, session management, rate limiting, dan authorization tetap berlaku.
 
-> **Belum punya database?** Di Windows, buka **SQL Shell (psql)** saat PostgreSQL sudah terpasang. Login sebagai user `postgres` (masukkan password saat instalasi). Jika menggunakan PowerShell dan `psql` tersedia, jalankan `psql -h 127.0.0.1 -U postgres -d postgres`. Setelah masuk, jalankan perintah berikut satu per satu:
->
-> ```sql
-> CREATE ROLE trustindo_app LOGIN;
-> \password trustindo_app
-> CREATE DATABASE trustindo_ai OWNER trustindo_app;
-> ```
->
-> Saat `\password` dijalankan, masukkan password baru untuk `trustindo_app`. Jika database atau user sudah ada, jangan buat ulang. Linux yang belum dikonfigurasi untuk peer dapat menggunakan metode `127.0.0.1` + password seperti Windows.
+Ownership/soft-delete toggle ditujukan untuk database baru setelah migration dan tidak memberi permission. Jangan aktifkan ownership pada database lama sebelum migration terkait tersedia. `DB_URL` harus kosong agar aplikasi memakai PostgreSQL lokal. Setelah mengubah `.env`, jalankan `php artisan config:clear`.
 
-## 4. Buat tabel dan jalankan aplikasi
+## 4. Inisialisasi database dan Super Admin
 
-```bash
-php artisan config:clear
-php artisan migrate
-```
+Gunakan database lokal baru/kosong. Jalankan berurutan: `php artisan migrate`, `php artisan db:seed --class=WorkspaceSeeder`, `php artisan trustindo:bootstrap-superadmin`, lalu `php artisan storage:link`.
 
-Buka **dua terminal** di folder `trustindo-ai`:
+`WorkspaceSeeder` menjalankan `RbacSeeder`, membuat role/grant awal, enam Department, serta posisi PIC dan Staf. Jangan jalankan `php artisan db:seed` tanpa `--class`: `DatabaseSeeder` membuat akun demo `Test User` yang tidak diperlukan.
 
-**Terminal 1 — Laravel**
+Bootstrap hanya berhasil setelah seeder dan sebelum akun pertama dibuat. Masukkan nama, email login, dan password unik minimal 12 karakter dengan huruf besar/kecil, angka, dan simbol; ikuti konfirmasi command. Tidak ada password default. Verifikasi email tidak diperlukan dan jangan mengubah `email_verified_at` secara manual. `storage:link` menyajikan file publik/logo dari storage lokal.
 
-```bash
-php artisan serve
-```
+Route `/` membuka alur login. Login menggunakan email dan password.
 
-**Terminal 2 — React/Vite**
+## 5. Akun dan akses departemen
 
-```bash
-npm run dev
-```
+Super Admin pertama membuat akun melalui **Settings → Manajemen Pengguna**. Buat akun Admin/User dengan email login, password awal, Department, Position, dan Module Access yang sesuai. Pengguna mengganti password pada login pertama. User yang lupa password meminta reset kepada Super Admin melalui detail pengguna.
 
-Buka **http://127.0.0.1:8000** di browser. Untuk menghentikan server, tekan `Ctrl+C` pada masing-masing terminal.
+| Departemen        | Department                | Module Access yang relevan   |
+| ----------------- | ------------------------- | ---------------------------- |
+| Sales & Marketing | Sales (`SALES`)           | Dashboard, Sales & Marketing |
+| Purchasing        | Purchasing (`PURCHASING`) | Dashboard, Purchasing        |
+| Operasional       | Operasional (`OPS`)       | Dashboard, Operasional       |
+| HR & GA           | HR & GA (`HRGA`)          | Dashboard, HR & GA           |
+| Accounting        | Accounting (`ACC`)        | Dashboard, Accounting        |
+| QMS               | QMS (`QMS`)               | Dashboard, QMS               |
 
----
+Pilih posisi PIC/Staf yang sesuai. **Admin** wajib mendapat Module Access dan satu atau lebih Department Scope; scope membatasi department yang dapat dikelola. **User** wajib mendapat Department, Position, dan Module Access; Department Scope khusus Admin. Pilih hanya modul dan scope yang dibutuhkan.
 
-## 5. Cara kerja Git untuk anggota tim
+Role tidak otomatis mendapat seluruh permission. Di **Settings → Manajemen Role**, berikan permission sesuai tugas dan uji role: mulai dari permission view/create yang diperlukan, lalu grant workflow khusus seperti review/approve hanya untuk akun penguji yang sesuai. Module Access tidak menggantikan permission; akses juga dibatasi Department, Department Scope, dan ownership record. Karena itu, buat kombinasi akun per role/departemen untuk menguji enam modul, bukan satu Admin/User unrestricted. Pastikan Admin dan User masing-masing memiliki akun uji untuk tiap departemen.
 
-**Istilah singkat:** `main` = kode utama; `nama-branch-kamu` = branch milik masing-masing developer; **commit** = menyimpan perubahan ke riwayat Git; **push** = mengirim commit ke GitHub; **pull** = mengambil pembaruan; **Pull Request (PR)** = permintaan menggabungkan branch kerja ke `main`.
+Permission Medical tidak diberikan otomatis dan dikecualikan dari pemberian massal. Jangan mencoba melewati pembatasan tersebut. Delete/Restore memerlukan toggle aktif, migration, dan permission khusus.
 
-### A. Membuat branch sendiri (sekali saja)
+## 6. Jalankan aplikasi
 
-Jika kamu belum punya branch, buat dari `main`:
+Dari root, buka dua terminal: jalankan `php artisan serve --host=127.0.0.1 --port=8000` di terminal pertama dan `npm run dev` di terminal kedua.
 
-```bash
-git switch main
-git pull --ff-only origin main
-git switch -c nama-branch-kamu
-git push -u origin nama-branch-kamu
-```
+Buka <http://127.0.0.1:8000>, login sebagai Super Admin, lalu buat dan uji akun Admin/User. Hentikan server dengan `Ctrl+C`. Build frontend produksi lokal dengan `npm run build`.
 
-Ganti `nama-branch-kamu` pada setiap perintah dengan nama branch milikmu. Misalnya jika nama branch yang kamu buat adalah `backend-fitur-login`, gunakan nama itu secara konsisten. **Jangan jalankan pembuatan branch lagi jika branch sudah ada.**
+## 7. Kolaborasi Git
 
-Jika branch milikmu sudah ada di GitHub tetapi belum ada di laptop:
+Buat branch sendiri dari baseline `raska`, atau gunakan branch GitHub yang sudah ada seperti `raska` dan `magor`:
 
-```bash
-git fetch origin
-git switch --track origin/nama-branch-kamu
-```
+Jalankan `git fetch origin`, lalu pilih `git switch --track origin/raska` atau `git switch --track origin/magor`. Untuk branch baru dari baseline: `git switch -c nama-branch` lalu `git push -u origin nama-branch`.
 
-Jika sudah ada di laptop, cukup:
+Commit pekerjaan terkait dan push ke branch sendiri (`git status`; `git add <file>`; `git commit -m "pesan"`; `git push origin nama-branch`). Jangan stage `.env` atau credential.
 
-```bash
-git switch nama-branch-kamu
-```
+Ajukan Pull Request ke target integrasi yang disepakati tim (gunakan `raska` untuk perubahan berbasis baseline ini). Minta code review dan pastikan GitHub Actions lulus. Workflow berjalan pada PR dan push ke `main`.
 
-### B. Ubah kode → commit → push
+Setelah pekerjaan lokal di-commit/disimpan, sinkronkan dengan `git fetch origin` lalu `git merge origin/raska`.
 
-Contoh setelah mengubah file backend `User.php`:
+Saat conflict, perbaiki marker di file terdampak, lalu `git add` dan commit hasilnya. Jangan gunakan force push, `git reset --hard`, atau `git clean` sebagai solusi umum.
 
-```bash
-git status
-git add app/Models/User.php
-git commit -m "feat: update user model"
-git push origin nama-branch-kamu
-```
+## 8. Pengujian
 
-Untuk README yang sudah diperbarui:
+Test default memakai SQLite `:memory:` dari `phpunit.xml`, terisolasi dari development: jalankan `php artisan test`. Jangan arahkan test yang mereset tabel ke database development atau gunakan `migrate:fresh` pada database berisi data. Quality gates CI: `npm run check`, `npm run types:check`, dan `./vendor/bin/pest --configuration=phpunit.pgsql.xml`.
 
-```bash
-git add README.md
-git commit -m "docs: update project instructions"
-git push origin nama-branch-kamu
-```
+GitHub Actions menjalankan migration PostgreSQL, build frontend, pemeriksaan npm, dan Pest pada PostgreSQL CI.
 
-**Commit per pekerjaan yang selesai**, bukan harus per folder. Jika satu fitur membutuhkan model, migration, dan test, file-file tersebut sebaiknya di-commit bersama. Periksa `git status` sebelum commit dan **jangan memasukkan `.env`, password, atau API key**.
+## 9. Troubleshooting umum
 
-### C. Ambil perubahan terbaru
-
-Untuk mengambil perubahan terbaru dari branch milikmu di GitHub:
-
-```bash
-git switch nama-branch-kamu
-git pull --ff-only origin nama-branch-kamu
-```
-
-Jika `main` sudah berubah dan kamu ingin membawa perubahannya ke branch milikmu, simpan atau commit pekerjaan lokal terlebih dahulu, lalu:
-
-```bash
-git switch nama-branch-kamu
-git fetch origin
-git merge origin/main
-```
-
-Setelah memastikan project masih berjalan, kirim hasil merge bila ada commit baru:
-
-```bash
-git push origin nama-branch-kamu
-```
-
-### D. Gabungkan pekerjaan ke `main` lewat Pull Request
-
-1. Push branch kerja milikmu ke GitHub.
-2. Buka repository → **Pull requests** → **New pull request**.
-3. Pilih **base: `main`** dan **compare: branch milikmu**.
-4. Beri judul dan jelaskan file/fitur yang berubah.
-5. Minta rekan memeriksa. Jika sudah benar dan tes berhasil, klik **Merge pull request**.
-6. Setelah PR di-merge, perbarui `main` di laptop:
-
-```bash
-git switch main
-git pull --ff-only origin main
-```
-
-**Jangan langsung push pekerjaan harian ke `main`.** Kerjakan di branch masing-masing, lalu ajukan PR.
-
-### E. Jika muncul merge conflict
-
-Conflict terjadi ketika dua branch mengubah bagian kode yang sama. Git akan menandai bagian tersebut, misalnya:
-
-```text
-kode dari main
-```
-
-Buka file yang disebut Git, tentukan kode akhir yang benar, lalu **hapus semua tanda conflict**. Jangan asal memilih salah satu sisi. Setelah itu:
-
-```bash
-git status
-git add path/ke/file-yang-diperbaiki
-git commit -m "merge: resolve conflict with main"
-git push origin nama-branch-kamu
-```
-
-Ganti `path/ke/file-yang-diperbaiki` dengan nama file sebenarnya. Jika merge berhasil otomatis, commit tambahan biasanya tidak diperlukan. Untuk membatalkan merge yang masih berlangsung:
-
-```bash
-git merge --abort
-```
-
-## Jika terjadi error saat setup
-
-| Error                            | Yang perlu diperiksa                                         |
-| -------------------------------- | ------------------------------------------------------------ |
-| `could not find driver`          | Ekstensi PHP `pdo_pgsql` belum aktif.                        |
-| `Peer authentication failed`     | Konfigurasi user Linux dan mapping PostgreSQL belum cocok.   |
-| `password authentication failed` | Username/password PostgreSQL di `.env` tidak cocok.          |
-| `Connection refused`             | PostgreSQL belum berjalan atau host/port salah.              |
-| Halaman tampil tanpa aset React  | Pastikan `npm ci` berhasil dan `npm run dev` masih berjalan. |
-
-**Catatan:** Database dan file `.env` disimpan di komputer masing-masing, bukan di GitHub. Perubahan struktur database dibagikan lewat Laravel migration.
+| Masalah                              | Periksa                                                                                                                                             |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PHP/Composer tidak cocok             | PHP CLI 8.3+, Composer 2; jalankan `php -v` dan `composer --version`.                                                                               |
+| `could not find driver`              | Aktifkan `pdo_pgsql` untuk PHP CLI dan cek `php -m`.                                                                                                |
+| PostgreSQL gagal autentikasi/koneksi | Pastikan service aktif, host `127.0.0.1`, port 5432, role/password benar, dan `DB_URL` kosong.                                                      |
+| Database tidak ditemukan             | Cek `DB_DATABASE` dan pembuatan database/owner lokal.                                                                                               |
+| `APP_KEY` kosong                     | Jalankan `php artisan key:generate` hanya untuk instalasi baru.                                                                                     |
+| Migration/seeder gagal               | Jalankan `php artisan config:clear`, cek koneksi, lalu `php artisan migrate:status`; jangan reset database berisi data.                             |
+| Super Admin belum ada                | Jalankan `WorkspaceSeeder`, lalu bootstrap sebelum membuat akun lain.                                                                               |
+| Login sukses tetapi modul 403/hilang | Periksa role, Department/Position, Module Access, permission, dan Department Scope Admin.                                                           |
+| Login/email/reset bermasalah         | Pastikan `EMAIL_VERIFICATION_ENABLED=false`, `PASSWORD_RECOVERY_MODE=admin_assisted`, lalu `php artisan config:clear`. Reset dilakukan Super Admin. |
+| Logo tidak tampil                    | Jalankan `php artisan storage:link`.                                                                                                                |
+| Vite gagal                           | Pastikan Node 22+, `npm ci` berhasil, dan `npm run dev` berjalan.                                                                                   |
+| Git/CI gagal                         | Periksa `git status`, selesaikan conflict tanpa membuang perubahan; baca log job GitHub Actions.                                                    |
