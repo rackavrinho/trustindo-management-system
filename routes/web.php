@@ -43,7 +43,7 @@ use App\Http\Middleware\RequireEmailVerificationIfEnabled;
 use App\Http\Middleware\RequireInitialPasswordChange;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'welcome')->name('home');
+Route::redirect('/', '/login')->name('home');
 
 Route::middleware(['auth', RequireEmailVerificationIfEnabled::class, RequireInitialPasswordChange::class])->group(function () {
     Route::delete('/business-data/{type}/{record}', [BusinessDraftDataLifecycleController::class, 'destroy'])
