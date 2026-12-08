@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Services\WorkspaceService;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -39,9 +41,7 @@ class WorkspaceController extends Controller
 
         return Inertia::render('company', [
             'profile' => $profile,
-            'applicationName' => config('app.name'),
             'mainLogoUrl' => asset('brand/trustindo-logo-v2.jpeg'),
-            'faviconUrl' => asset('favicon.svg'),
             'documentLogoUrl' => $profile->document_logo_path !== null
                 ? Storage::disk('public')->url($profile->document_logo_path)
                 : asset('brand/trustindo-logo-v2.jpeg'),
@@ -65,53 +65,133 @@ class WorkspaceController extends Controller
             'logo_url' => ['nullable', 'url:https', 'max:255'],
             'app_tagline' => ['nullable', 'string', 'max:160'],
             'document_logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048', 'dimensions:max_width=2400,max_height=1200'],
+            'app_icon' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048', 'dimensions:min_width=32,min_height=32,max_width=1024,max_height=1024'],
+            'favicon' => ['nullable', 'file', 'max:1024', function (string $attribute, mixed $file, Closure $fail): void {
+                if (! $file instanceof UploadedFile || ! $file->isValid()) {
+                    $fail('File favicon tidak valid.');
+
+                    return;
+                }
+
+                $extension = strtolower($file->getClientOriginalExtension());
+                $mimeType = $file->getMimeType();
+                $image = @getimagesize($file->getPathname());
+                $expectedType = $extension === 'png'
+                    ? IMAGETYPE_PNG
+                    : ($extension === 'ico' && defined('IMAGETYPE_ICO') ? IMAGETYPE_ICO : null);
+                $allowedMimes = $extension === 'png'
+                    ? ['image/png']
+                    : ['application/ico', 'image/vnd.microsoft.icon', 'image/x-icon'];
+
+                if ($expectedType === null || ! in_array($mimeType, $allowedMimes, true)
+                    || ! is_array($image) || $image[2] !== $expectedType) {
+                    $fail('Favicon harus berupa gambar PNG atau ICO yang valid.');
+
+                    return;
+                }
+
+                $width = (int) $image[0];
+                $height = (int) $image[1];
+                if ($width < 16 || $height < 16 || $width > 512 || $height > 512 || $width !== $height) {
+                    $fail('Dimensi favicon harus persegi dengan ukuran 16–512 piksel.');
+                }
+            }],
+            'reset_app_icon' => ['nullable', 'boolean'],
+            'reset_favicon' => ['nullable', 'boolean'],
             'version' => ['required', 'integer', 'min:0'],
         ]);
 
-        $newLogoPath = null;
-        if ($request->hasFile('document_logo')) {
-            $newLogoPath = $request->file('document_logo')->store('company/document-logos', 'public');
-            abort_if($newLogoPath === false, 500, 'Logo dokumen gagal disimpan.');
-        }
-
+        $pathDirectories = [
+            'document_logo_path' => ['input' => 'document_logo', 'directory' => 'company/document-logos'],
+            'app_icon_path' => ['input' => 'app_icon', 'directory' => 'company/app-icons'],
+            'favicon_path' => ['input' => 'favicon', 'directory' => 'company/favicons'],
+        ];
+        $newPaths = [];
         try {
-            $previousLogoPath = DB::transaction(function () use ($data, $request, $newLogoPath): ?string {
+            foreach ($pathDirectories as $column => $configuration) {
+                if (! $request->hasFile($configuration['input'])) {
+                    continue;
+                }
+
+                $path = $request->file($configuration['input'])->store($configuration['directory'], 'public');
+                abort_if($path === false, 500, 'File branding gagal disimpan.');
+                $newPaths[$column] = $path;
+            }
+
+            $paths = DB::transaction(function () use ($data, $request, $newPaths, $pathDirectories): array {
                 $old = DB::table('company_profiles')->lockForUpdate()->find(1);
                 abort_unless($old instanceof \stdClass, 404);
                 if ($old->version !== (int) $data['version']) {
                     throw ValidationException::withMessages(['version' => 'Profil telah diperbarui pengguna lain. Muat ulang halaman.']);
                 }
 
-                unset($data['document_logo']);
+                $resetColumns = [
+                    'app_icon_path' => filter_var($data['reset_app_icon'] ?? false, FILTER_VALIDATE_BOOL),
+                    'favicon_path' => filter_var($data['reset_favicon'] ?? false, FILTER_VALIDATE_BOOL),
+                ];
+                unset($data['document_logo'], $data['app_icon'], $data['favicon'], $data['reset_app_icon'], $data['reset_favicon']);
                 $data['version']++;
-                if ($newLogoPath !== null) {
-                    $data['document_logo_path'] = $newLogoPath;
+
+                $previousPaths = [];
+                $currentPaths = [];
+                foreach ($pathDirectories as $column => $configuration) {
+                    $previousPaths[$column] = is_string($old->{$column} ?? null) ? $old->{$column} : null;
+                    $currentPaths[$column] = $newPaths[$column]
+                        ?? (($resetColumns[$column] ?? false) ? null : $previousPaths[$column]);
+                    if (array_key_exists($column, $newPaths) || ($resetColumns[$column] ?? false)) {
+                        $data[$column] = $currentPaths[$column];
+                    }
                 }
 
                 DB::table('company_profiles')->where('id', 1)->update([...$data, 'updated_at' => now()]);
                 $this->audit($request, 'company.updated', 'company_profile', 1, ['version' => $old->version], ['version' => $data['version']]);
 
-                return is_string($old->document_logo_path) ? $old->document_logo_path : null;
+                return ['previous' => $previousPaths, 'current' => $currentPaths];
             });
         } catch (\Throwable $exception) {
-            if ($newLogoPath !== null) {
-                Storage::disk('public')->delete($newLogoPath);
+            foreach ($newPaths as $path) {
+                try {
+                    Storage::disk('public')->delete($path);
+                } catch (\Throwable $cleanupException) {
+                    report($cleanupException);
+                }
             }
 
             throw $exception;
         }
 
-        if ($newLogoPath !== null && $previousLogoPath !== null && $previousLogoPath !== $newLogoPath
-            && str_starts_with($previousLogoPath, 'company/document-logos/')
-            && ! DB::table('company_profiles')->where('document_logo_path', $previousLogoPath)->exists()) {
-            try {
-                Storage::disk('public')->delete($previousLogoPath);
-            } catch (\Throwable $exception) {
-                report($exception);
+        foreach ($pathDirectories as $column => $configuration) {
+            $previousPath = $paths['previous'][$column] ?? null;
+            $currentPath = $paths['current'][$column] ?? null;
+            if ($previousPath !== null && $previousPath !== $currentPath) {
+                $this->deleteUnreferencedBrandingFile($previousPath, $configuration['directory']);
             }
         }
 
         return back()->with('status', 'Profil perusahaan berhasil disimpan.');
+    }
+
+    private function deleteUnreferencedBrandingFile(string $path, string $directory): void
+    {
+        if (! str_starts_with($path, $directory.'/')) {
+            return;
+        }
+
+        $isReferenced = DB::table('company_profiles')->where(function ($query) use ($path): void {
+            $query->where('document_logo_path', $path)
+                ->orWhere('app_icon_path', $path)
+                ->orWhere('favicon_path', $path);
+        })->exists();
+
+        if ($isReferenced) {
+            return;
+        }
+
+        try {
+            Storage::disk('public')->delete($path);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
 
     public function templates(Request $request, WorkspaceService $service): Response

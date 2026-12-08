@@ -36,6 +36,8 @@ use App\Models\VendorQuotation;
 use App\Services\OperationalMonitoringAuthorization;
 use App\Services\PurchasingVendorInvoiceAuthorization;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -82,6 +84,8 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $companyBranding = fn (): array => $this->companyBranding();
+
         if ($request->routeIs(
             'sales.delivery-notes.print-preview',
             'sales.customer-invoices.print-preview',
@@ -91,6 +95,7 @@ class HandleInertiaRequests extends Middleware
             return [
                 ...parent::share($request),
                 'name' => config('app.name'),
+                'companyBranding' => $companyBranding,
                 'auth' => ['user' => $request->user()?->only(['id', 'name'])],
             ];
         }
@@ -98,6 +103,7 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            'companyBranding' => $companyBranding,
             'auth' => [
                 'emailVerificationEnabled' => (bool) config('fortify.email_verification_enabled', true),
                 'user' => $request->user()?->only([
@@ -152,6 +158,32 @@ class HandleInertiaRequests extends Middleware
             ],
             'flash' => ['status' => fn () => $request->session()->get('status'), 'warning' => fn () => $request->session()->get('warning')],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+        ];
+    }
+
+    /** @return array{name: string, app_tagline: ?string, app_icon_url: string, favicon_url: string, favicon_type: string} */
+    private function companyBranding(): array
+    {
+        $profile = DB::table('company_profiles')
+            ->where('id', 1)
+            ->first(['name', 'app_tagline', 'app_icon_path', 'favicon_path', 'version']);
+
+        $appIconUrl = $profile?->app_icon_path
+            ? Storage::disk('public')->url($profile->app_icon_path)
+            : asset('brand/trustindo-icon-blue-green.png');
+        $faviconPath = $profile?->favicon_path;
+        $faviconUrl = $faviconPath
+            ? Storage::disk('public')->url($faviconPath).'?v='.rawurlencode((string) $profile->version)
+            : asset('favicon.png?v=4');
+
+        return [
+            'name' => $profile !== null ? $profile->name : '',
+            'app_tagline' => $profile?->app_tagline,
+            'app_icon_url' => $appIconUrl,
+            'favicon_url' => $faviconUrl,
+            'favicon_type' => $faviconPath !== null && strtolower(pathinfo($faviconPath, PATHINFO_EXTENSION)) === 'ico'
+                ? 'image/x-icon'
+                : 'image/png',
         ];
     }
 }

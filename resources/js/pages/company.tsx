@@ -1,4 +1,4 @@
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import {
     Building2,
     FileImage,
@@ -32,6 +32,8 @@ type Profile = {
     registration_id: string | null;
     logo_url: string | null;
     document_logo_path: string | null;
+    app_icon_path: string | null;
+    favicon_path: string | null;
     app_tagline: string | null;
     version: number;
 };
@@ -49,10 +51,22 @@ type ProfileForm = {
     logo_url: string;
     app_tagline: string;
     document_logo: File | null;
+    app_icon: File | null;
+    favicon: File | null;
+    reset_app_icon: boolean;
+    reset_favicon: boolean;
     version: number;
 };
 
-type TextField = keyof Omit<ProfileForm, 'document_logo' | 'version'>;
+type TextField = keyof Omit<
+    ProfileForm,
+    | 'document_logo'
+    | 'app_icon'
+    | 'favicon'
+    | 'reset_app_icon'
+    | 'reset_favicon'
+    | 'version'
+>;
 
 const legalFields: { key: TextField; label: string }[] = [
     { key: 'website', label: 'Website' },
@@ -120,16 +134,12 @@ function ImagePreview({
 
 export default function Company({
     profile,
-    applicationName,
     mainLogoUrl,
-    faviconUrl,
     documentLogoUrl,
     canEdit,
 }: {
     profile: Profile;
-    applicationName: string;
     mainLogoUrl: string;
-    faviconUrl: string;
     documentLogoUrl: string;
     canEdit: boolean;
 }) {
@@ -146,8 +156,21 @@ export default function Company({
         logo_url: profile.logo_url ?? '',
         app_tagline: profile.app_tagline ?? '',
         document_logo: null,
+        app_icon: null,
+        favicon: null,
+        reset_app_icon: false,
+        reset_favicon: false,
         version: profile.version,
     });
+    const { companyBranding } = usePage<{
+        companyBranding: {
+            name: string;
+            app_tagline: string | null;
+            app_icon_url: string;
+            favicon_url: string;
+            favicon_type: string;
+        };
+    }>().props;
     const [activeTab, setActiveTab] = useState<'profile' | 'appearance'>(
         'profile',
     );
@@ -159,6 +182,8 @@ export default function Company({
     const [localDocumentLogoUrl, setLocalDocumentLogoUrl] = useState<
         string | null
     >(null);
+    const [localAppIconUrl, setLocalAppIconUrl] = useState<string | null>(null);
+    const [localFaviconUrl, setLocalFaviconUrl] = useState<string | null>(null);
 
     const syncTabFromHash = useCallback(() => {
         if (window.location.hash === '#appearance') {
@@ -209,6 +234,36 @@ export default function Company({
         return () => URL.revokeObjectURL(url);
     }, [form.data.document_logo]);
 
+    useEffect(() => {
+        if (!form.data.app_icon) {
+            setLocalAppIconUrl(null);
+            return;
+        }
+
+        const url = URL.createObjectURL(form.data.app_icon);
+        setLocalAppIconUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [form.data.app_icon]);
+
+    useEffect(() => {
+        if (!form.data.favicon) {
+            setLocalFaviconUrl(null);
+            return;
+        }
+
+        const url = URL.createObjectURL(form.data.favicon);
+        setLocalFaviconUrl(url);
+        return () => URL.revokeObjectURL(url);
+    }, [form.data.favicon]);
+
+    const previewAppIconUrl = form.data.reset_app_icon
+        ? '/brand/trustindo-icon-blue-green.png'
+        : (localAppIconUrl ?? companyBranding.app_icon_url);
+    const previewFaviconUrl = form.data.reset_favicon
+        ? '/favicon.png?v=4'
+        : (localFaviconUrl ?? companyBranding.favicon_url);
+    const previewSidebarText = form.data.app_tagline || savedCompanyName;
+
     const field = (
         key: TextField,
         label: string,
@@ -255,8 +310,17 @@ export default function Company({
                 'logo_url',
             );
         } else {
-            form.reset('app_tagline', 'document_logo');
+            form.reset(
+                'app_tagline',
+                'document_logo',
+                'app_icon',
+                'favicon',
+                'reset_app_icon',
+                'reset_favicon',
+            );
             setLocalDocumentLogoUrl(null);
+            setLocalAppIconUrl(null);
+            setLocalFaviconUrl(null);
         }
         form.clearErrors();
     };
@@ -284,6 +348,10 @@ export default function Company({
                       name: savedCompanyName,
                       app_tagline: data.app_tagline,
                       document_logo: data.document_logo,
+                      app_icon: data.app_icon,
+                      favicon: data.favicon,
+                      reset_app_icon: data.reset_app_icon,
+                      reset_favicon: data.reset_favicon,
                       version: data.version,
                       _method: 'PUT',
                   },
@@ -314,10 +382,20 @@ export default function Company({
                         name: savedCompanyName,
                         app_tagline: form.data.app_tagline,
                         document_logo: null,
+                        app_icon: null,
+                        favicon: null,
+                        reset_app_icon: false,
+                        reset_favicon: false,
                         version: nextVersion,
                     });
                     form.setData('document_logo', null);
+                    form.setData('app_icon', null);
+                    form.setData('favicon', null);
+                    form.setData('reset_app_icon', false);
+                    form.setData('reset_favicon', false);
                     setLocalDocumentLogoUrl(null);
+                    setLocalAppIconUrl(null);
+                    setLocalFaviconUrl(null);
                 }
                 form.setData('version', nextVersion);
             },
@@ -493,25 +571,71 @@ export default function Company({
                         <>
                             <Section
                                 title="Logo dan Tampilan"
-                                description="Kelola logo, favicon, nama aplikasi, dan identitas visual perusahaan."
+                                description="Kelola ikon aplikasi, favicon, teks sidebar, dan logo dokumen."
                                 icon={PanelsTopLeft}
                             >
                                 <div className="grid min-w-0 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-                                    <div className="flex min-w-0 items-center gap-3 rounded-xl border p-3">
-                                        <ImagePreview
-                                            src={mainLogoUrl}
-                                            alt="Logo utama perusahaan"
-                                            className="h-12 w-24"
-                                        />
-                                        <div className="min-w-0 flex-1">
-                                            <p className="font-medium break-words">
-                                                Logo utama perusahaan
-                                            </p>
-                                            <p className="text-sm break-words text-muted-foreground">
-                                                Aset branding yang sedang
-                                                digunakan
-                                            </p>
+                                    <div className="min-w-0 rounded-xl border p-3">
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <ImagePreview
+                                                src={previewAppIconUrl}
+                                                alt="Ikon aplikasi"
+                                                className="size-12"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <p className="font-medium break-words">
+                                                    Ikon aplikasi
+                                                </p>
+                                                <label className="mt-1 inline-flex cursor-pointer items-center gap-1 text-sm text-primary has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+                                                    <ImageUp className="size-4" />
+                                                    {form.data.app_icon
+                                                        ? 'Ganti gambar'
+                                                        : 'Pilih gambar'}
+                                                    <input
+                                                        className="sr-only"
+                                                        type="file"
+                                                        accept="image/png,image/jpeg,image/webp"
+                                                        disabled={
+                                                            !canEdit ||
+                                                            form.processing
+                                                        }
+                                                        onChange={(event) => {
+                                                            form.setData(
+                                                                'reset_app_icon',
+                                                                false,
+                                                            );
+                                                            form.setData(
+                                                                'app_icon',
+                                                                event.target
+                                                                    .files?.[0] ??
+                                                                    null,
+                                                            );
+                                                        }}
+                                                    />
+                                                </label>
+                                            </div>
                                         </div>
+                                        <FieldError
+                                            message={form.errors.app_icon}
+                                        />
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="mt-3"
+                                            disabled={
+                                                !canEdit || form.processing
+                                            }
+                                            onClick={() => {
+                                                form.setData('app_icon', null);
+                                                form.setData(
+                                                    'reset_app_icon',
+                                                    true,
+                                                );
+                                            }}
+                                        >
+                                            Gunakan ikon bawaan
+                                        </Button>
                                     </div>
                                     <label className="flex min-w-0 cursor-pointer items-center gap-3 rounded-xl border p-3 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
                                         <ImagePreview
@@ -552,36 +676,75 @@ export default function Company({
                                             />
                                         </span>
                                     </label>
-                                    <div className="flex min-w-0 items-center gap-3 rounded-xl border p-3">
-                                        <ImagePreview
-                                            src={faviconUrl}
-                                            alt="Favicon website"
-                                        />
-                                        <div className="min-w-0">
-                                            <p className="min-w-0 flex-1 font-medium break-words">
-                                                Favicon website
-                                            </p>
-                                            <p className="min-w-0 flex-1 text-sm break-words text-muted-foreground">
-                                                Favicon yang sedang digunakan
-                                            </p>
+                                    <div className="min-w-0 rounded-xl border p-3">
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <ImagePreview
+                                                src={previewFaviconUrl}
+                                                alt="Favicon website"
+                                                className="size-12"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <p className="font-medium break-words">
+                                                    Favicon website
+                                                </p>
+                                                <label className="mt-1 inline-flex cursor-pointer items-center gap-1 text-sm text-primary has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+                                                    <ImageUp className="size-4" />
+                                                    {form.data.favicon
+                                                        ? 'Ganti favicon'
+                                                        : 'Pilih favicon'}
+                                                    <input
+                                                        className="sr-only"
+                                                        type="file"
+                                                        accept=".png,.ico,image/png,image/vnd.microsoft.icon,image/x-icon"
+                                                        disabled={
+                                                            !canEdit ||
+                                                            form.processing
+                                                        }
+                                                        onChange={(event) => {
+                                                            form.setData(
+                                                                'reset_favicon',
+                                                                false,
+                                                            );
+                                                            form.setData(
+                                                                'favicon',
+                                                                event.target
+                                                                    .files?.[0] ??
+                                                                    null,
+                                                            );
+                                                        }}
+                                                    />
+                                                </label>
+                                            </div>
                                         </div>
+                                        <FieldError
+                                            message={form.errors.favicon}
+                                        />
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            className="mt-3"
+                                            disabled={
+                                                !canEdit || form.processing
+                                            }
+                                            onClick={() => {
+                                                form.setData('favicon', null);
+                                                form.setData(
+                                                    'reset_favicon',
+                                                    true,
+                                                );
+                                            }}
+                                        >
+                                            Gunakan favicon bawaan
+                                        </Button>
                                     </div>
                                 </div>
 
-                                <div className="mt-6 grid gap-6 md:grid-cols-2">
-                                    <Field label="Nama aplikasi">
-                                        <input
-                                            className="field"
-                                            value={applicationName}
-                                            readOnly
-                                            aria-readonly="true"
-                                        />
-                                        <p className="mt-1 text-xs text-muted-foreground">
-                                            Dikelola oleh konfigurasi aplikasi
-                                            dan tidak diubah dari halaman ini.
-                                        </p>
-                                    </Field>
-                                    {field('app_tagline', 'Teks pendamping')}
+                                <div className="mt-6">
+                                    {field(
+                                        'app_tagline',
+                                        'Teks pendamping aplikasi',
+                                    )}
                                 </div>
 
                                 <div className="mt-6 rounded-xl border border-border bg-muted/20 p-5">
@@ -591,19 +754,30 @@ export default function Company({
                                     </div>
                                     <div className="flex min-w-0 items-center gap-4 rounded-xl border bg-card p-4">
                                         <ImagePreview
-                                            src={mainLogoUrl}
-                                            alt="Pratinjau logo aplikasi"
-                                            className="h-14 w-28"
+                                            src={previewAppIconUrl}
+                                            alt="Ikon sidebar"
+                                            className="size-10"
                                         />
                                         <div className="min-w-0">
                                             <p className="truncate font-semibold">
-                                                {applicationName}
-                                            </p>
-                                            <p className="truncate text-sm text-muted-foreground">
-                                                {form.data.app_tagline ||
-                                                    'Teks pendamping aplikasi'}
+                                                {previewSidebarText}
                                             </p>
                                         </div>
+                                    </div>
+                                    <div className="mt-3 flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3">
+                                        <div className="flex min-w-0 items-center gap-2 rounded-md border bg-background px-3 py-2 shadow-sm">
+                                            <ImagePreview
+                                                src={previewFaviconUrl}
+                                                alt="Pratinjau favicon tab browser"
+                                                className="size-5 rounded-sm p-0"
+                                            />
+                                            <span className="max-w-56 truncate text-sm text-muted-foreground">
+                                                Trustindo Management System
+                                            </span>
+                                        </div>
+                                        <span className="text-sm text-muted-foreground">
+                                            Pratinjau tab browser
+                                        </span>
                                     </div>
                                     <div className="mt-3 flex min-w-0 items-center gap-3 rounded-xl border bg-card p-3">
                                         <ImagePreview

@@ -32,8 +32,8 @@
             }
         </style>
 
-        <link rel="icon" href="/favicon.png?v=4" type="image/png">
-        <link rel="icon" href="/favicon.ico?v=4" sizes="16x16 32x32 48x48" type="image/x-icon">
+        @php($companyBranding = $page['props']['companyBranding'] ?? [])
+        <link rel="icon" data-company-favicon href="{{ $companyBranding['favicon_url'] ?? asset('favicon.png?v=4') }}" type="{{ $companyBranding['favicon_type'] ?? 'image/png' }}">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
 
         <meta name="simtrust-application-name" content="{{ config('branding.application') }}">
