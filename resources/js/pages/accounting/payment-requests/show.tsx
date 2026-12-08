@@ -17,6 +17,14 @@ type PaymentRequest = {
     requested_at: string;
     notes: string | null;
     status: string;
+    purchase_requests?: {
+        id: number;
+        request_uuid: string;
+        department: string;
+        total_estimated: string;
+        status: string;
+        url: string;
+    }[];
     vendor_invoices?: {
         id: number;
         invoice_uuid: string;
@@ -25,6 +33,7 @@ type PaymentRequest = {
         amount: string;
         currency: string;
         status: string;
+        url?: string;
     }[];
 };
 function formatAmount(value: string): string {
@@ -110,6 +119,38 @@ export default function PaymentRequestShow({
                 </div>
             </section>
             <section className="panel space-y-3 p-5">
+                <h2 className="font-semibold">Referensi Purchase Request</h2>
+                {request.purchase_requests?.length ? (
+                    request.purchase_requests.map((purchaseRequest) => (
+                        <div
+                            key={purchaseRequest.id}
+                            className="border-t border-divider pt-3 text-sm"
+                        >
+                            <Link
+                                className="text-primary underline-offset-4 hover:underline"
+                                href={purchaseRequest.url}
+                            >
+                                {purchaseRequest.request_uuid}
+                            </Link>
+                            <p className="text-muted-foreground">
+                                {purchaseRequest.department} ·{' '}
+                                {purchaseRequest.status} · estimasi{' '}
+                                {purchaseRequest.total_estimated}
+                            </p>
+                        </div>
+                    ))
+                ) : (
+                    <p className="text-sm text-muted-foreground">
+                        Tidak ada referensi Purchase Request yang dapat
+                        ditampilkan dalam scope akses Anda.
+                    </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                    Referensi tidak menunjukkan persetujuan atau alokasi
+                    nominal.
+                </p>
+            </section>
+            <section className="panel space-y-3 p-5">
                 <h2 className="font-semibold">Referensi Invoice Vendor</h2>
                 {request.vendor_invoices?.length ? (
                     request.vendor_invoices.map((invoice) => (
@@ -117,10 +158,20 @@ export default function PaymentRequestShow({
                             key={invoice.id}
                             className="border-t border-divider pt-3 text-sm"
                         >
-                            <p>
-                                {invoice.vendor_name} ·{' '}
-                                {invoice.vendor_invoice_number}
-                            </p>
+                            {invoice.url ? (
+                                <Link
+                                    className="text-primary underline-offset-4 hover:underline"
+                                    href={invoice.url}
+                                >
+                                    {invoice.vendor_name} ·{' '}
+                                    {invoice.vendor_invoice_number}
+                                </Link>
+                            ) : (
+                                <p>
+                                    {invoice.vendor_name} ·{' '}
+                                    {invoice.vendor_invoice_number}
+                                </p>
+                            )}
                             <p className="text-muted-foreground">
                                 {invoice.invoice_uuid} · {invoice.status}
                             </p>

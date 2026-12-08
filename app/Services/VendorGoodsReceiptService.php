@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Department;
 use App\Models\User;
 use App\Models\VendorGoodsReceipt;
 use App\Models\VendorGoodsReceiptItem;
@@ -15,31 +16,48 @@ use Illuminate\Validation\ValidationException;
 class VendorGoodsReceiptService
 {
     public function __construct(
-        private readonly PurchaseRequestAuthorization $departmentAuthorization,
+        private readonly PurchasingDepartmentResolver $departmentResolver,
         private readonly AuditLogService $auditLogService,
     ) {}
 
     /** @param array<string, mixed> $data */
     public function createDraft(array $data, User $actor, ?Request $request = null): VendorGoodsReceipt
     {
+        $departmentId = isset($data['department_id']) && $data['department_id'] !== '' ? (int) $data['department_id'] : null;
+        $department = $this->departmentResolver->resolve(
+            $actor,
+            $departmentId,
+            'goods_receipts.create',
+            'goods_receipts.assign_department',
+        );
         $purchaseOrder = VendorPurchaseOrder::query()
             ->whereKey((int) $data['vendor_purchase_order_id'])
             ->firstOrFail();
-        Gate::forUser($actor)->authorize('createForPurchaseOrder', [VendorGoodsReceipt::class, $purchaseOrder]);
+        Gate::forUser($actor)->authorize('createForPurchaseOrder', [VendorGoodsReceipt::class, $purchaseOrder, $department]);
         abort_unless($purchaseOrder->status === 'released', 422, 'Goods Receipt hanya dapat merujuk Vendor Purchase Order yang sudah released.');
-
-        $department = $this->departmentAuthorization->activeDepartment($actor);
-        abort_if($department === null, 403);
+        abort_unless((int) $purchaseOrder->department_id === (int) $department->getKey(), 422, 'Department Goods Receipt harus sama dengan Department Vendor PO.');
         $items = $data['items'];
         abort_unless(is_array($items) && $items !== [], 422);
 
-        return DB::transaction(function () use ($data, $actor, $request, $purchaseOrder, $department, $items): VendorGoodsReceipt {
+        return DB::transaction(function () use ($data, $actor, $request, $purchaseOrder, $departmentId, $items): VendorGoodsReceipt {
             $purchaseOrder = VendorPurchaseOrder::query()
                 ->lockForUpdate()
                 ->whereKey($purchaseOrder->getKey())
                 ->firstOrFail();
+            $department = $this->departmentResolver->resolve(
+                $actor,
+                $departmentId,
+                'goods_receipts.create',
+                'goods_receipts.assign_department',
+            );
+            $department = Department::query()->lockForUpdate()
+                ->whereKey($department->getKey())
+                ->where('code', 'PURCHASING')
+                ->where('is_active', true)
+                ->firstOrFail();
             abort_unless($purchaseOrder->status === 'released', 422, 'Goods Receipt hanya dapat merujuk Vendor Purchase Order yang sudah released.');
-            Gate::forUser($actor)->authorize('createForPurchaseOrder', [VendorGoodsReceipt::class, $purchaseOrder]);
+            Gate::forUser($actor)->authorize('createForPurchaseOrder', [VendorGoodsReceipt::class, $purchaseOrder, $department]);
+            abort_unless((int) $purchaseOrder->department_id === (int) $department->getKey(), 422, 'Department Goods Receipt harus sama dengan Department Vendor PO.');
 
             $itemIds = array_map(
                 fn (array $item): int => (int) $item['vendor_purchase_order_item_id'],

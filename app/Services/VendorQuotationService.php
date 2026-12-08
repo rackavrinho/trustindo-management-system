@@ -12,18 +12,21 @@ use Illuminate\Support\Str;
 
 class VendorQuotationService
 {
-    public function __construct(private readonly AuditLogService $auditLogService) {}
+    public function __construct(
+        private readonly AuditLogService $auditLogService,
+        private readonly VendorQuotationAuthorization $authorization,
+    ) {}
 
     /** @param array<string, mixed> $data */
     public function create(array $data, User $actor, ?Request $request = null): VendorQuotation
     {
-        $supplier = Supplier::query()->findOrFail((int) $data['supplier_id']);
-        Gate::forUser($actor)->authorize('createForSupplier', [VendorQuotation::class, $supplier]);
+        $departmentId = isset($data['department_id']) && $data['department_id'] !== '' ? (int) $data['department_id'] : null;
+        $department = $this->authorization->resolveDepartment($actor, $departmentId);
 
-        $department = app(PurchaseRequestAuthorization::class)->activeDepartment($actor);
-        abort_if($department === null, 403);
+        return DB::transaction(function () use ($data, $actor, $request, $department): VendorQuotation {
+            $supplier = Supplier::query()->whereKey((int) $data['supplier_id'])->lockForUpdate()->firstOrFail();
+            Gate::forUser($actor)->authorize('createForSupplier', [VendorQuotation::class, $supplier]);
 
-        return DB::transaction(function () use ($data, $actor, $request, $supplier, $department): VendorQuotation {
             $quotation = VendorQuotation::query()->create([
                 'quotation_uuid' => (string) Str::uuid(),
                 'supplier_id' => $supplier->getKey(),

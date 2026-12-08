@@ -2,17 +2,21 @@
 
 namespace App\Models;
 
+use App\Concerns\UsesSoftDeletesWhenColumnExists;
+use App\Contracts\BusinessSoftDeletable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
-    'calculation_uuid', 'customer_id', 'created_by', 'recalculated_from_id', 'transaction_name', 'status', 'currency',
+    'calculation_uuid', 'customer_id', 'created_by', 'department_id', 'recalculated_from_id', 'transaction_name', 'status', 'currency',
     'input_snapshot', 'items_snapshot', 'costs_snapshot', 'result_snapshot', 'total_capital', 'markup_percent',
     'markup_amount', 'selling_price',
 ])]
-class TradingCalculation extends Model
+class TradingCalculation extends Model implements BusinessSoftDeletable
 {
+    use UsesSoftDeletesWhenColumnExists;
+
     protected function casts(): array
     {
         return [
@@ -33,10 +37,16 @@ class TradingCalculation extends Model
         return $this->belongsTo(Customer::class);
     }
 
+    /** @return BelongsTo<Department, $this> */
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
     }
 
     /** @return BelongsTo<TradingCalculation, $this> */

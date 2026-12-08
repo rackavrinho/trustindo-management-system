@@ -98,12 +98,6 @@ class CustomerAuthorization
 
     private function hasActiveSalesPosition(User $user): bool
     {
-        return $user->position()
-            ->where('is_active', true)
-            ->whereHas('department', function (Builder $query): void {
-                $query->where('is_active', true)
-                    ->where('code', 'SALES');
-            })
-            ->exists();
+        return $user->hasDepartmentAccess('SALES');
     }
 }

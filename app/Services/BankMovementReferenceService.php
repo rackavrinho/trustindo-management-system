@@ -25,8 +25,10 @@ class BankMovementReferenceService
             ->whereKey((int) $data['company_bank_account_id'])
             ->firstOrFail();
         Gate::forUser($actor)->authorize('view', $account);
-        $department = $this->departmentAuthorization->activeDepartment($actor);
-        abort_unless($actor->hasRole('super_admin') || $department?->code === 'ACC', 403);
+        $department = $actor->hasRole('admin') || $actor->hasRole('super_admin')
+            ? $actor->departmentByCode('ACC')
+            : $this->departmentAuthorization->activeDepartment($actor);
+        abort_unless($department !== null && ($actor->hasRole('super_admin') || $department->code === 'ACC'), 403);
 
         $amount = DB::selectOne('select cast(? as numeric(20, 2)) as amount', [(string) $data['amount']]);
 
@@ -43,10 +45,10 @@ class BankMovementReferenceService
                 'transaction_reference' => isset($data['transaction_reference']) ? trim((string) $data['transaction_reference']) : null,
                 'source_description' => trim((string) $data['source_description']),
                 'created_by' => $actor->getKey(),
-                'created_department_id' => $department?->getKey(),
+                'created_department_id' => $department->getKey(),
                 'created_by_name_snapshot' => $actor->name,
-                'created_department_name_snapshot' => $department?->name,
-                'created_department_code_snapshot' => $department?->code,
+                'created_department_name_snapshot' => $department->name,
+                'created_department_code_snapshot' => $department->code,
                 'verification_status' => 'unverified',
                 'matching_status' => 'unmatched',
             ]);

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Concerns\UsesSoftDeletesWhenColumnExists;
+use App\Contracts\BusinessSoftDeletable;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,8 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'schedule_reference', 'scheduled_at', 'customer_id', 'quotation_id', 'fleet_unit_id', 'driver_name',
     'route_description', 'status', 'created_by',
 ])]
-class OperationalSchedule extends Model
+class OperationalSchedule extends Model implements BusinessSoftDeletable
 {
+    use UsesSoftDeletesWhenColumnExists;
+
     protected function casts(): array
     {
         return [
@@ -47,6 +51,6 @@ class OperationalSchedule extends Model
     /** @return BelongsTo<User, $this> */
     public function creator(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
     }
 }

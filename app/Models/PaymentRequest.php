@@ -25,7 +25,7 @@ class PaymentRequest extends Model
     /** @return BelongsTo<User, $this> */
     public function requester(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'requester_id');
+        return $this->belongsTo(User::class, 'requester_id')->withTrashed();
     }
 
     /** @return BelongsTo<Department, $this> */
@@ -38,5 +38,11 @@ class PaymentRequest extends Model
     public function vendorInvoices(): BelongsToMany
     {
         return $this->belongsToMany(VendorInvoice::class, 'payment_request_vendor_invoice')->withTimestamps();
+    }
+
+    /** @return BelongsToMany<PurchaseRequest, $this> */
+    public function purchaseRequests(): BelongsToMany
+    {
+        return $this->belongsToMany(PurchaseRequest::class, 'payment_request_purchase_request')->withTimestamps();
     }
 }

@@ -4,18 +4,30 @@ use App\Http\Controllers\AccountingCustomerInvoiceController;
 use App\Http\Controllers\ApprovedPurchaseRequestController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BankMovementReferenceController;
+use App\Http\Controllers\BusinessDraftDataLifecycleController;
 use App\Http\Controllers\CompanyBankAccountController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerInvoiceController;
 use App\Http\Controllers\CustomerPurchaseOrderController;
 use App\Http\Controllers\DeliveryNoteController;
 use App\Http\Controllers\FleetUnitController;
+use App\Http\Controllers\HrgaAttendanceController;
+use App\Http\Controllers\HrgaCompanyAssetController;
+use App\Http\Controllers\HrgaEmployeeController;
+use App\Http\Controllers\HrgaFoundationController;
+use App\Http\Controllers\HrgaLeaveController;
+use App\Http\Controllers\HrgaMedicalController;
+use App\Http\Controllers\HrgaTrainingController;
+use App\Http\Controllers\InitialPasswordController;
+use App\Http\Controllers\InternalAuditController;
 use App\Http\Controllers\OperationalMonitoringController;
 use App\Http\Controllers\OperationalReconciliationController;
 use App\Http\Controllers\OperationalScheduleController;
 use App\Http\Controllers\PaymentRequestController;
+use App\Http\Controllers\ProblemRecordController;
 use App\Http\Controllers\PurchaseRequestController;
 use App\Http\Controllers\PurchasingVendorInvoiceController;
+use App\Http\Controllers\QmsFoundationController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\ServiceCompletionController;
 use App\Http\Controllers\SupplierController;
@@ -27,11 +39,95 @@ use App\Http\Controllers\VendorInvoiceController;
 use App\Http\Controllers\VendorPurchaseOrderController;
 use App\Http\Controllers\VendorQuotationController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Middleware\PrivateNoStore;
+use App\Http\Middleware\RequireEmailVerificationIfEnabled;
+use App\Http\Middleware\RequireInitialPasswordChange;
 use Illuminate\Support\Facades\Route;
 
 Route::inertia('/', 'welcome')->name('home');
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', RequireEmailVerificationIfEnabled::class, RequireInitialPasswordChange::class])->group(function () {
+    Route::get('qms', [QmsFoundationController::class, 'index'])->name('qms.index');
+    Route::delete('/business-data/{type}/{record}', [BusinessDraftDataLifecycleController::class, 'destroy'])
+        ->whereIn('type', ['quotation', 'purchase-request', 'schedule', 'vendor-quotation', 'vendor-po', 'customer', 'supplier', 'fleet-unit', 'trucking-calculation', 'trading-calculation'])->whereNumber('record')
+        ->middleware('throttle:10,1')->name('business-data.destroy');
+    Route::post('/business-data/{type}/{record}/restore', [BusinessDraftDataLifecycleController::class, 'restore'])
+        ->whereIn('type', ['quotation', 'purchase-request', 'schedule', 'vendor-quotation', 'vendor-po', 'customer', 'supplier', 'fleet-unit', 'trucking-calculation', 'trading-calculation'])->whereNumber('record')
+        ->middleware('throttle:10,1')->name('business-data.restore');
+    Route::get('/account/initial-password', [InitialPasswordController::class, 'edit'])->name('account.initial-password.edit');
+    Route::put('/account/initial-password', [InitialPasswordController::class, 'update'])->middleware('throttle:6,1')->name('account.initial-password.update');
+    Route::prefix('qms/internal-audits')->name('qms.internal-audits.')->group(function (): void {
+        Route::get('/', [InternalAuditController::class, 'index'])->name('index');
+        Route::get('/create', [InternalAuditController::class, 'create'])->name('create');
+        Route::post('/', [InternalAuditController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{internalAudit}/edit', [InternalAuditController::class, 'edit'])->whereNumber('internalAudit')->name('edit');
+        Route::put('/{internalAudit}', [InternalAuditController::class, 'update'])->whereNumber('internalAudit')->middleware('throttle:10,1')->name('update');
+        Route::patch('/{internalAudit}/status', [InternalAuditController::class, 'changeStatus'])->whereNumber('internalAudit')->middleware('throttle:10,1')->name('change-status');
+        Route::get('/{internalAudit}', [InternalAuditController::class, 'show'])->whereNumber('internalAudit')->name('show');
+    });
+    Route::prefix('qms/problem-records')->name('qms.problem-records.')->group(function (): void {
+        Route::get('/', [ProblemRecordController::class, 'index'])->name('index');
+        Route::get('/create', [ProblemRecordController::class, 'create'])->name('create');
+        Route::post('/', [ProblemRecordController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{problemRecord}/edit', [ProblemRecordController::class, 'edit'])->whereNumber('problemRecord')->name('edit');
+        Route::put('/{problemRecord}', [ProblemRecordController::class, 'update'])->whereNumber('problemRecord')->middleware('throttle:10,1')->name('update');
+        Route::patch('/{problemRecord}/status', [ProblemRecordController::class, 'changeStatus'])->whereNumber('problemRecord')->middleware('throttle:10,1')->name('change-status');
+        Route::get('/{problemRecord}', [ProblemRecordController::class, 'show'])->whereNumber('problemRecord')->name('show');
+    });
+    Route::get('hr-ga', [HrgaFoundationController::class, 'index'])->name('hr-ga.index');
+    Route::prefix('hr-ga/employees')->name('hr-ga.employees.')->group(function (): void {
+        Route::get('/', [HrgaEmployeeController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaEmployeeController::class, 'create'])->name('create');
+        Route::post('/', [HrgaEmployeeController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{employee}/edit', [HrgaEmployeeController::class, 'edit'])->whereNumber('employee')->name('edit');
+        Route::put('/{employee}', [HrgaEmployeeController::class, 'update'])->whereNumber('employee')->middleware('throttle:10,1')->name('update');
+        Route::patch('/{employee}/deactivate', [HrgaEmployeeController::class, 'deactivate'])->whereNumber('employee')->middleware('throttle:10,1')->name('deactivate');
+        Route::patch('/{employee}/reactivate', [HrgaEmployeeController::class, 'reactivate'])->whereNumber('employee')->middleware('throttle:10,1')->name('reactivate');
+        Route::get('/{employee}', [HrgaEmployeeController::class, 'show'])->whereNumber('employee')->name('show');
+    });
+    Route::prefix('hr-ga/attendance')->name('hr-ga.attendance.')->group(function (): void {
+        Route::get('/', [HrgaAttendanceController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaAttendanceController::class, 'create'])->name('create');
+        Route::post('/', [HrgaAttendanceController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{attendance}/edit', [HrgaAttendanceController::class, 'edit'])->whereNumber('attendance')->name('edit');
+        Route::put('/{attendance}', [HrgaAttendanceController::class, 'update'])->whereNumber('attendance')->middleware('throttle:10,1')->name('update');
+        Route::get('/{attendance}', [HrgaAttendanceController::class, 'show'])->whereNumber('attendance')->name('show');
+    });
+    Route::prefix('hr-ga/leave')->name('hr-ga.leave.')->group(function (): void {
+        Route::get('/', [HrgaLeaveController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaLeaveController::class, 'create'])->name('create');
+        Route::post('/', [HrgaLeaveController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{leave}/edit', [HrgaLeaveController::class, 'edit'])->whereNumber('leave')->name('edit');
+        Route::put('/{leave}', [HrgaLeaveController::class, 'update'])->whereNumber('leave')->middleware('throttle:10,1')->name('update');
+        Route::get('/{leave}', [HrgaLeaveController::class, 'show'])->whereNumber('leave')->name('show');
+    });
+    Route::prefix('hr-ga/training')->name('hr-ga.training.')->group(function (): void {
+        Route::get('/', [HrgaTrainingController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaTrainingController::class, 'create'])->name('create');
+        Route::post('/', [HrgaTrainingController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{training}/edit', [HrgaTrainingController::class, 'edit'])->whereNumber('training')->name('edit');
+        Route::put('/{training}', [HrgaTrainingController::class, 'update'])->whereNumber('training')->middleware('throttle:10,1')->name('update');
+        Route::get('/{training}', [HrgaTrainingController::class, 'show'])->whereNumber('training')->name('show');
+    });
+    Route::prefix('hr-ga/medical')->name('hr-ga.medical.')->middleware(PrivateNoStore::class)->group(function (): void {
+        Route::get('/', [HrgaMedicalController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaMedicalController::class, 'create'])->name('create');
+        Route::post('/', [HrgaMedicalController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{medical}/edit', [HrgaMedicalController::class, 'edit'])->whereNumber('medical')->name('edit');
+        Route::put('/{medical}', [HrgaMedicalController::class, 'update'])->whereNumber('medical')->middleware('throttle:10,1')->name('update');
+        Route::get('/{medical}', [HrgaMedicalController::class, 'show'])->whereNumber('medical')->name('show');
+    });
+    Route::prefix('hr-ga/company-assets')->name('hr-ga.company-assets.')->group(function (): void {
+        Route::get('/', [HrgaCompanyAssetController::class, 'index'])->name('index');
+        Route::get('/create', [HrgaCompanyAssetController::class, 'create'])->name('create');
+        Route::post('/', [HrgaCompanyAssetController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{asset}/edit', [HrgaCompanyAssetController::class, 'edit'])->whereNumber('asset')->name('edit');
+        Route::put('/{asset}', [HrgaCompanyAssetController::class, 'update'])->whereNumber('asset')->middleware('throttle:10,1')->name('update');
+        Route::patch('/{asset}/custodian', [HrgaCompanyAssetController::class, 'assign'])->whereNumber('asset')->middleware('throttle:10,1')->name('assign');
+        Route::patch('/{asset}/deactivate', [HrgaCompanyAssetController::class, 'deactivate'])->whereNumber('asset')->middleware('throttle:10,1')->name('deactivate');
+        Route::patch('/{asset}/reactivate', [HrgaCompanyAssetController::class, 'reactivate'])->whereNumber('asset')->middleware('throttle:10,1')->name('reactivate');
+        Route::get('/{asset}', [HrgaCompanyAssetController::class, 'show'])->whereNumber('asset')->name('show');
+    });
     Route::get('dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
     Route::prefix('operational/fleet-units')->name('operational.fleet-units.')->group(function () {
         Route::get('/', [FleetUnitController::class, 'index'])->name('index');
@@ -49,6 +145,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [OperationalReconciliationController::class, 'index'])->name('index');
         Route::get('/create', [OperationalReconciliationController::class, 'create'])->name('create');
         Route::post('/', [OperationalReconciliationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{operationalReconciliation}/print-preview', [OperationalReconciliationController::class, 'printPreview'])->whereNumber('operationalReconciliation')->name('print-preview');
         Route::get('/{operationalReconciliation}', [OperationalReconciliationController::class, 'show'])->whereNumber('operationalReconciliation')->name('show');
     });
     Route::get('operational/fleet-monitoring', [OperationalMonitoringController::class, 'index'])
@@ -80,6 +177,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
     Route::get('purchasing/approved-purchase-requests', [ApprovedPurchaseRequestController::class, 'index'])
         ->name('purchasing.approved-purchase-requests.index');
+    Route::get('purchasing/approved-purchase-requests/{purchaseRequest}', [ApprovedPurchaseRequestController::class, 'show'])
+        ->whereNumber('purchaseRequest')->name('purchasing.approved-purchase-requests.show');
     Route::prefix('purchasing/vendor-invoices')->name('purchasing.vendor-invoices.')->group(function () {
         Route::get('/', [PurchasingVendorInvoiceController::class, 'index'])->name('index');
         Route::get('/create', [PurchasingVendorInvoiceController::class, 'create'])->name('create');
@@ -102,10 +201,20 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('settings.users.show');
     Route::put('/settings/users/{user}', [UserManagementController::class, 'update'])
         ->name('settings.users.update');
+    Route::post('/settings/users/{user}/password-reset', [UserManagementController::class, 'resetPassword'])
+        ->middleware('throttle:6,1')
+        ->name('settings.users.password-reset');
     Route::patch('/settings/users/{user}/deactivate', [UserManagementController::class, 'deactivate'])
         ->name('settings.users.deactivate');
     Route::patch('/settings/users/{user}/reactivate', [UserManagementController::class, 'reactivate'])
         ->name('settings.users.reactivate');
+    Route::delete('/settings/users/{user}', [UserManagementController::class, 'deleteAccount'])
+        ->middleware('throttle:6,1')
+        ->name('settings.users.delete');
+    Route::post('/settings/users/{user}/restore', [UserManagementController::class, 'restoreAccount'])
+        ->whereNumber('user')
+        ->middleware('throttle:6,1')
+        ->name('settings.users.restore');
     Route::get('/settings/audit-logs', [AuditLogController::class, 'index'])
         ->name('settings.audit-logs.index');
     Route::get('/settings/audit-logs/{auditLog}', [AuditLogController::class, 'show'])
@@ -139,6 +248,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [QuotationController::class, 'index'])->name('index');
         Route::get('/create', [QuotationController::class, 'create'])->name('create');
         Route::post('/', [QuotationController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::patch('/{quotation}/department', [QuotationController::class, 'assignHistoricalDepartment'])->whereNumber('quotation')->middleware('throttle:10,1')->name('assign-department');
         Route::post('/{quotation}/release', [QuotationController::class, 'release'])->middleware('throttle:10,1')->name('release');
         Route::get('/{quotation}', [QuotationController::class, 'show'])->whereNumber('quotation')->name('show');
     });
@@ -152,6 +262,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [CustomerInvoiceController::class, 'index'])->name('index');
         Route::get('/create', [CustomerInvoiceController::class, 'create'])->name('create');
         Route::post('/', [CustomerInvoiceController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{customerInvoice}/trucking-print-preview', [CustomerInvoiceController::class, 'printTruckingPreview'])->whereNumber('customerInvoice')->name('trucking-print-preview');
+        Route::get('/{customerInvoice}/print-preview', [CustomerInvoiceController::class, 'printPreview'])->whereNumber('customerInvoice')->name('print-preview');
         Route::get('/{customerInvoice}', [CustomerInvoiceController::class, 'show'])->whereNumber('customerInvoice')->name('show');
     });
     Route::prefix('accounting/customer-invoices')->name('accounting.customer-invoices.')->group(function () {
@@ -161,7 +273,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::prefix('accounting/purchase-requests')->name('accounting.purchase-requests.')->group(function () {
         Route::get('/', [PurchaseRequestController::class, 'index'])->name('index');
         Route::get('/create', [PurchaseRequestController::class, 'create'])->name('create');
+        Route::get('/review', [PurchaseRequestController::class, 'reviewIndex'])->name('review.index');
+        Route::get('/review/{purchaseRequest}', [PurchaseRequestController::class, 'reviewShow'])->whereNumber('purchaseRequest')->name('review.show');
         Route::post('/', [PurchaseRequestController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::post('/{purchaseRequest}/submit', [PurchaseRequestController::class, 'submit'])->whereNumber('purchaseRequest')->middleware('throttle:10,1')->name('submit');
+        Route::post('/{purchaseRequest}/approve', [PurchaseRequestController::class, 'approve'])->whereNumber('purchaseRequest')->middleware('throttle:10,1')->name('approve');
+        Route::post('/{purchaseRequest}/reject', [PurchaseRequestController::class, 'reject'])->whereNumber('purchaseRequest')->middleware('throttle:10,1')->name('reject');
         Route::get('/{purchaseRequest}', [PurchaseRequestController::class, 'show'])->whereNumber('purchaseRequest')->name('show');
     });
     Route::prefix('accounting/payment-requests')->name('accounting.payment-requests.')->group(function () {
@@ -192,6 +309,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', [DeliveryNoteController::class, 'index'])->name('index');
         Route::get('/create', [DeliveryNoteController::class, 'create'])->name('create');
         Route::post('/', [DeliveryNoteController::class, 'store'])->middleware('throttle:10,1')->name('store');
+        Route::get('/{deliveryNote}/print-preview', [DeliveryNoteController::class, 'printPreview'])->whereNumber('deliveryNote')->name('print-preview');
         Route::get('/{deliveryNote}', [DeliveryNoteController::class, 'show'])->whereNumber('deliveryNote')->name('show');
     });
     Route::prefix('operational/delivery-notes')->name('operational.delivery-notes.')->group(function () {

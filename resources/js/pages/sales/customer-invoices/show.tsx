@@ -24,7 +24,15 @@ type Invoice = {
     operational_reconciliations: { reconciliation_uuid: string }[];
     created_at: string;
 };
-export default function CustomerInvoiceShow({ invoice }: { invoice: Invoice }) {
+export default function CustomerInvoiceShow({
+    invoice,
+    printPreviewContext,
+    printPreviewNotice,
+}: {
+    invoice: Invoice;
+    printPreviewContext: 'trading' | 'trucking' | null;
+    printPreviewNotice: string | null;
+}) {
     return (
         <div className="min-w-0 space-y-6">
             <Head title="Detail Draft Invoice" />
@@ -36,7 +44,21 @@ export default function CustomerInvoiceShow({ invoice }: { invoice: Invoice }) {
                 <Button asChild variant="outline">
                     <Link href="/sales/customer-invoices">Daftar Invoice</Link>
                 </Button>
+                {printPreviewContext && (
+                    <Button asChild variant="outline">
+                        <Link
+                            href={`/sales/customer-invoices/${invoice.id}/${printPreviewContext === 'trucking' ? 'trucking-print-preview' : 'print-preview'}`}
+                        >
+                            Print Preview
+                        </Link>
+                    </Button>
+                )}
             </div>
+            {printPreviewNotice && (
+                <p className="text-sm text-amber-700" role="status">
+                    {printPreviewNotice}
+                </p>
+            )}
             <section className="panel grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-4">
                 <div>
                     <p className="text-xs text-muted-foreground">Customer</p>

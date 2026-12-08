@@ -37,12 +37,18 @@ function activeBranchIds(
     pathname: string,
     branchIds: string[] = [],
 ): string[] {
-    if (!item.children?.some((child) => hasActiveDescendant(child, pathname))) {
+    const isOwnRouteActive = Boolean(
+        item.children?.length && item.href && matchesPath(pathname, item.href),
+    );
+    const hasActiveChild = Boolean(
+        item.children?.some((child) => hasActiveDescendant(child, pathname)),
+    );
+    if (!isOwnRouteActive && !hasActiveChild) {
         return branchIds;
     }
 
     branchIds.push(item.id);
-    item.children.forEach((child) =>
+    item.children?.forEach((child) =>
         activeBranchIds(child, pathname, branchIds),
     );
 
@@ -88,6 +94,62 @@ export function NestedSidebarNav({ item, collapsed, onNavigate }: Props) {
                 ? 'ml-2 w-[calc(100%-0.5rem)] px-2.5 py-2'
                 : 'ml-4 w-[calc(100%-1rem)] px-2.5 py-2';
         const title = collapsed ? node.label : undefined;
+
+        if (hasChildren && node.href) {
+            return (
+                <div key={node.id}>
+                    <div
+                        className={`${baseClass} ${indentClass} ${isActive ? 'sidebar-parent-active' : 'sidebar-parent-inactive'}`}
+                    >
+                        <Link
+                            href={node.href}
+                            prefetch="hover"
+                            aria-current={isActive ? 'page' : undefined}
+                            onClick={onNavigate}
+                            title={title}
+                            className="flex min-w-0 flex-1 items-center gap-2.5"
+                        >
+                            <Icon
+                                aria-hidden="true"
+                                className="shrink-0"
+                                size={16}
+                                strokeWidth={1.8}
+                            />
+                            <span
+                                className={`min-w-0 flex-1 ${collapsed ? 'lg:hidden' : ''}`}
+                            >
+                                {node.label}
+                            </span>
+                        </Link>
+                        <button
+                            type="button"
+                            aria-label={`Tampilkan submenu ${node.label}`}
+                            aria-expanded={isExpanded}
+                            aria-controls={`${node.id}-submenu`}
+                            title={title}
+                            onClick={() => toggle(node.id)}
+                            className="flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                        >
+                            <ChevronDown
+                                aria-hidden="true"
+                                size={14}
+                                className={`transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                            />
+                        </button>
+                    </div>
+                    {isExpanded && (
+                        <div
+                            id={`${node.id}-submenu`}
+                            className={`sidebar-divider mt-1 mb-2 space-y-1 border-l pl-2 ${collapsed ? 'ml-4 lg:ml-0 lg:border-l-0' : 'ml-4'}`}
+                        >
+                            {node.children?.map((child) =>
+                                renderItem(child, depth + 1),
+                            )}
+                        </div>
+                    )}
+                </div>
+            );
+        }
 
         if (hasChildren) {
             return (

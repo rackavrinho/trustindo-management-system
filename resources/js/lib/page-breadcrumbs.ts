@@ -46,6 +46,37 @@ export function getPageBreadcrumbs(
         return [workspace, page('AI Manager', '/ai')];
     }
 
+    if (pathname.startsWith('/qms/internal-audits')) {
+        const base = [
+            workspace,
+            page('QMS', '/qms/internal-audits'),
+            page('Internal Audit', '/qms/internal-audits'),
+        ];
+        if (pathname.endsWith('/create'))
+            return [...base, page('Tambah data', pathname)];
+        if (/^\/qms\/internal-audits\/\d+\/edit$/.test(pathname))
+            return [...base, page('Edit audit', pathname)];
+        if (/^\/qms\/internal-audits\/\d+$/.test(pathname))
+            return [...base, page('Detail audit', pathname)];
+
+        return base;
+    }
+
+    if (pathname.startsWith('/qms/problem-records')) {
+        const base = [
+            workspace,
+            page('QMS', '/qms/problem-records'),
+            page('Problem Record', '/qms/problem-records'),
+        ];
+        if (pathname.endsWith('/create'))
+            return [...base, page('Tambah data', pathname)];
+        if (/^\/qms\/problem-records\/\d+\/edit$/.test(pathname))
+            return [...base, page('Edit problem record', pathname)];
+        if (/^\/qms\/problem-records\/\d+$/.test(pathname))
+            return [...base, page('Detail problem record', pathname)];
+        return base;
+    }
+
     if (pathname === '/purchasing/suppliers') {
         return [
             workspace,
@@ -93,13 +124,16 @@ export function getPageBreadcrumbs(
         ];
     }
 
-    if (pathname === '/purchasing/approved-purchase-requests') {
-        return [
+    if (pathname.startsWith('/purchasing/approved-purchase-requests')) {
+        const base = [
             workspace,
             page('Purchasing', pathname),
             page('Proses Pembelian', pathname),
             page('Purchase Request Disetujui', pathname),
         ];
+        return pathname === '/purchasing/approved-purchase-requests'
+            ? base
+            : [...base, page('Detail Purchase Request', pathname)];
     }
 
     if (
@@ -320,9 +354,19 @@ export function getPageBreadcrumbs(
                     ? '/accounting/purchase-requests'
                     : pathname,
             ),
-            ...(pathname.match(/^\/accounting\/purchase-requests\/\d+$/)
-                ? [page('Detail Draft', pathname)]
-                : []),
+            ...(pathname === '/accounting/purchase-requests/review'
+                ? [page('Review Purchase Request', pathname)]
+                : pathname.startsWith('/accounting/purchase-requests/review/')
+                  ? [
+                        page(
+                            'Review Purchase Request',
+                            '/accounting/purchase-requests/review',
+                        ),
+                        page('Detail Pengajuan', pathname),
+                    ]
+                  : pathname.match(/^\/accounting\/purchase-requests\/\d+$/)
+                    ? [page('Detail Purchase Request', pathname)]
+                    : []),
         ];
     }
 
@@ -413,27 +457,33 @@ export function getPageBreadcrumbs(
         return [workspace, settings, page('Profil Perusahaan', pathname)];
     }
 
-    if (
-        pathname === '/settings/users' ||
-        pathname === '/settings/users/create'
-    ) {
-        if (pathname.endsWith('/create')) {
-            return [
-                workspace,
-                settings,
-                page('Pengguna & Hak Akses', '/settings/users'),
-                page('Buat Akun', pathname),
-            ];
-        }
-        return [workspace, settings, page('Pengguna & Hak Akses', pathname)];
+    if (pathname === '/settings/users') {
+        return [workspace, settings, page('Manajemen Pengguna', pathname)];
+    }
+
+    if (pathname === '/settings/users/create') {
+        return [
+            workspace,
+            settings,
+            page('Manajemen Pengguna', '/settings/users'),
+            page('Tambah Pengguna', pathname),
+        ];
     }
 
     if (/^\/settings\/users\/\d+$/.test(pathname)) {
         return [
             workspace,
             settings,
-            page('Pengguna & Hak Akses', '/settings/users'),
+            page('Manajemen Pengguna', '/settings/users'),
             page(data.employee?.name || 'Detail Pengguna', pathname),
+        ];
+    }
+
+    if (pathname === '/account/initial-password') {
+        return [
+            workspace,
+            page('Keamanan Akun', pathname),
+            page('Ganti Password Awal', pathname),
         ];
     }
 

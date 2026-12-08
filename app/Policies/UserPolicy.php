@@ -11,7 +11,8 @@ class UserPolicy
      */
     public function view(User $user, User $model): bool
     {
-        return $this->viewAny($user);
+        return $this->viewAny($user)
+            && $user->hasPermission('users.view');
     }
 
     /**
@@ -38,7 +39,9 @@ class UserPolicy
      */
     public function delete(User $user, User $model): bool
     {
-        return false;
+        return $this->canManageEmployee($user, $model)
+            && $this->isBusinessAccount($model)
+            && $user->hasPermission('users.deactivate');
     }
 
     /**
@@ -46,7 +49,10 @@ class UserPolicy
      */
     public function restore(User $user, User $model): bool
     {
-        return false;
+        return $this->canManageEmployee($user, $model)
+            && $model->trashed()
+            && $this->isBusinessAccount($model)
+            && $user->hasPermission('users.reactivate');
     }
 
     /**
@@ -76,6 +82,14 @@ class UserPolicy
             && $user->hasPermission('roles.assign');
     }
 
+    /** Allow an active Super Admin with the existing user-update grant to reset business accounts only. */
+    public function resetPassword(User $user, User $model): bool
+    {
+        return $this->canManageEmployee($user, $model)
+            && $user->hasPermission('users.update')
+            && ($model->hasRole('admin') || $model->hasRole('user'));
+    }
+
     /**
      * Determine whether the user can manage the employee.
      */
@@ -90,6 +104,13 @@ class UserPolicy
                         ->orWhere('roles.slug', 'super_admin');
                 })
                 ->exists();
+    }
+
+    private function isBusinessAccount(User $model): bool
+    {
+        $roles = $model->roles()->pluck('roles.slug')->all();
+
+        return count($roles) === 1 && in_array($roles[0], ['admin', 'user'], true);
     }
 
     /**
@@ -107,6 +128,7 @@ class UserPolicy
     public function reactivate(User $user, User $model): bool
     {
         return $this->canManageEmployee($user, $model)
-            && $user->hasPermission('users.reactivate');
+            && $user->hasPermission('users.reactivate')
+            && (! $model->restoration_review_required || $model->hasValidRestorationAccessConfiguration());
     }
 }

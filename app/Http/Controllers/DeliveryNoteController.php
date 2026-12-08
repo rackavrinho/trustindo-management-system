@@ -11,11 +11,14 @@ use App\Models\User;
 use App\Services\CustomerPurchaseOrderAuthorization;
 use App\Services\DeliveryNoteAuthorization;
 use App\Services\DeliveryNoteService;
+use App\Services\TradingDocumentEligibility;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
 class DeliveryNoteController extends Controller
 {
@@ -98,9 +101,10 @@ class DeliveryNoteController extends Controller
         ]);
     }
 
-    public function show(DeliveryNote $deliveryNote): Response
+    public function show(DeliveryNote $deliveryNote, TradingDocumentEligibility $eligibility): Response
     {
         Gate::authorize('view', $deliveryNote);
+        $deliveryNote->load('purchaseOrder.quotations');
 
         return Inertia::render('sales/delivery-notes/show', [
             'deliveryNote' => $this->details($deliveryNote->load([
@@ -109,7 +113,47 @@ class DeliveryNoteController extends Controller
                 'creator:id,name',
                 'items',
             ])),
+            'canPrintPreview' => $deliveryNote->purchaseOrder !== null
+                && $eligibility->customerPurchaseOrderIsTrading($deliveryNote->purchaseOrder),
         ]);
+    }
+
+    public function printPreview(DeliveryNote $deliveryNote, TradingDocumentEligibility $eligibility, Request $request): HttpResponse
+    {
+        Gate::authorize('view', $deliveryNote);
+        $deliveryNote->load(['purchaseOrder.quotations', 'items']);
+        abort_unless($deliveryNote->purchaseOrder !== null && $eligibility->customerPurchaseOrderIsTrading($deliveryNote->purchaseOrder), 404);
+
+        $deliverySnapshot = $deliveryNote->delivery_snapshot ?? [];
+        $itemRows = $deliveryNote->items->values()->map(fn ($item, int $index): array => [
+            'description' => data_get($item->item_snapshot, 'description') ?? data_get($deliverySnapshot, "items.{$index}.description") ?? $item->description,
+            'quantity' => data_get($item->item_snapshot, 'quantity') ?? data_get($deliverySnapshot, "items.{$index}.quantity") ?? $item->quantity,
+            'unit' => data_get($item->item_snapshot, 'unit') ?? data_get($deliverySnapshot, "items.{$index}.unit") ?? $item->unit,
+        ])->all();
+
+        $response = Inertia::render('documents/sales-delivery-note-print', [
+            'company' => $this->companyDocumentProfile(),
+            'document' => [
+                'id' => $deliveryNote->id,
+                'reference' => $deliveryNote->delivery_uuid,
+                'date' => data_get($deliverySnapshot, 'delivery_date') ?? $deliveryNote->getRawOriginal('delivery_date'),
+                'status' => data_get($deliverySnapshot, 'status') ?? $deliveryNote->status,
+                'customer' => data_get($deliveryNote->customer_snapshot, 'name') ?? $deliveryNote->customer?->name,
+                'customerCode' => data_get($deliveryNote->customer_snapshot, 'customer_code'),
+                'poNumber' => data_get($deliveryNote->po_snapshot, 'external_po_number') ?? $deliveryNote->purchaseOrder->external_po_number,
+                'origin' => data_get($deliverySnapshot, 'origin_address') ?? $deliveryNote->origin_address,
+                'destination' => data_get($deliverySnapshot, 'destination_address') ?? $deliveryNote->destination_address,
+                'vehicle' => data_get($deliverySnapshot, 'vehicle_details') ?? $deliveryNote->vehicle_details,
+                'driver' => data_get($deliverySnapshot, 'driver_name') ?? $deliveryNote->driver_name,
+                'recipient' => data_get($deliverySnapshot, 'recipient_name') ?? $deliveryNote->recipient_name,
+                'notes' => data_get($deliverySnapshot, 'notes') ?? $deliveryNote->notes,
+                'items' => $itemRows,
+            ],
+        ])->toResponse($request);
+        $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
+        $response->headers->set('Pragma', 'no-cache');
+
+        return $response;
     }
 
     public function showOperational(DeliveryNote $deliveryNote): Response
@@ -205,6 +249,21 @@ class DeliveryNoteController extends Controller
                 'item_snapshot' => $item->item_snapshot,
             ])->values(),
             'updated_at' => $note->updated_at,
+        ];
+    }
+
+    /** @return array{name: string, address: ?string, email: ?string, phone: ?string, logoUrl: string} */
+    private function companyDocumentProfile(): array
+    {
+        $profile = DB::table('company_profiles')->select(['name', 'address', 'email', 'phone'])->find(1);
+        abort_unless($profile instanceof \stdClass, 404);
+
+        return [
+            'name' => $profile->name,
+            'address' => $profile->address,
+            'email' => $profile->email,
+            'phone' => $profile->phone,
+            'logoUrl' => '/brand/trustindo-logo-v2.jpeg',
         ];
     }
 }

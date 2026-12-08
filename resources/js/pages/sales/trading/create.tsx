@@ -18,10 +18,21 @@ type Cost = {
     quantity: string;
     unit: string;
 };
-type Props = { customers: { id: number; name: string }[] };
+type Props = {
+    customers: { id: number; name: string }[];
+    departments: { id: number; name: string }[];
+    departmentOwnershipEnabled: boolean;
+    canChooseDepartment: boolean;
+};
 
-export default function TradingCreate({ customers }: Props) {
+export default function TradingCreate({
+    customers,
+    departments,
+    departmentOwnershipEnabled,
+    canChooseDepartment,
+}: Props) {
     const form = useForm({
+        department_id: '',
         customer_id: '',
         transaction_name: '',
         currency: 'IDR',
@@ -69,6 +80,34 @@ export default function TradingCreate({ customers }: Props) {
             <form className="panel space-y-6 p-5" onSubmit={submit}>
                 <Errors errors={form.errors} />
                 <div className="grid gap-4 md:grid-cols-3">
+                    {departmentOwnershipEnabled && canChooseDepartment && (
+                        <Field
+                            label="Department pemilik"
+                            error={form.errors.department_id}
+                        >
+                            <select
+                                required
+                                className="field w-full"
+                                value={form.data.department_id}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'department_id',
+                                        event.target.value,
+                                    )
+                                }
+                            >
+                                <option value="">Pilih Department Sales</option>
+                                {departments.map((department) => (
+                                    <option
+                                        key={department.id}
+                                        value={department.id}
+                                    >
+                                        {department.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                    )}
                     <Field
                         label="Nama transaksi"
                         error={form.errors.transaction_name}

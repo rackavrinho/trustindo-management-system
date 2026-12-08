@@ -3,7 +3,10 @@
 namespace App\Http\Requests\PaymentRequests;
 
 use App\Models\PaymentRequest;
+use App\Models\User;
+use App\Services\PaymentRequestAuthorization;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 class StorePaymentRequestRequest extends FormRequest
@@ -16,7 +19,14 @@ class StorePaymentRequestRequest extends FormRequest
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
+        $actor = $this->user();
+        $departmentAssignmentRequired = $actor instanceof User
+            && app(PaymentRequestAuthorization::class)->requiresExplicitDepartment($actor);
+
         return [
+            'department_id' => $departmentAssignmentRequired
+                ? ['required', 'integer', Rule::exists('departments', 'id')->where(fn ($query) => $query->where('code', 'ACC')->where('is_active', true))]
+                : ['prohibited'],
             'payment_purpose' => ['required', 'string', 'max:500'],
             'recipient' => ['required', 'string', 'max:200'],
             'amount' => ['required', 'string', 'regex:/^(?:0|[1-9]\d{0,17})(?:\.\d{1,2})?$/'],
@@ -25,6 +35,8 @@ class StorePaymentRequestRequest extends FormRequest
             'notes' => ['nullable', 'string', 'max:2000'],
             'vendor_invoice_ids' => ['sometimes', 'array', 'max:20'],
             'vendor_invoice_ids.*' => ['required', 'integer', 'distinct'],
+            'purchase_request_ids' => ['sometimes', 'array', 'max:20'],
+            'purchase_request_ids.*' => ['required', 'integer', 'distinct'],
         ];
     }
 

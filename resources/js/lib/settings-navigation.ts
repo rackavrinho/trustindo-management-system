@@ -1,6 +1,5 @@
 import {
     Building2,
-    Database,
     FileText,
     Settings2,
     ShieldCheck,
@@ -8,9 +7,17 @@ import {
 } from 'lucide-react';
 import type { Auth } from '@/types/auth';
 
-type SettingsPermission = 'canManageUsers' | 'canViewSettings' | 'canViewAudit';
+type SettingsPermission = 'canViewSettings' | 'canViewAudit' | 'canManageUsers';
 
 const settingsCategories = [
+    {
+        id: 'user-management',
+        title: 'Manajemen Pengguna',
+        description: 'Kelola akun, role, dan hak akses modul pengguna.',
+        icon: UsersRound,
+        href: '/settings/users',
+        permission: 'canManageUsers',
+    },
     {
         id: 'company',
         title: 'Profil Perusahaan',
@@ -19,27 +26,12 @@ const settingsCategories = [
         href: '/perusahaan/profil',
     },
     {
-        id: 'users',
-        title: 'Pengguna & Hak Akses',
-        description: 'Pengguna, peran, departemen, jabatan, dan akses modul.',
-        icon: UsersRound,
-        href: '/settings/users',
-        permission: 'canManageUsers',
-    },
-    {
         id: 'integrations',
         title: 'Integrasi & API',
         description: 'Kelola koneksi layanan eksternal dan konfigurasi API.',
         icon: Settings2,
         href: '/settings/integrations',
         permission: 'canViewSettings',
-    },
-    {
-        id: 'database',
-        title: 'Database',
-        description:
-            'Pusat data karyawan, customer, supplier, unit, rekening, dan tarif tol.',
-        icon: Database,
     },
     {
         id: 'templates',

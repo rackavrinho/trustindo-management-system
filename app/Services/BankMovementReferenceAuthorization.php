@@ -8,8 +8,6 @@ use Illuminate\Database\Eloquent\Builder;
 
 class BankMovementReferenceAuthorization
 {
-    public function __construct(private readonly PurchaseRequestAuthorization $departmentAuthorization) {}
-
     public function canViewAny(User $user): bool
     {
         return $this->hasPermissionInAccountingScope($user, 'reconciliation.view');
@@ -39,7 +37,6 @@ class BankMovementReferenceAuthorization
             return false;
         }
 
-        return $user->hasRole('super_admin')
-            || $this->departmentAuthorization->activeDepartment($user)?->code === 'ACC';
+        return $user->hasDepartmentAccess('ACC');
     }
 }

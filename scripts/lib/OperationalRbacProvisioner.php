@@ -95,6 +95,10 @@ final class OperationalRbacProvisioner
         preg_match_all("/\[\s*'name'\s*=>\s*'([^']*)',\s*'slug'\s*=>\s*'([^']+)',\s*'module'\s*=>\s*'([^']+)',\s*'description'\s*=>\s*'([^']*)',\s*\]/s", $permissionBlock[1], $matches, PREG_SET_ORDER);
         $operationalRows = [];
         foreach ($matches as $match) {
+            if (in_array($match[2], ['fleet_units.delete', 'fleet_units.restore'], true)) {
+                continue;
+            }
+
             if (in_array($match[3], ['fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations'], true)
                 || $match[2] === 'customer_invoices.operational_reconciliation_reference') {
                 $operationalRows[] = [

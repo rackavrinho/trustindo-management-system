@@ -1,10 +1,12 @@
 <?php
 
 use App\Models\AuditLog;
+use App\Models\Customer;
+use App\Models\CustomerPurchaseOrder;
+use App\Models\Department;
 use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
-use Carbon\Carbon;
 use Database\Seeders\WorkspaceSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -24,31 +26,52 @@ function workspaceUser(string $role, string $department = 'SALES'): User
     return $user;
 }
 
-function workspaceItem(User $user, string $reference, string $status = 'ACTIVE', mixed $completedAt = null): void
-{
-    DB::table('work_items')->insert(['reference' => $reference, 'title' => $reference, 'department_id' => $user->position->department_id, 'assignee_id' => $user->id, 'status' => $status, 'due_at' => now(), 'completed_at' => $completedAt, 'is_demo' => true, 'created_at' => now(), 'updated_at' => now()]);
-}
-
-test('dashboard scopes rows aggregates and agents on the server', function () {
-    $staff = workspaceUser('user');
-    $colleague = workspaceUser('user');
-    $other = workspaceUser('user', 'ACC');
-    $pic = workspaceUser('pic');
+test('dashboard shows authorized live business counts and safe latest document activity', function () {
     $admin = workspaceUser('super_admin');
-    workspaceItem($staff, 'OWN');
-    workspaceItem($colleague, 'COLLEAGUE');
-    workspaceItem($other, 'OTHER');
-    $this->actingAs($staff)->get('/dashboard?department_id='.$other->position->department_id)->assertOk()->assertInertia(fn (Assert $page) => $page->component('dashboard')->has('items.data', 1)->where('items.data.0.reference', 'OWN')->where('stats.active', 1)->has('departments', 1));
-    $this->actingAs($pic)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->has('items.data', 2)->where('stats.active', 2));
-    $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->has('items.data', 3)->where('stats.active', 3)->has('departments', 6));
+    $visibleCustomer = Customer::query()->create(['name' => 'Visible customer']);
+    $deletedCustomer = Customer::query()->create(['name' => 'Deleted customer']);
+    $deletedCustomer->delete();
+    CustomerPurchaseOrder::query()->create([
+        'customer_id' => $visibleCustomer->id,
+        'external_po_number' => 'PO-DASHBOARD-001',
+        'po_date' => '2026-12-08',
+        'received_at' => now(),
+        'currency' => 'IDR',
+        'order_amount' => '999999.00',
+        'status' => 'recorded',
+        'received_by' => $admin->id,
+        'customer_snapshot' => ['customer_id' => $visibleCustomer->id],
+        'po_snapshot' => ['order_amount' => '999999.00'],
+    ]);
+
+    $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->component('dashboard')
+        ->where('summary.0.name', 'Sales & Marketing')
+        ->where('summary.0.metrics.0.label', 'Customer')
+        ->where('summary.0.metrics.0.count', 1)
+        ->where('summary.0.metrics.2.count', 1)
+        ->where('activities.0.type', 'PO Customer')
+        ->where('activities.0.status', 'recorded')
+        ->missing('activities.0.order_amount')
+        ->missing('activities.0.po_snapshot')
+        ->missing('items')
+        ->missing('stats'));
 });
 
-test('dashboard respects Jakarta day boundary and search', function () {
-    $this->travelTo(Carbon::parse('2026-10-27 02:00:00', 'UTC'));
-    $user = workspaceUser('user');
-    workspaceItem($user, 'TODAY', 'COMPLETED', '2026-10-26 17:00:00');
-    workspaceItem($user, 'YESTERDAY', 'COMPLETED', '2026-10-26 16:59:59');
-    $this->actingAs($user)->get('/dashboard?search=TODAY&status=COMPLETED')->assertInertia(fn (Assert $page) => $page->where('stats.completedToday', 1)->where('stats.completed', 2)->has('items.data', 1));
+test('dashboard restricts business summaries to the Admin module and Department scopes', function () {
+    $admin = workspaceUser('admin');
+    $salesDepartment = Department::query()->where('code', 'SALES')->firstOrFail();
+    $admin->departmentAccessScopes()->attach($salesDepartment->id);
+    $admin->configureModuleAccess(['dashboard', 'sales']);
+    Customer::query()->create(['name' => 'Scoped customer']);
+
+    $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->has('summary', 1)
+        ->where('summary.0.name', 'Sales & Marketing')
+        ->has('departments', 1)
+        ->where('departments.0.id', $salesDepartment->id)
+        ->missing('activities.0.amount')
+        ->missing('medicalRecords'));
 });
 
 test('profile validates authorizes audits and rejects stale updates', function () {
@@ -168,7 +191,7 @@ test('all administrative Inertia components exist and unauthorized reads fail', 
         $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->component($component));
         $this->actingAs($staff)->get($url)->assertForbidden();
     }
-    $this->actingAs($staff)->get('/ai')->assertInertia(fn (Assert $page) => $page->component('ai')->has('departments', 1));
+    $this->actingAs($staff)->get('/ai')->assertNotFound();
     $this->get('/perusahaan/profil')->assertInertia(fn (Assert $page) => $page->component('company')->where('canEdit', false));
 });
 
@@ -187,7 +210,10 @@ test('company update rolls back when audit cannot be written', function () {
 
 test('inactive and unassigned users cannot bypass workspace access', function () {
     $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
-    $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->has('items.data', 0)->has('departments', 0));
+    $this->actingAs($user)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->where('summary', [])
+        ->where('activities', [])
+        ->where('departments', []));
     $user->forceFill(['is_active' => false])->save();
     $this->actingAs($user)->get('/perusahaan/profil')->assertRedirect('/login');
 });

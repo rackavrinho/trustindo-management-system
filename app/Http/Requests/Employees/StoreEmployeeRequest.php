@@ -2,84 +2,130 @@
 
 namespace App\Http\Requests\Employees;
 
+use App\Models\Department;
 use App\Models\User;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class StoreEmployeeRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'email.unique' => 'Email ini pernah digunakan akun yang sudah dihapus. Pulihkan akun tersebut dari tab Terhapus sebelum digunakan kembali.',
+        ];
+    }
+
     public function authorize(): bool
     {
         return $this->user()?->can('create', User::class) ?? false;
     }
 
-    /**
-     * Normalize the email address before validation.
-     */
     protected function prepareForValidation(): void
     {
+        $merge = [];
         if (is_string($this->input('email'))) {
-            $this->merge([
-                'email' => Str::lower(trim($this->input('email'))),
-            ]);
+            $merge['email'] = Str::lower(trim($this->input('email')));
+        }
+        if (is_string($this->input('position'))) {
+            $position = preg_replace('/[\p{Z}\s]+/u', ' ', trim($this->input('position')));
+            $merge['position'] = is_string($position) ? $position : $this->input('position');
+        }
+        if ($merge !== []) {
+            $this->merge($merge);
         }
     }
 
-    /**
-     * Get the validation rules .
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> */
     public function rules(): array
     {
+        $businessRoles = array_keys(config('rbac.business_roles', []));
+
         return [
             'name' => ['required', 'string', 'max:255'],
-            'email' => [
-                'required',
-                'email',
-                'max:255',
-                Rule::unique('users', 'email'),
-            ],
-            'password' => ['prohibited'],
-            'password_confirmation' => ['prohibited'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
+            'password' => ['required', 'string', Password::default(), 'confirmed'],
+            'password_confirmation' => ['required', 'string'],
+            'role_slug' => ['required', 'string', Rule::in($businessRoles), Rule::exists('roles', 'slug')],
             'department_id' => [
-                'required',
+                'nullable',
                 'integer',
-                Rule::exists('departments', 'id')
-                    ->where('is_active', true),
+                Rule::exists('departments', 'id')->where('is_active', true),
+                Rule::requiredIf(fn (): bool => $this->input('role_slug') === 'user'),
             ],
-            'position_id' => [
-                'required',
-                'integer',
-                Rule::exists('positions', 'id')
-                    ->where('department_id', $this->input('department_id'))
-                    ->where('is_active', true),
-            ],
-            'role_ids' => ['required', 'array', 'min:1'],
-            'role_ids.*' => [
-                'required',
-                'integer',
-                'distinct',
-                Rule::exists('roles', 'id')
-                    ->where(fn ($query) => $query
-                        ->where('is_system', false)
-                        ->where('slug', '!=', 'super_admin')),
-            ],
-            'module_access_action' => ['required', 'string', Rule::in(['configure'])],
-            'module_access' => ['required', 'array'],
-            'module_access.*' => [
-                'required',
-                'string',
-                'distinct',
-                Rule::in(array_keys(array_filter(
-                    config('module_access.modules', []),
-                    fn (array $module): bool => ($module['available'] ?? false) === true,
-                ))),
-            ],
+            'position' => ['nullable', 'string', 'max:100', Rule::requiredIf(fn (): bool => in_array($this->input('role_slug'), ['admin', 'user'], true) || filled($this->input('department_id')))],
+            'role_ids' => ['prohibited'],
+            'position_id' => ['prohibited'],
+            'module_access' => ['sometimes', 'array'],
+            'module_access.*' => ['string', Rule::in($this->availableModules())],
+            'department_access' => ['sometimes', 'array'],
+            'department_access.*' => ['integer', Rule::exists('departments', 'id')->where('is_active', true)],
+            'module_access_action' => ['prohibited'],
+            'is_active' => ['prohibited'],
+            'created_by' => ['prohibited'],
+            'email_verified_at' => ['prohibited'],
+            'session_version' => ['prohibited'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $roleSlug = $this->input('role_slug');
+            $hasDepartment = filled($this->input('department_id'));
+            $hasPosition = filled($this->input('position'));
+
+            if (in_array($roleSlug, ['admin', 'user'], true) && ! $this->exists('module_access')) {
+                $validator->errors()->add('module_access', 'Pilih Hak Akses Modul untuk role Admin atau User.');
+            }
+            if ($roleSlug === 'admin' && ! $this->exists('department_access')) {
+                $validator->errors()->add('department_access', 'Tentukan cakupan Department untuk role Admin. Pilihan kosong akan menolak akses data bisnis.');
+            }
+            if ($roleSlug !== 'admin' && count((array) $this->input('department_access', [])) > 0) {
+                $validator->errors()->add('department_access', 'Cakupan Department tambahan hanya berlaku untuk role Admin.');
+            }
+
+            if ($roleSlug === 'user' && (! $hasDepartment || ! $hasPosition)) {
+                $validator->errors()->add(! $hasDepartment ? 'department_id' : 'position', 'User wajib memiliki Department dan jabatan.');
+            } elseif ($roleSlug === 'admin' && ! $hasPosition) {
+                $validator->errors()->add('position', 'Jabatan wajib diisi untuk role Admin.');
+            } elseif ($hasDepartment && ! $hasPosition) {
+                $validator->errors()->add('position', 'Department dan jabatan harus diisi bersama.');
+            } elseif ($roleSlug === 'super_admin' && ! $hasDepartment && $hasPosition) {
+                $validator->errors()->add('department_id', 'Pilih Department jika akun Super Admin memiliki jabatan.');
+                $validator->errors()->add('position', 'Jabatan Super Admin harus mengikuti Department yang dipilih.');
+            }
+
+            $this->validateDepartmentModuleScopes($validator);
+        });
+    }
+
+    private function validateDepartmentModuleScopes(Validator $validator): void
+    {
+        if ($this->input('role_slug') !== 'admin') {
+            return;
+        }
+
+        $moduleAccess = array_values(array_filter((array) $this->input('module_access', []), 'is_string'));
+        $departmentModules = config('rbac.department_modules', []);
+        foreach ((array) $this->input('department_access', []) as $departmentId) {
+            $code = Department::query()->whereKey((int) $departmentId)->where('is_active', true)->value('code');
+            $module = is_string($code) && is_array($departmentModules) ? ($departmentModules[$code] ?? null) : null;
+            if (! is_string($module) || ! in_array($module, $moduleAccess, true)) {
+                $validator->errors()->add('department_access', 'Setiap Department scope harus memiliki module access yang sesuai.');
+
+                return;
+            }
+        }
+    }
+
+    /** @return list<string> */
+    private function availableModules(): array
+    {
+        return array_keys(array_filter(config('module_access.modules', []), fn (mixed $module): bool => is_array($module) && ($module['available'] ?? false) === true));
     }
 }

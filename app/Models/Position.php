@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['department_id', 'code', 'name', 'description', 'is_active'])]
+#[Fillable(['department_id', 'code', 'name', 'description', 'is_active', 'normalized_name'])]
 class Position extends Model
 {
     /** @use HasFactory<Factory> */

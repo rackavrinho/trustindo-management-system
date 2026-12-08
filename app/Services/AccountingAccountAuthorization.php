@@ -8,8 +8,6 @@ use Illuminate\Database\Eloquent\Builder;
 
 class AccountingAccountAuthorization
 {
-    public function __construct(private readonly PurchaseRequestAuthorization $departmentAuthorization) {}
-
     public function canViewAny(User $user): bool
     {
         return $this->hasAccess($user, 'accounting_accounts.view');
@@ -38,7 +36,6 @@ class AccountingAccountAuthorization
             return false;
         }
 
-        return $user->hasRole('super_admin')
-            || $this->departmentAuthorization->activeDepartment($user)?->code === 'ACC';
+        return $user->hasDepartmentAccess('ACC');
     }
 }

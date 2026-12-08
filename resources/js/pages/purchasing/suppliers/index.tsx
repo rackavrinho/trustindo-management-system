@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { RecordEmpty } from '@/components/sales-records';
 import { FilterSheet } from '@/components/filter-sheet';
 import { Button } from '@/components/ui/button';
+import { BusinessDataLifecycleAction } from '@/components/business-data-lifecycle-action';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 
 type Supplier = {
@@ -13,17 +14,21 @@ type Supplier = {
     email: string | null;
     phone: string | null;
     created_at: string;
+    canDelete: boolean;
+    canRestore: boolean;
 };
 type Props = {
     suppliers: Paginated<Supplier>;
-    filters: { search: string; contact: string };
+    filters: { search: string; contact: string; view: 'active' | 'deleted' };
     canCreate: boolean;
+    canManageDeleted: boolean;
 };
 
 export default function SuppliersIndex({
     suppliers,
     filters,
     canCreate,
+    canManageDeleted,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const [contact, setContact] = useState(filters.contact);
@@ -54,6 +59,30 @@ export default function SuppliersIndex({
                 title="Supplier & Vendor"
                 description="Master data Supplier dan Vendor untuk kebutuhan Purchasing."
             />
+            {canManageDeleted && (
+                <div className="flex gap-2">
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'active' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/purchasing/suppliers?view=active">
+                            Aktif
+                        </Link>
+                    </Button>
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'deleted' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/purchasing/suppliers?view=deleted">
+                            Terhapus
+                        </Link>
+                    </Button>
+                </div>
+            )}
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
                     <FilterSheet
@@ -120,6 +149,7 @@ export default function SuppliersIndex({
                                     <th className="p-3">Kontak</th>
                                     <th className="p-3">Email</th>
                                     <th className="p-3">Telepon</th>
+                                    <th className="p-3">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -129,12 +159,16 @@ export default function SuppliersIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/purchasing/suppliers/${supplier.id}`}
-                                            >
-                                                {supplier.name}
-                                            </Link>
+                                            {filters.view === 'active' ? (
+                                                <Link
+                                                    className="font-semibold text-primary hover:underline"
+                                                    href={`/purchasing/suppliers/${supplier.id}`}
+                                                >
+                                                    {supplier.name}
+                                                </Link>
+                                            ) : (
+                                                supplier.name
+                                            )}
                                         </td>
                                         <td className="p-3">
                                             {supplier.contact_person || '—'}
@@ -144,6 +178,20 @@ export default function SuppliersIndex({
                                         </td>
                                         <td className="p-3">
                                             {supplier.phone || '—'}
+                                        </td>
+                                        <td className="p-3">
+                                            {(supplier.canDelete ||
+                                                supplier.canRestore) && (
+                                                <BusinessDataLifecycleAction
+                                                    type="supplier"
+                                                    id={supplier.id}
+                                                    identifier={supplier.name}
+                                                    deleted={
+                                                        filters.view ===
+                                                        'deleted'
+                                                    }
+                                                />
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

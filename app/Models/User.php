@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -25,6 +26,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $email
  * @property Carbon|null $email_verified_at
  * @property string $password
+ * @property string|null $position_title
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -37,7 +39,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, TwoFactorAuthenticatable;
+    use HasFactory, Notifiable, SoftDeletes, TwoFactorAuthenticatable;
 
     /**
      * Get the attributes that should be cast.
@@ -49,10 +51,12 @@ class User extends Authenticatable implements MustVerifyEmail
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'must_change_password_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
             'is_active' => 'boolean',
             'session_version' => 'integer',
             'module_access_configured' => 'boolean',
+            'restoration_review_required' => 'boolean',
         ];
     }
 
@@ -63,7 +67,7 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function reviewer(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'reviewed_by');
+        return $this->belongsTo(User::class, 'reviewed_by')->withTrashed();
     }
 
     /**
@@ -74,6 +78,166 @@ class User extends Authenticatable implements MustVerifyEmail
     public function position(): BelongsTo
     {
         return $this->belongsTo(Position::class);
+    }
+
+    /** @return BelongsToMany<Department, $this> */
+    public function departmentAccessScopes(): BelongsToMany
+    {
+        return $this->belongsToMany(Department::class, 'user_department_access', 'user_id', 'department_id')
+            ->where('departments.is_active', true)
+            ->withTimestamps();
+    }
+
+    /** @return list<int> */
+    public function departmentAccessIds(): array
+    {
+        if (! $this->is_active) {
+            return [];
+        }
+
+        if ($this->hasRole('super_admin')) {
+            return array_values(Department::query()->where('is_active', true)->orderBy('id')->pluck('id')->map(fn ($id): int => (int) $id)->all());
+        }
+
+        if ($this->hasRole('admin')) {
+            return array_values($this->departmentAccessScopes()
+                ->orderBy('departments.id')
+                ->pluck('departments.id')
+                ->map(fn ($id): int => (int) $id)
+                ->filter(fn (int $id): bool => $this->hasDepartmentAccess($id))
+                ->values()
+                ->all());
+        }
+
+        $departmentId = $this->position()
+            ->where('positions.is_active', true)
+            ->whereHas('department', fn ($query) => $query->where('is_active', true))
+            ->value('department_id');
+
+        return $departmentId === null ? [] : [(int) $departmentId];
+    }
+
+    public function hasDepartmentAccess(int|string $department): bool
+    {
+        if (! $this->is_active) {
+            return false;
+        }
+
+        if ($this->hasRole('super_admin')) {
+            return true;
+        }
+
+        $query = Department::query()->where('is_active', true);
+        if (is_int($department) || ctype_digit($department)) {
+            $query->whereKey((int) $department);
+        } else {
+            $query->where('code', $department);
+        }
+
+        $departmentId = $query->value('id');
+        if ($departmentId === null) {
+            return false;
+        }
+
+        if ($this->hasRole('admin')) {
+            $department = Department::query()->whereKey($departmentId)->first();
+            $module = $department instanceof Department
+                ? (config('rbac.department_modules.'.$department->code) ?? null)
+                : null;
+
+            return is_string($module)
+                && in_array($module, $this->configuredModuleAccessModules(), true)
+                && $this->departmentAccessScopes()->where('departments.id', $departmentId)->exists();
+        }
+
+        return $this->position()
+            ->where('positions.is_active', true)
+            ->where('positions.department_id', $departmentId)
+            ->whereHas('department', fn ($q) => $q->where('is_active', true))
+            ->exists();
+    }
+
+    public function departmentByCode(string $code): ?Department
+    {
+        if (! $this->hasDepartmentAccess($code)) {
+            return null;
+        }
+
+        return Department::query()->where('code', $code)->where('is_active', true)->first();
+    }
+
+    /**
+     * Explain which access assignments must be reviewed before a restored
+     * business account can be reactivated.
+     *
+     * @return list<string>
+     */
+    public function restorationAccessReviewIssues(): array
+    {
+        $roles = $this->roles()->pluck('roles.slug')->all();
+        if (count($roles) !== 1 || ! in_array($roles[0], ['admin', 'user'], true)) {
+            return ['Akun harus memiliki tepat satu role bisnis Admin atau User.'];
+        }
+
+        if (! $this->module_access_configured) {
+            return ['Hak akses modul belum ditinjau.'];
+        }
+
+        $issues = [];
+        $moduleAccess = $this->configuredModuleAccessModules();
+        $departmentModules = config('rbac.department_modules', []);
+        $moduleForDepartment = static function (Department $department) use ($departmentModules): ?string {
+            $module = is_array($departmentModules) ? ($departmentModules[$department->code] ?? null) : null;
+
+            return is_string($module) ? $module : null;
+        };
+
+        if ($roles[0] === 'user') {
+            $position = $this->position()->with('department')->first();
+            $department = $position?->department;
+            $module = $department instanceof Department ? $moduleForDepartment($department) : null;
+
+            if ($position?->is_active !== true || $department?->is_active !== true) {
+                $issues[] = 'User harus memiliki jabatan aktif pada Department aktif.';
+            } elseif (! is_string($module) || ! in_array($module, $moduleAccess, true)) {
+                $issues[] = 'Module access harus mencakup modul Department utama User.';
+            }
+
+            return $issues;
+        }
+
+        if ($this->position_id !== null) {
+            $position = $this->position()->with('department')->first();
+            $department = $position?->department;
+            $module = $department instanceof Department ? $moduleForDepartment($department) : null;
+            if ($position?->is_active !== true || $department?->is_active !== true || ! is_string($module) || ! in_array($module, $moduleAccess, true)) {
+                $issues[] = 'Jabatan utama harus aktif dan sesuai dengan Department serta module access.';
+            }
+        } elseif (blank($this->position_title)) {
+            $issues[] = 'Jabatan manual wajib diisi untuk Admin tanpa Department utama.';
+        }
+
+        $scopeIds = DB::table('user_department_access')->where('user_id', $this->getKey())->pluck('department_id');
+        $scopedDepartments = Department::query()->whereIn('id', $scopeIds)->where('is_active', true)->get();
+        if ($scopedDepartments->count() !== $scopeIds->count()) {
+            $issues[] = 'Department scope berisi Department yang tidak aktif atau tidak tersedia.';
+        }
+
+        foreach ($scopedDepartments as $department) {
+            $module = $moduleForDepartment($department);
+            if (! is_string($module) || ! in_array($module, $moduleAccess, true)) {
+                $issues[] = 'Setiap Department scope harus sesuai dengan module access yang diberikan.';
+                break;
+            }
+        }
+
+        return array_values(array_unique($issues));
+    }
+
+    /** Validate restored business-account access before its separate reactivation action. */
+    public function hasValidRestorationAccessConfiguration(): bool
+    {
+        return $this->restorationAccessReviewIssues() === [];
     }
 
     /**
@@ -102,6 +266,10 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function hasPermission(string $slug): bool
     {
+        if (str_starts_with($slug, 'medical_records.') && ! $this->hasRole('super_admin') && $this->roles()->whereIn('roles.slug', ['admin', 'user'])->exists()) {
+            return false;
+        }
+
         $roleGrantsPermission = $this->roles()
             ->whereHas('permissions', function ($query) use ($slug) {
                 $query->where('permissions.slug', $slug);
@@ -112,8 +280,12 @@ class User extends Authenticatable implements MustVerifyEmail
             return false;
         }
 
+        $businessScoped = ! $this->hasRole('super_admin') && $this->roles()
+            ->whereIn('roles.slug', ['admin', 'user'])
+            ->exists();
+
         if (! $this->module_access_configured) {
-            return true;
+            return ! $businessScoped;
         }
 
         $permissionModules = config('module_access.permission_modules', []);
@@ -121,15 +293,74 @@ class User extends Authenticatable implements MustVerifyEmail
             ? ($permissionModules[$slug] ?? null)
             : null;
 
-        // Permissions outside the three MVP modules keep their existing rules.
+        // A business role with a configured allowlist fails closed for unmapped
+        // catalogue entries; legacy and Super Admin behavior stays explicit.
         if (! is_string($module)) {
-            return true;
+            return ! $businessScoped;
         }
 
-        return DB::table('user_module_access')
+        $moduleGranted = DB::table('user_module_access')
             ->where('user_id', $this->getKey())
             ->where('module', $module)
             ->exists();
+
+        if (! $moduleGranted || ! $businessScoped) {
+            return $moduleGranted;
+        }
+
+        if ($module === 'dashboard') {
+            return $this->departmentAccessIds() !== [];
+        }
+
+        $departmentModules = config('rbac.department_modules', []);
+        foreach (is_array($departmentModules) ? $departmentModules : [] as $departmentCode => $departmentModule) {
+            if ($departmentModule === $module && is_string($departmentCode) && $this->hasDepartmentAccess($departmentCode)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function hasModuleAccess(string $module): bool
+    {
+        // Dashboard is the authenticated workspace landing page, not a business
+        // module. Keep legacy allowlist rows readable but never require one to
+        // open the dashboard.
+        if ($module === 'dashboard') {
+            return $this->exists && ! $this->trashed() && (bool) $this->is_active;
+        }
+
+        $businessScoped = ! $this->hasRole('super_admin') && $this->roles()->whereIn('roles.slug', ['admin', 'user'])->exists();
+        if (! $this->module_access_configured) {
+            return ! $businessScoped;
+        }
+
+        $granted = DB::table('user_module_access')
+            ->where('user_id', $this->getKey())
+            ->where('module', $module)
+            ->exists();
+
+        if (! $granted) {
+            return false;
+        }
+
+        if (! $businessScoped) {
+            return true;
+        }
+
+        if ($module === 'dashboard') {
+            return $this->departmentAccessIds() !== [];
+        }
+
+        $departmentModules = config('rbac.department_modules', []);
+        foreach (is_array($departmentModules) ? $departmentModules : [] as $departmentCode => $departmentModule) {
+            if ($departmentModule === $module && is_string($departmentCode) && $this->hasDepartmentAccess($departmentCode)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return list<string> */
@@ -154,7 +385,7 @@ class User extends Authenticatable implements MustVerifyEmail
             ? $this->configuredModuleAccessModules()
             : [];
         $effectiveModules = $this->module_access_configured
-            ? array_values(array_intersect($rolePermissionModules, $configuredModules))
+            ? array_values(array_intersect($rolePermissionModules, $this->effectiveModuleAccessModules()))
             : $rolePermissionModules;
 
         return [
@@ -163,6 +394,29 @@ class User extends Authenticatable implements MustVerifyEmail
             'configured_modules' => $this->moduleLabels($configuredModules),
             'effective_modules' => $this->moduleLabels($effectiveModules),
         ];
+    }
+
+    /** @return list<string> */
+    private function effectiveModuleAccessModules(): array
+    {
+        $selected = $this->configuredModuleAccessModules();
+        $departmentModules = config('rbac.department_modules', []);
+        $allowedModules = [];
+        foreach ($departmentModules as $departmentCode => $module) {
+            if (is_string($departmentCode) && is_string($module) && $this->hasDepartmentAccess($departmentCode)) {
+                $allowedModules[] = $module;
+            }
+        }
+
+        if ($this->hasRole('admin') || $this->hasRole('user')) {
+            if ($this->departmentAccessIds() !== []) {
+                $allowedModules[] = 'dashboard';
+            }
+
+            return array_values(array_intersect($selected, array_unique($allowedModules)));
+        }
+
+        return $selected;
     }
 
     /** @return list<string> */
@@ -265,7 +519,7 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function creator(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'created_by');
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
     }
 
     /**

@@ -23,9 +23,9 @@ function truckingAdmin(): User
     return $user;
 }
 
-function truckingInput(array $overrides = []): array
+function truckingInput(array $overrides = [], ?User $actor = null): array
 {
-    return array_replace_recursive([
+    $input = [
         'vehicle_unit' => 'CDD 6 Roda',
         'pickup' => ['name' => 'Gudang Jakarta', 'address' => 'Jakarta'],
         'destinations' => [['name' => 'Toko Bandung', 'address' => 'Bandung', 'distance_km' => '150.5']],
@@ -35,7 +35,17 @@ function truckingInput(array $overrides = []): array
             ['code' => 'fuel', 'label' => 'BBM', 'amount' => '100000.00'],
             ['code' => 'driver', 'label' => 'Sopir', 'amount' => '50000.00'],
         ],
-    ], $overrides);
+    ];
+    $actor ??= auth()->user();
+    if (config('business_data_lifecycle.quotation_department_ownership_enabled')
+        && ($actor?->hasRole('admin') || $actor?->hasRole('super_admin'))) {
+        $input['department_id'] = Department::query()->firstOrCreate(
+            ['code' => 'SALES'],
+            ['name' => 'Sales & Marketing', 'is_active' => true],
+        )->id;
+    }
+
+    return array_replace_recursive($input, $overrides);
 }
 
 it('stores exact cost, markup and selling price snapshots and audits creation', function () {
@@ -53,6 +63,60 @@ it('stores exact cost, markup and selling price snapshots and audits creation', 
         ->and($calculation->input_snapshot['destinations'][0]['distance_km'])->toBe('150.5');
 
     expect(AuditLog::query()->where('action', 'trucking_calculation.created')->count())->toBe(1);
+});
+
+it('stores explicit Sales Department ownership for new calculations and keeps it when the creator changes Department', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $sales = Department::query()->create(['name' => 'Sales & Marketing', 'code' => 'SALES', 'is_active' => true]);
+    $ops = Department::query()->create(['name' => 'Operations', 'code' => 'OPS', 'is_active' => true]);
+    $position = Position::query()->create(['name' => 'Sales Staff', 'code' => 'SALES-'.uniqid(), 'department_id' => $sales->id, 'is_active' => true]);
+    $role = Role::query()->where('slug', 'user')->firstOrFail();
+    $role->permissions()->sync(Permission::query()->whereIn('slug', ['trucking_calculations.view', 'trucking_calculations.create'])->pluck('id'));
+    $actor = User::factory()->create(['is_active' => true, 'position_id' => $position->id]);
+    $actor->roles()->attach($role->id);
+    $actor->configureModuleAccess(['sales']);
+
+    $this->actingAs($actor)->post(route('sales.trucking.store'), truckingInput())->assertRedirect();
+    $calculation = TruckingCalculation::query()->firstOrFail();
+    expect((int) $calculation->department_id)->toBe((int) $sales->id)
+        ->and((int) $calculation->created_by)->toBe((int) $actor->id);
+
+    $this->actingAs($actor)->post(route('sales.trucking.recalculate', $calculation), truckingInput())->assertRedirect();
+    $recalculation = TruckingCalculation::query()->where('recalculated_from_id', $calculation->id)->firstOrFail();
+    expect((int) $recalculation->department_id)->toBe((int) $sales->id);
+    $this->actingAs($actor)->from('/sales/trucking')->post(route('sales.trucking.store'), truckingInput(['department_id' => $ops->id]))
+        ->assertSessionHasErrors('department_id');
+    expect(TruckingCalculation::query()->count())->toBe(2);
+
+    $newPosition = Position::query()->create(['name' => 'Operations Staff', 'code' => 'OPS-'.uniqid(), 'department_id' => $ops->id, 'is_active' => true]);
+    $actor->forceFill(['position_id' => $newPosition->id])->save();
+    expect((int) $calculation->fresh()->department_id)->toBe((int) $sales->id);
+});
+
+it('rejects an Admin or Super Admin calculation with an invalid or out-of-scope Department', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $actor = truckingAdmin();
+    $this->actingAs($actor)->from('/sales/trucking')->post(route('sales.trucking.store'), truckingInput(['department_id' => 999999]))
+        ->assertSessionHasErrors('department_id');
+    expect(TruckingCalculation::query()->count())->toBe(0);
+});
+
+it('allows an Admin to select an explicit Department only inside its effective scope', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $sales = Department::query()->create(['name' => 'Sales & Marketing', 'code' => 'SALES', 'is_active' => true]);
+    $ops = Department::query()->create(['name' => 'Operations', 'code' => 'OPS', 'is_active' => true]);
+    $role = Role::query()->where('slug', 'admin')->firstOrFail();
+    $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', ['trucking_calculations.view', 'trucking_calculations.create'])->pluck('id'));
+    $actor = User::factory()->create(['is_active' => true]);
+    $actor->roles()->attach($role->id);
+    $actor->configureModuleAccess(['sales']);
+    $actor->departmentAccessScopes()->sync([$sales->id]);
+
+    $this->actingAs($actor)->post(route('sales.trucking.store'), truckingInput(['department_id' => $sales->id]))->assertRedirect();
+    $this->actingAs($actor)->from('/sales/trucking')->post(route('sales.trucking.store'), truckingInput(['department_id' => $ops->id]))
+        ->assertSessionHasErrors('department_id');
+    expect(TruckingCalculation::query()->count())->toBe(1)
+        ->and((int) TruckingCalculation::query()->firstOrFail()->department_id)->toBe((int) $sales->id);
 });
 
 it('keeps the original snapshot when recalculating and links the new snapshot', function () {
@@ -115,7 +179,7 @@ it('rejects monetary overflow with field validation instead of corrupting intege
 
 it('handles zero and half-cent rounding exactly and rejects negative cost input', function () {
     $actor = truckingAdmin();
-    $payload = truckingInput();
+    $payload = truckingInput([], $actor);
     $payload['toll_cost'] = '0.00';
     $payload['costs'] = [['code' => 'fuel', 'label' => 'BBM', 'amount' => '0.01', 'quantity' => '0.5']];
 
@@ -125,24 +189,25 @@ it('handles zero and half-cent rounding exactly and rejects negative cost input'
         ->and($rounded->markup_amount)->toBe('0.01')
         ->and($rounded->selling_price)->toBe('0.02');
 
-    $zeroPayload = truckingInput();
+    $zeroPayload = truckingInput([], $actor);
     $zeroPayload['toll_cost'] = '0.00';
     $zeroPayload['costs'] = [['code' => 'fuel', 'label' => 'BBM', 'amount' => '0.00']];
     $this->actingAs($actor)->post(route('sales.trucking.store'), $zeroPayload)->assertRedirect();
     expect(TruckingCalculation::query()->count())->toBe(2)
         ->and(TruckingCalculation::query()->latest('id')->firstOrFail()->selling_price)->toBe('0.00');
 
-    $negativePayload = truckingInput();
+    $negativePayload = truckingInput([], $actor);
     $negativePayload['costs'] = [['code' => 'fuel', 'label' => 'BBM', 'amount' => '-0.01']];
     $this->actingAs($actor)->from('/sales/trucking')->post(route('sales.trucking.store'), $negativePayload)
         ->assertSessionHasErrors('costs.0.amount');
 });
 
 it('rejects JSON numeric cost quantities so money calculations receive decimal strings only', function () {
-    $payload = truckingInput();
+    $actor = truckingAdmin();
+    $payload = truckingInput([], $actor);
     $payload['costs'] = [['code' => 'fuel', 'label' => 'BBM', 'amount' => '100.00', 'quantity' => 1.25]];
 
-    $this->actingAs(truckingAdmin())->postJson(route('sales.trucking.store'), $payload)
+    $this->actingAs($actor)->postJson(route('sales.trucking.store'), $payload)
         ->assertUnprocessable()
         ->assertJsonValidationErrors('costs.0.quantity');
 

@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Models\Department;
 use App\Models\User;
 use App\Models\VendorGoodsReceipt;
 use App\Models\VendorPurchaseOrder;
@@ -26,8 +27,13 @@ class VendorGoodsReceiptPolicy
         return $this->authorization->canCreate($user);
     }
 
-    public function createForPurchaseOrder(User $user, VendorPurchaseOrder $purchaseOrder): bool
+    public function assignDepartment(User $user): bool
     {
-        return $this->authorization->canCreateForPurchaseOrder($user, $purchaseOrder);
+        return $this->authorization->canCreate($user) && $this->authorization->canAssignDepartment($user);
+    }
+
+    public function createForPurchaseOrder(User $user, VendorPurchaseOrder $purchaseOrder, Department $department): bool
+    {
+        return $this->authorization->canCreateForPurchaseOrder($user, $purchaseOrder, $department);
     }
 }

@@ -9,7 +9,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,24 +18,18 @@ class WorkspaceController extends Controller
     public function dashboard(Request $request, WorkspaceService $service): Response
     {
         $user = $this->actor($request);
-        $filters = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', Rule::in(['ACTIVE', 'WAITING', 'COMPLETED', 'ATTENTION'])]]);
-        $query = $service->work($user);
-        $counts = (clone $query)->selectRaw('status, count(*) as count')->groupBy('status')->pluck('count', 'status');
-        $today = now('Asia/Jakarta')->startOfDay()->utc();
-        $stats = ['active' => (int) ($counts['ACTIVE'] ?? 0), 'waiting' => (int) ($counts['WAITING'] ?? 0), 'attention' => (int) ($counts['ATTENTION'] ?? 0), 'completed' => (int) ($counts['COMPLETED'] ?? 0), 'completedToday' => (clone $query)->where('status', 'COMPLETED')->where('completed_at', '>=', $today)->where('completed_at', '<', $today->copy()->addDay())->count()];
-        $demo = (clone $query)->where('is_demo', true)->exists();
-        $items = $query->join('departments', 'departments.id', '=', 'work_items.department_id')->join('users', 'users.id', '=', 'work_items.assignee_id')
-            ->when($filters['search'] ?? null, fn ($q, $search) => $q->where(fn ($q) => $q->whereLike('work_items.title', "%{$search}%")->orWhereLike('work_items.reference', "%{$search}%")))
-            ->when($filters['status'] ?? null, fn ($q, $status) => $q->where('work_items.status', $status))
-            ->orderBy('work_items.due_at')->orderBy('work_items.id')
-            ->select('work_items.*', 'departments.name as department', 'users.name as assignee')->paginate(10)->withQueryString();
+        abort_unless($user->hasModuleAccess('dashboard'), 403);
+        $businessSummary = $service->businessSummary($user);
 
-        return Inertia::render('dashboard', ['items' => $items, 'stats' => $stats, 'departments' => $service->departments($user), 'filters' => $filters, 'hasDemo' => $demo]);
+        return Inertia::render('dashboard', [
+            ...$businessSummary,
+            'departments' => $service->departments($user),
+        ]);
     }
 
     public function ai(Request $request, WorkspaceService $service): Response
     {
-        return Inertia::render('ai', ['departments' => $service->departments($this->actor($request))]);
+        abort(404, 'AI Manager belum tersedia.');
     }
 
     public function company(Request $request, WorkspaceService $service): Response

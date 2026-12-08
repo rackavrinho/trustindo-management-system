@@ -25,21 +25,21 @@ class CustomerPurchaseOrderService
         Gate::forUser($actor)->authorize('create', CustomerPurchaseOrder::class);
 
         return DB::transaction(function () use ($data, $actor, $request): CustomerPurchaseOrder {
-            $customer = Customer::query()->findOrFail((int) $data['customer_id']);
+            $customer = Customer::query()->whereKey((int) $data['customer_id'])->lockForUpdate()->firstOrFail();
             if (! $this->customerAuthorization->canView($actor, $customer)) {
                 abort(403);
             }
             $quotationIds = array_map('intval', $data['quotation_ids'] ?? []);
             $quotations = $quotationIds === []
                 ? collect()
-                : Quotation::query()->whereIn('id', $quotationIds)->orderBy('id')->get();
+                : Quotation::query()->whereIn('id', $quotationIds)->orderBy('id')->lockForUpdate()->get();
 
             if ($quotations->count() !== count($quotationIds)) {
                 throw ValidationException::withMessages(['quotation_ids' => 'Satu atau lebih quotation tidak ditemukan.']);
             }
 
             foreach ($quotations as $quotation) {
-                if (! $this->quotationAuthorization->canView($actor, $quotation)) {
+                if (! $this->quotationAuthorization->canReferenceInCustomerPurchaseOrder($actor, $quotation)) {
                     abort(403);
                 }
                 if ((int) $quotation->customer_id !== (int) $customer->getKey()) {

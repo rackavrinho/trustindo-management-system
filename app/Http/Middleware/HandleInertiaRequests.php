@@ -4,15 +4,23 @@ namespace App\Http\Middleware;
 
 use App\Models\AuditLog;
 use App\Models\BankMovementReference;
+use App\Models\CompanyAsset;
 use App\Models\CompanyBankAccount;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
+use App\Models\Employee;
+use App\Models\EmployeeAttendanceRecord;
+use App\Models\EmployeeLeaveRecord;
+use App\Models\EmployeeTrainingRecord;
 use App\Models\FleetUnit;
+use App\Models\InternalAudit;
+use App\Models\MedicalAdministrationRecord;
 use App\Models\OperationalReconciliation;
 use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
+use App\Models\ProblemRecord;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\ServiceCompletionRecord;
@@ -41,6 +49,20 @@ class HandleInertiaRequests extends Middleware
      */
     protected $rootView = 'app';
 
+    public function rootView(Request $request): string
+    {
+        if ($request->routeIs(
+            'sales.delivery-notes.print-preview',
+            'sales.customer-invoices.print-preview',
+            'sales.customer-invoices.trucking-print-preview',
+            'operational.reconciliations.print-preview',
+        )) {
+            return 'document';
+        }
+
+        return parent::rootView($request);
+    }
+
     /**
      * Determines the current asset version.
      *
@@ -60,10 +82,24 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        if ($request->routeIs(
+            'sales.delivery-notes.print-preview',
+            'sales.customer-invoices.print-preview',
+            'sales.customer-invoices.trucking-print-preview',
+            'operational.reconciliations.print-preview',
+        )) {
+            return [
+                ...parent::share($request),
+                'name' => config('app.name'),
+                'auth' => ['user' => $request->user()?->only(['id', 'name'])],
+            ];
+        }
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
+                'emailVerificationEnabled' => (bool) config('fortify.email_verification_enabled', true),
                 'user' => $request->user()?->only([
                     'id',
                     'name',
@@ -72,6 +108,8 @@ class HandleInertiaRequests extends Middleware
                     'is_active',
                 ]),
                 'canManageUsers' => $request->user()?->can('viewAny', User::class) ?? false,
+                'canViewDashboard' => $request->user()?->hasModuleAccess('dashboard') ?? false,
+                'canViewAiManager' => false,
                 'canViewAudit' => $request->user()?->can('viewAny', AuditLog::class) ?? false,
                 'canViewSettings' => $request->user()?->can('viewAny', SystemSetting::class) ?? false,
                 'canViewCustomers' => $request->user()?->can('viewAny', Customer::class) ?? false,
@@ -88,6 +126,7 @@ class HandleInertiaRequests extends Middleware
                 'canViewCustomerInvoices' => $request->user()?->can('viewAny', CustomerInvoice::class) ?? false,
                 'canViewAccountingCustomerInvoices' => $request->user()?->can('viewAnyForAccounting', CustomerInvoice::class) ?? false,
                 'canViewPurchaseRequests' => $request->user()?->can('viewAny', PurchaseRequest::class) ?? false,
+                'canReviewPurchaseRequests' => $request->user()?->can('reviewAny', PurchaseRequest::class) ?? false,
                 'canViewApprovedPurchaseRequests' => $request->user()?->can('viewApprovedAny', PurchaseRequest::class) ?? false,
                 'canViewPaymentRequests' => $request->user()?->can('viewAny', PaymentRequest::class) ?? false,
                 'canViewAccountingAccounts' => $request->user()?->can('viewAny', CompanyBankAccount::class) ?? false,
@@ -98,6 +137,16 @@ class HandleInertiaRequests extends Middleware
                 'canViewVendorPurchaseOrders' => $request->user()?->can('viewAny', VendorPurchaseOrder::class) ?? false,
                 'canViewGoodsReceipts' => $request->user()?->can('viewAny', VendorGoodsReceipt::class) ?? false,
                 'canViewReconciliation' => $request->user()?->can('viewAny', BankMovementReference::class) ?? false,
+                'canAccessHrga' => $request->user()?->hasPermission('hr_ga.access') ?? false,
+                'canAccessQms' => $request->user()?->hasPermission('qms.access') ?? false,
+                'canViewInternalAudits' => $request->user()?->can('viewAny', InternalAudit::class) ?? false,
+                'canViewProblemRecords' => $request->user()?->can('viewAny', ProblemRecord::class) ?? false,
+                'canViewEmployees' => $request->user()?->can('viewAny', Employee::class) ?? false,
+                'canViewAttendance' => $request->user()?->can('viewAny', EmployeeAttendanceRecord::class) ?? false,
+                'canViewLeave' => $request->user()?->can('viewAny', EmployeeLeaveRecord::class) ?? false,
+                'canViewEmployeeTrainings' => $request->user()?->can('viewAny', EmployeeTrainingRecord::class) ?? false,
+                'canViewMedicalRecords' => $request->user()?->can('viewAny', MedicalAdministrationRecord::class) ?? false,
+                'canViewCompanyAssets' => $request->user()?->can('viewAny', CompanyAsset::class) ?? false,
                 'roleLabel' => $request->user()?->roles()->pluck('name')->join(', ') ?? '',
                 'scope' => $request->user()?->hasRole('super_admin') ? 'Seluruh perusahaan' : ($request->user()?->position?->department->name ?? 'Belum memiliki departemen'),
             ],

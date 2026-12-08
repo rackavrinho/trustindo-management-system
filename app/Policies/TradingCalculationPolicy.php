@@ -4,11 +4,15 @@ namespace App\Policies;
 
 use App\Models\TradingCalculation;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\TradingCalculationAuthorization;
 
 class TradingCalculationPolicy
 {
-    public function __construct(private readonly TradingCalculationAuthorization $authorization) {}
+    public function __construct(
+        private readonly TradingCalculationAuthorization $authorization,
+        private readonly BusinessDraftDataLifecycle $lifecycle,
+    ) {}
 
     public function viewAny(User $user): bool
     {
@@ -30,8 +34,13 @@ class TradingCalculationPolicy
         return false;
     }
 
+    public function restore(User $user, TradingCalculation $calculation): bool
+    {
+        return $this->lifecycle->canRestore($user, $calculation);
+    }
+
     public function delete(User $user, TradingCalculation $calculation): bool
     {
-        return false;
+        return $this->lifecycle->canDelete($user, $calculation);
     }
 }

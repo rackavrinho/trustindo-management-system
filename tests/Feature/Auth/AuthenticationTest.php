@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Department;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Fortify\Contracts\TwoFactorAuthenticationProvider;
@@ -25,6 +28,37 @@ test('users can authenticate using the login screen', function () {
 
     $this->assertAuthenticated();
     $response->assertRedirect(route('dashboard', absolute: false));
+});
+
+test('active business users land on Dashboard even without a Dashboard module grant', function () {
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
+    $role = Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $user->roles()->attach($role);
+    $user->configureModuleAccess(['sales']);
+
+    $this->post(route('login.store'), [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertRedirect(route('dashboard', absolute: false));
+});
+
+test('Admin lands on Dashboard without changing its department-scoped module access', function () {
+    $department = Department::query()->create(['code' => 'SALES', 'name' => 'Sales', 'is_active' => true]);
+    $role = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
+    $permission = Permission::query()->create(['name' => 'View Customers', 'slug' => 'customers.view', 'module' => 'customers']);
+    $role->permissions()->attach($permission);
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $user->roles()->attach($role);
+    $user->configureModuleAccess(['sales']);
+    $user->departmentAccessScopes()->sync([$department->id]);
+
+    $this->post(route('login.store'), [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertRedirect(route('dashboard', absolute: false));
 });
 
 test('users with two factor enabled are redirected to two factor challenge', function () {

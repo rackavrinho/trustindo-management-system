@@ -20,7 +20,10 @@ class CompanyBankAccountService
     public function create(array $data, User $actor, ?Request $request = null): CompanyBankAccount
     {
         Gate::forUser($actor)->authorize('create', CompanyBankAccount::class);
-        $department = $this->departmentAuthorization->activeDepartment($actor);
+        $department = $actor->hasRole('admin') || $actor->hasRole('super_admin')
+            ? $actor->departmentByCode('ACC')
+            : $this->departmentAuthorization->activeDepartment($actor);
+        abort_unless($department !== null, 403);
         $accountNumber = trim((string) $data['account_number']);
         $canonicalAccountNumber = strtoupper((string) preg_replace('/[\s.-]+/u', '', $accountNumber));
         $canonicalBankName = mb_strtoupper(trim((string) preg_replace('/\s+/u', ' ', (string) $data['bank_name'])), 'UTF-8');
@@ -46,9 +49,9 @@ class CompanyBankAccountService
                     'currency' => $data['currency'],
                     'status' => $data['status'] ?? 'active',
                     'created_by' => $actor->getKey(),
-                    'created_department_id' => $department?->getKey(),
-                    'created_department_name_snapshot' => $department?->name,
-                    'created_department_code_snapshot' => $department?->code,
+                    'created_department_id' => $department->getKey(),
+                    'created_department_name_snapshot' => $department->name,
+                    'created_department_code_snapshot' => $department->code,
                 ]);
 
                 $this->auditLogService->recordCompanyBankAccountCreated($account, $actor, $request);

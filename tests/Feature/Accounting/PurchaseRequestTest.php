@@ -25,6 +25,16 @@ function purchaseRequestActor(array $permissions, string $department = 'ACC'): U
     return $user;
 }
 
+function unassignedPurchaseRequestActor(array $permissions): User
+{
+    $user = User::factory()->create(['is_active' => true, 'position_id' => null]);
+    $role = Role::query()->create(['name' => 'Unassigned PR '.Str::random(5), 'slug' => 'upr_'.Str::lower(Str::random(12))]);
+    $role->permissions()->sync(Permission::query()->whereIn('slug', $permissions)->pluck('id'));
+    $user->roles()->attach($role->id);
+
+    return $user;
+}
+
 function purchaseRequestPayload(): array
 {
     return [
@@ -50,6 +60,72 @@ it('creates a draft with server-calculated decimal totals and immutable audit en
         ->and($purchaseRequest->items)->toHaveCount(2)
         ->and($purchaseRequest->items[0]->estimated_total)->toBe('255.76')
         ->and(AuditLog::query()->where('action', 'purchase_request.draft_created')->where('subject_id', $purchaseRequest->id)->count())->toBe(1);
+});
+
+it('requires explicit Accounting department assignment for an unassigned account and preserves owner scope', function () {
+    $department = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $unassigned = unassignedPurchaseRequestActor(['purchase_requests.view', 'purchase_requests.create', 'purchase_requests.assign_department']);
+    $payload = purchaseRequestPayload();
+
+    $this->actingAs($unassigned)->get(route('accounting.purchase-requests.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('departmentAssignmentRequired', true)
+        ->has('departments', 1)
+        ->where('departments.0.id', $department->id));
+    $this->actingAs($unassigned)->post(route('accounting.purchase-requests.store'), $payload + ['department_id' => $department->id])
+        ->assertRedirect();
+    $created = PurchaseRequest::query()->firstOrFail();
+    expect($created->department_id)->toBe($department->id)
+        ->and($created->department_code_snapshot)->toBe('ACC')
+        ->and($created->requester_id)->toBe($unassigned->id);
+
+    $other = unassignedPurchaseRequestActor(['purchase_requests.view', 'purchase_requests.create', 'purchase_requests.assign_department']);
+    $this->actingAs($other)->get(route('accounting.purchase-requests.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('purchaseRequests.total', 0));
+    $this->actingAs($other)->get(route('accounting.purchase-requests.show', $created))->assertForbidden();
+
+    $wrongDepartment = Department::query()->firstOrCreate(['code' => 'OPS'], ['name' => 'Operations', 'is_active' => true]);
+    $this->actingAs($other)->post(route('accounting.purchase-requests.store'), $payload + ['department_id' => $wrongDepartment->id])
+        ->assertSessionHasErrors('department_id');
+    $wrongScopeActor = purchaseRequestActor(['purchase_requests.view', 'purchase_requests.create', 'purchase_requests.assign_department'], 'OPS');
+    $this->actingAs($wrongScopeActor)->get(route('accounting.purchase-requests.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('departmentAssignmentRequired', false));
+});
+
+it('requires a departmentless Admin to assign documents only to an explicitly scoped Department', function (): void {
+    $accounting = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $outside = Department::query()->firstOrCreate(['code' => 'OPS'], ['name' => 'Operations', 'is_active' => true]);
+    $role = Role::query()->where('slug', 'admin')->firstOrFail();
+    $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', [
+        'purchase_requests.view', 'purchase_requests.create', 'purchase_requests.assign_department',
+    ])->pluck('id'));
+    $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => null]);
+    $admin->roles()->attach($role);
+    $admin->configureModuleAccess(['accounting']);
+    $admin->departmentAccessScopes()->sync([$accounting->id]);
+
+    $this->actingAs($admin)->get(route('accounting.purchase-requests.create'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('departmentAssignmentRequired', true)->has('departments', 1));
+
+    $this->post(route('accounting.purchase-requests.store'), purchaseRequestPayload() + ['department_id' => $accounting->id])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect(PurchaseRequest::query()->firstOrFail()->department_id)->toBe($accounting->id);
+
+    $this->post(route('accounting.purchase-requests.store'), purchaseRequestPayload() + ['department_id' => $outside->id])
+        ->assertSessionHasErrors('department_id');
+    expect(PurchaseRequest::query()->count())->toBe(1);
+});
+
+it('does not treat department assignment as create permission or auto-grant it to Super Admin', function () {
+    $assignmentOnly = unassignedPurchaseRequestActor(['purchase_requests.view', 'purchase_requests.assign_department']);
+    $this->actingAs($assignmentOnly)->get(route('accounting.purchase-requests.create'))->assertForbidden();
+    $this->actingAs($assignmentOnly)->post(route('accounting.purchase-requests.store'), purchaseRequestPayload() + ['department_id' => 1])->assertForbidden();
+
+    $superAdmin = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    expect($superAdmin->permissions()->where('slug', 'purchase_requests.assign_department')->exists())->toBeFalse()
+        ->and($superAdmin->permissions()->count())->toBe(85)
+        ->and(config('module_access.permission_modules')['purchase_requests.assign_department'])->toBe('accounting');
 });
 
 it('validates server input and does not create partial records', function () {

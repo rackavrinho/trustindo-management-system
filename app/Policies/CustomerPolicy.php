@@ -4,12 +4,15 @@ namespace App\Policies;
 
 use App\Models\Customer;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\CustomerAuthorization;
 
 class CustomerPolicy
 {
-    public function __construct(private readonly CustomerAuthorization $authorization)
-    {
+    public function __construct(
+        private readonly CustomerAuthorization $authorization,
+        private readonly BusinessDraftDataLifecycle $lifecycle,
+    ) {
         //
     }
 
@@ -50,7 +53,7 @@ class CustomerPolicy
      */
     public function delete(User $user, Customer $customer): bool
     {
-        return false;
+        return $this->lifecycle->canDelete($user, $customer);
     }
 
     /**
@@ -58,7 +61,7 @@ class CustomerPolicy
      */
     public function restore(User $user, Customer $customer): bool
     {
-        return false;
+        return $this->lifecycle->canRestore($user, $customer);
     }
 
     /**

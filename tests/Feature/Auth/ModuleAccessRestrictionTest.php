@@ -1,15 +1,14 @@
 <?php
 
-use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Permission;
 use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\MedicalRecordAuthorization;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 
 uses(RefreshDatabase::class);
@@ -78,10 +77,11 @@ it('preserves role-based access for legacy users without module configuration', 
 it('restricts role permissions to selected modules without granting role permissions', function (): void {
     $user = moduleAccessUser([
         'customers.view',
+        'dashboard.view_department',
         'suppliers.view',
         'vendor_invoices.view',
         'settings.view',
-    ], true, ['sales']);
+    ], true, ['sales', 'dashboard']);
 
     expect($user->hasPermission('customers.view'))->toBeTrue()
         ->and($user->hasPermission('suppliers.view'))->toBeFalse()
@@ -93,6 +93,7 @@ it('restricts role permissions to selected modules without granting role permiss
 it('denies every controlled module for a configured empty allowlist', function (): void {
     $user = moduleAccessUser([
         'customers.view',
+        'dashboard.view_department',
         'suppliers.view',
         'vendor_invoices.view',
     ], true, []);
@@ -100,6 +101,116 @@ it('denies every controlled module for a configured empty allowlist', function (
     expect($user->hasPermission('customers.view'))->toBeFalse()
         ->and($user->hasPermission('suppliers.view'))->toBeFalse()
         ->and($user->hasPermission('vendor_invoices.view'))->toBeFalse();
+});
+
+it('keeps separate Admin module allowlists unchanged when shared role permissions change', function (): void {
+    $role = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
+    $customerPermission = Permission::query()->firstOrCreate(['slug' => 'customers.view'], ['name' => 'View Customers', 'module' => 'customers']);
+    $supplierPermission = Permission::query()->firstOrCreate(['slug' => 'suppliers.view'], ['name' => 'View Suppliers', 'module' => 'suppliers']);
+    $role->permissions()->sync([$customerPermission->getKey()]);
+
+    $salesAdmin = User::factory()->create(['is_active' => true, 'module_access_configured' => true]);
+    $salesAdmin->roles()->attach($role);
+    $salesAdmin->configureModuleAccess(['sales']);
+    $salesDepartment = Department::query()->create(['code' => 'SALES', 'name' => 'Sales', 'is_active' => true]);
+    $salesAdmin->departmentAccessScopes()->sync([$salesDepartment->id]);
+    $purchasingAdmin = User::factory()->create(['is_active' => true, 'module_access_configured' => true]);
+    $purchasingAdmin->roles()->attach($role);
+    $purchasingAdmin->configureModuleAccess(['purchasing']);
+    $purchasingDepartment = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
+    $purchasingAdmin->departmentAccessScopes()->sync([$purchasingDepartment->id]);
+
+    $role->permissions()->sync([$customerPermission->getKey(), $supplierPermission->getKey()]);
+
+    expect($salesAdmin->fresh()->moduleAccessModules())->toBe(['sales'])
+        ->and($salesAdmin->fresh()->departmentAccessIds())->toBe([$salesDepartment->id])
+        ->and($salesAdmin->fresh()->hasDepartmentAccess('SALES'))->toBeTrue()
+        ->and($salesAdmin->fresh()->hasPermission('customers.view'))->toBeTrue()
+        ->and($salesAdmin->fresh()->hasPermission('suppliers.view'))->toBeFalse()
+        ->and($purchasingAdmin->fresh()->moduleAccessModules())->toBe(['purchasing'])
+        ->and($purchasingAdmin->fresh()->hasPermission('customers.view'))->toBeFalse()
+        ->and($purchasingAdmin->fresh()->hasPermission('suppliers.view'))->toBeTrue();
+});
+
+it('requires each Admin module to have an explicit matching Department scope', function (): void {
+    $sales = Department::query()->create(['code' => 'SALES', 'name' => 'Sales', 'is_active' => true]);
+    $purchasing = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $accounting = Department::query()->create(['code' => 'ACC', 'name' => 'Accounting', 'is_active' => true]);
+    $role = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
+    $permissions = collect(['customers.view', 'suppliers.view', 'vendor_invoices.view', 'dashboard.view_department'])
+        ->map(fn (string $slug) => Permission::query()->firstOrCreate(['slug' => $slug], ['name' => $slug, 'module' => 'test'])->getKey());
+    $role->permissions()->sync($permissions);
+
+    $admin = User::factory()->create(['is_active' => true, 'module_access_configured' => true]);
+    $admin->roles()->attach($role);
+    $admin->configureModuleAccess(['dashboard', 'sales', 'purchasing', 'accounting']);
+    $admin->departmentAccessScopes()->sync([$sales->id, $purchasing->id]);
+
+    expect($admin->hasPermission('customers.view'))->toBeTrue()
+        ->and($admin->hasPermission('suppliers.view'))->toBeTrue()
+        ->and($admin->hasPermission('vendor_invoices.view'))->toBeFalse()
+        ->and($admin->hasDepartmentAccess($sales->id))->toBeTrue()
+        ->and($admin->hasDepartmentAccess($accounting->id))->toBeFalse()
+        ->and($admin->hasModuleAccess('sales'))->toBeTrue()
+        ->and($admin->hasModuleAccess('purchasing'))->toBeTrue()
+        ->and($admin->hasModuleAccess('accounting'))->toBeFalse();
+
+    $admin->departmentAccessScopes()->sync([]);
+    expect($admin->fresh()->hasPermission('customers.view'))->toBeFalse()
+        ->and($admin->fresh()->hasModuleAccess('dashboard'))->toBeTrue();
+});
+
+it('keeps Medical inaccessible to business roles even when an unsafe grant is attached', function (): void {
+    $department = Department::query()->create(['code' => 'HRGA', 'name' => 'HR & GA', 'is_active' => true]);
+    $role = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
+    $permissions = collect(['hr_ga.access', 'medical_records.view'])->map(fn (string $slug) => Permission::query()->create([
+        'name' => $slug,
+        'slug' => $slug,
+        'module' => 'medical_records',
+    ]));
+    $role->permissions()->sync($permissions->pluck('id'));
+    $admin = User::factory()->create(['is_active' => true, 'module_access_configured' => true]);
+    $admin->roles()->attach($role);
+    $admin->configureModuleAccess(['hr_ga']);
+    $admin->departmentAccessScopes()->sync([$department->id]);
+
+    expect($admin->hasPermission('medical_records.view'))->toBeFalse()
+        ->and(app(MedicalRecordAuthorization::class)->can($admin, 'view'))->toBeFalse();
+});
+
+it('denies Admin access to User Management even if that role has user permissions', function (): void {
+    $department = Department::query()->create(['code' => 'SALES', 'name' => 'Sales', 'is_active' => true]);
+    $role = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
+    $role->permissions()->sync(collect(['users.view', 'users.create', 'roles.assign'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug], ['name' => $slug, 'module' => 'users'],
+    )->getKey()));
+    $admin = User::factory()->create(['is_active' => true, 'module_access_configured' => true]);
+    $admin->roles()->attach($role);
+    $admin->configureModuleAccess(['sales']);
+    $admin->departmentAccessScopes()->sync([$department->id]);
+
+    $this->actingAs($admin)->get(route('settings.users.index'))->assertForbidden();
+});
+
+it('requires both an individual module allowlist and an explicit Department scope on Admin routes', function (): void {
+    $sales = Department::query()->create(['code' => 'SALES', 'name' => 'Sales', 'is_active' => true]);
+    $purchasing = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
+    $role = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
+    $role->permissions()->sync(collect(['customers.view', 'suppliers.view'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug], ['name' => $slug, 'module' => 'test'],
+    )->getKey()));
+    $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'module_access_configured' => true]);
+    $admin->roles()->attach($role);
+    $admin->configureModuleAccess(['sales', 'purchasing']);
+
+    $this->actingAs($admin)->get(route('sales.customers.index'))->assertForbidden();
+
+    $admin->departmentAccessScopes()->sync([$sales->id]);
+    $this->get(route('sales.customers.index'))->assertOk();
+    $this->get(route('purchasing.suppliers.index'))->assertForbidden();
+
+    expect($admin->fresh()->hasDepartmentAccess($purchasing->id))->toBeFalse()
+        ->and($admin->fresh()->hasModuleAccess('purchasing'))->toBeFalse();
 });
 
 it('enforces the supported module keys with a PostgreSQL check constraint', function (): void {
@@ -131,9 +242,10 @@ it('shares effective module permissions with Inertia navigation after module res
     [$department, $position] = moduleAccessDepartmentAndPosition('SALES', 'Sales');
     $user = moduleAccessUser([
         'customers.view',
+        'dashboard.view_department',
         'suppliers.view',
         'vendor_invoices.view',
-    ], true, ['sales']);
+    ], true, ['sales', 'dashboard']);
     $user->forceFill([
         'email_verified_at' => now(),
         'is_active' => true,
@@ -150,238 +262,79 @@ it('shares effective module permissions with Inertia navigation after module res
         );
 });
 
-it('records before and after module restrictions when a legacy user is configured', function (): void {
-    $adminRole = Role::query()->create([
-        'name' => 'Super Admin',
-        'slug' => 'super_admin',
-        'is_system' => true,
-    ]);
-    $adminRole->permissions()->sync(collect(['users.update', 'roles.assign'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
-        ['slug' => $slug],
-        ['name' => $slug, 'module' => 'users'],
-    )->getKey()));
-    $admin = User::factory()->create(['is_active' => true]);
-    $admin->roles()->attach($adminRole->getKey());
+it('preserves legacy module configuration when updating a user profile', function (): void {
+    $admin = moduleAccessAdmin(['users.view', 'users.update', 'roles.assign']);
+    [$department, $position] = moduleAccessDepartmentAndPosition('SALES', 'Sales');
+    $role = Role::query()->create(['name' => 'Sales Staff', 'slug' => 'sales_staff']);
+    $employee = moduleAccessUser(['customers.view'], false);
+    $employee->forceFill(['position_id' => $position->getKey(), 'is_active' => true])->save();
+    $employee->roles()->attach($role->getKey());
 
-    $staffRole = Role::query()->create(['name' => 'Sales', 'slug' => 'sales']);
-    $staffRole->permissions()->attach(Permission::query()->firstOrCreate(
-        ['slug' => 'customers.view'],
-        ['name' => 'View Customers', 'module' => 'customers'],
-    )->getKey());
-    $department = Department::query()->create(['code' => 'SALES', 'name' => 'Sales']);
-    $position = Position::query()->create([
-        'department_id' => $department->getKey(),
-        'code' => 'SALES-STAFF',
-        'name' => 'Sales Staff',
-    ]);
-    $employee = User::factory()->create([
-        'position_id' => $position->getKey(),
-        'is_active' => true,
-    ]);
-    $employee->roles()->attach($staffRole->getKey());
-
-    $this->actingAs($admin)
-        ->put(route('settings.users.update', $employee), [
-            'name' => $employee->name,
-            'email' => $employee->email,
-            'department_id' => $department->getKey(),
-            'position_id' => $position->getKey(),
-            'role_ids' => [$staffRole->getKey()],
-            'module_access_action' => 'configure',
-            'module_access' => [],
-        ])
-        ->assertRedirect()
-        ->assertSessionHasNoErrors();
-
-    expect($employee->fresh()->module_access_configured)->toBeTrue()
-        ->and($employee->fresh()->hasPermission('customers.view'))->toBeFalse();
-
-    $audit = AuditLog::query()->where('action', 'user.updated')->sole();
-    expect($audit->old_values)->toMatchArray([
-        'module_access_configured' => false,
-        'module_access' => null,
-    ])->and($audit->new_values)->toMatchArray([
-        'module_access_configured' => true,
-        'module_access' => [],
-    ]);
-});
-
-it('keeps legacy users following roles when profile and role fields change without a module operation', function (): void {
-    Notification::fake();
-    $admin = moduleAccessAdmin(['users.update', 'roles.assign']);
-    [$department, $salesPosition] = moduleAccessDepartmentAndPosition('SALES', 'Sales');
-    [$otherDepartment, $otherPosition] = moduleAccessDepartmentAndPosition('OPS', 'Operations');
-
-    $salesRole = Role::query()->create(['name' => 'Sales Staff', 'slug' => 'sales_staff']);
-    $salesRole->permissions()->attach(Permission::query()->firstOrCreate(
-        ['slug' => 'customers.view'],
-        ['name' => 'View Customers', 'module' => 'customers'],
-    )->getKey());
-    $purchasingRole = Role::query()->create(['name' => 'Purchasing Staff', 'slug' => 'purchasing_staff']);
-    $purchasingRole->permissions()->attach(Permission::query()->firstOrCreate(
-        ['slug' => 'suppliers.view'],
-        ['name' => 'View Suppliers', 'module' => 'suppliers'],
-    )->getKey());
-    $employee = User::factory()->create([
-        'position_id' => $salesPosition->getKey(),
-        'is_active' => true,
-    ]);
-    $employee->roles()->attach($salesRole->getKey());
-
-    $this->actingAs($admin)
-        ->put(route('settings.users.update', $employee), [
-            'name' => 'Legacy User Updated',
-            'email' => 'legacy-updated@example.com',
-            'department_id' => $otherDepartment->getKey(),
-            'position_id' => $otherPosition->getKey(),
-            'role_ids' => [$salesRole->getKey()],
-        ])
-        ->assertRedirect()
-        ->assertSessionHasNoErrors();
+    $this->actingAs($admin)->put(route('settings.users.update', $employee), [
+        'name' => 'Updated Legacy User', 'email' => $employee->email,
+        'department_id' => $department->getKey(), 'position' => 'Sales Staff',
+    ])->assertRedirect()->assertSessionHasNoErrors();
 
     expect($employee->fresh()->module_access_configured)->toBeFalse()
         ->and($employee->fresh()->hasPermission('customers.view'))->toBeTrue();
-
-    $this->actingAs($admin)
-        ->put(route('settings.users.update', $employee), [
-            'name' => 'Legacy User Updated',
-            'email' => 'legacy-updated@example.com',
-            'department_id' => $otherDepartment->getKey(),
-            'position_id' => $otherPosition->getKey(),
-            'role_ids' => [$purchasingRole->getKey()],
-        ])
-        ->assertRedirect()
-        ->assertSessionHasNoErrors();
-
-    expect($employee->fresh()->module_access_configured)->toBeFalse()
-        ->and($employee->fresh()->hasPermission('suppliers.view'))->toBeTrue()
-        ->and(AuditLog::query()->where('action', 'user.updated')->count())->toBe(2);
 });
 
-it('requires an explicit matching operation when setting module restrictions', function (): void {
-    $admin = moduleAccessAdmin(['users.update', 'roles.assign']);
+it('preserves Department scope and individual module allowlist when a user changes business roles', function (): void {
+    $admin = moduleAccessAdmin(['users.view', 'users.update', 'roles.assign']);
     [$department, $position] = moduleAccessDepartmentAndPosition('SALES', 'Sales');
-    $role = Role::query()->create(['name' => 'Sales Staff', 'slug' => 'sales_staff']);
-    $legacy = User::factory()->create(['position_id' => $position->getKey(), 'is_active' => true]);
-    $legacy->roles()->attach($role->getKey());
-    $configured = moduleAccessUser(['customers.view'], true, ['sales']);
-    $configured->forceFill(['position_id' => $position->getKey(), 'is_active' => true])->save();
-    $roleId = $configured->roles()->value('roles.id');
+    $businessAdmin = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
+    Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $employee = User::factory()->create(['position_id' => $position->getKey(), 'is_active' => true]);
+    $employee->roles()->attach($businessAdmin->getKey());
+    $employee->configureModuleAccess(['sales', 'dashboard']);
 
-    $this->actingAs($admin)
-        ->put(route('settings.users.update', $legacy), [
-            'name' => $legacy->name,
-            'email' => $legacy->email,
-            'department_id' => $department->getKey(),
-            'position_id' => $position->getKey(),
-            'role_ids' => [$role->getKey()],
-            'module_access' => [],
-        ])
-        ->assertSessionHasErrors('module_access_action');
+    $this->actingAs($admin)->put(route('settings.users.update', $employee), [
+        'name' => $employee->name, 'email' => $employee->email,
+        'department_id' => $department->getKey(), 'position' => 'Sales Staff', 'role_slug' => 'user', 'module_access' => ['sales', 'dashboard'],
+    ])->assertRedirect()->assertSessionHasNoErrors();
 
-    $this->put(route('settings.users.update', $legacy), [
-        'name' => $legacy->name,
-        'email' => $legacy->email,
-        'department_id' => $department->getKey(),
-        'position_id' => $position->getKey(),
-        'role_ids' => [$role->getKey()],
-        'module_access_action' => 'update',
-        'module_access' => [],
-    ])->assertSessionHasErrors('module_access_action');
-
-    $this->put(route('settings.users.update', $configured), [
-        'name' => $configured->name,
-        'email' => $configured->email,
-        'department_id' => $department->getKey(),
-        'position_id' => $position->getKey(),
-        'role_ids' => [$roleId],
-        'module_access_action' => 'configure',
-        'module_access' => [],
-    ])->assertSessionHasErrors('module_access_action');
-
-    expect($legacy->fresh()->module_access_configured)->toBeFalse()
-        ->and($configured->fresh()->moduleAccessModules())->toBe(['sales']);
+    expect($employee->fresh()->hasRole('user'))->toBeTrue()
+        ->and($employee->fresh()->moduleAccessModules())->toBe(['sales', 'dashboard']);
 });
 
-it('updates configured module selections only through an explicit update operation', function (): void {
-    $admin = moduleAccessAdmin(['users.update', 'roles.assign']);
+it('audits module access controls and returns them in the user edit form', function (): void {
+    $admin = moduleAccessAdmin(['users.view', 'users.update', 'roles.assign']);
     [$department, $position] = moduleAccessDepartmentAndPosition('SALES', 'Sales');
-    $role = Role::query()->create(['name' => 'Cross Module Staff', 'slug' => 'cross_module_staff']);
-    $role->permissions()->sync([
-        Permission::query()->firstOrCreate(
-            ['slug' => 'customers.view'],
-            ['name' => 'View Customers', 'module' => 'customers'],
-        )->getKey(),
-        Permission::query()->firstOrCreate(
-            ['slug' => 'suppliers.view'],
-            ['name' => 'View Suppliers', 'module' => 'suppliers'],
-        )->getKey(),
-    ]);
-    $employee = User::factory()->create([
-        'position_id' => $position->getKey(),
-        'is_active' => true,
-        'module_access_configured' => true,
-    ]);
-    $employee->roles()->attach($role->getKey());
-    $employee->configureModuleAccess(['sales']);
+    $employee = moduleAccessUser(['customers.view'], true, ['sales']);
+    $employee->roles()->sync([Role::query()->create(['name' => 'Admin', 'slug' => 'admin'])->getKey()]);
+    $employee->forceFill(['position_id' => $position->getKey(), 'is_active' => true])->save();
+    $purchasing = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
 
-    $this->actingAs($admin)
-        ->put(route('settings.users.update', $employee), [
-            'name' => $employee->name,
-            'email' => $employee->email,
-            'department_id' => $department->getKey(),
-            'position_id' => $position->getKey(),
-            'role_ids' => [$role->getKey()],
-            'module_access_action' => 'update',
-            'module_access' => ['purchasing'],
-        ])
-        ->assertRedirect()
-        ->assertSessionHasNoErrors();
+    $this->actingAs($admin)->put(route('settings.users.update', $employee), [
+        'name' => $employee->name, 'email' => $employee->email,
+        'department_id' => $department->getKey(), 'position' => 'Sales Staff',
+        'module_access' => ['purchasing'],
+        'department_access' => [$purchasing->getKey()],
+    ])->assertRedirect()->assertSessionHasNoErrors();
 
-    expect($employee->fresh()->moduleAccessModules())->toBe(['purchasing'])
-        ->and($employee->fresh()->hasPermission('customers.view'))->toBeFalse()
-        ->and($employee->fresh()->hasPermission('suppliers.view'))->toBeTrue();
+    expect($employee->fresh()->moduleAccessModules())->toBe(['purchasing']);
 
-    $audit = AuditLog::query()->where('action', 'user.updated')->sole();
-    expect($audit->old_values)->toMatchArray(['module_access' => ['sales']])
-        ->and($audit->new_values)->toMatchArray(['module_access' => ['purchasing']]);
+    $this->actingAs($admin)->get(route('settings.users.show', $employee))->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('employee.module_access', ['purchasing'])->has('modules'));
 });
 
-it('shows stored module choices and marks legacy access when editing a user', function (): void {
-    $adminRole = Role::query()->create([
-        'name' => 'Super Admin',
-        'slug' => 'super_admin',
-        'is_system' => true,
-    ]);
-    $adminPermissions = collect(['users.view', 'users.update', 'roles.assign'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
-        ['slug' => $slug],
-        ['name' => $slug, 'module' => 'users'],
-    )->getKey());
-    $adminRole->permissions()->sync($adminPermissions);
+it('shows existing module allowlist in the user form without changing it on read', function (): void {
+    $adminRole = Role::query()->create(['name' => 'Super Admin', 'slug' => 'super_admin', 'is_system' => true]);
+    $adminRole->permissions()->sync(collect(['users.view', 'roles.assign'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug], ['name' => $slug, 'module' => 'users'],
+    )->getKey()));
     $admin = User::factory()->create(['is_active' => true]);
     $admin->roles()->attach($adminRole->getKey());
-
-    $department = Department::query()->create(['code' => 'SALES', 'name' => 'Sales']);
-    $position = Position::query()->create([
-        'department_id' => $department->getKey(),
-        'code' => 'SALES-STAFF',
-        'name' => 'Sales Staff',
-    ]);
+    [$department, $position] = moduleAccessDepartmentAndPosition('SALES', 'Sales');
     $employee = moduleAccessUser(['customers.view', 'suppliers.view']);
     $employee->forceFill(['position_id' => $position->getKey()])->save();
 
-    $this->actingAs($admin)
-        ->get(route('settings.users.show', $employee))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('settings/users/show', false)
-            ->where('employee.module_access_configured', false)
-            ->where('employee.module_access', ['sales', 'purchasing'])
-            ->where('moduleAccessModules.0.key', 'sales')
-            ->where('moduleAccessModules.1.key', 'purchasing')
-            ->where('moduleAccessModules.2.key', 'accounting')
-            ->where('moduleAccessModules.3.available', false)
-        );
+    $this->actingAs($admin)->get(route('settings.users.show', $employee))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->component('settings/users/show', false)
+        ->where('employee.module_access_configured', false)
+        ->where('employee.module_access', [])
+        ->missing('moduleAccessModules'));
 });
 
 it('summarizes role grants, configured modules, and effective modules without overstating access', function (): void {

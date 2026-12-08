@@ -82,6 +82,28 @@ function vendorPurchaseOrderPayload(Supplier $supplier, array $overrides = []): 
     ], $overrides);
 }
 
+function unassignedVendorPurchaseOrderActor(array $permissions, bool $configured = false, array $modules = ['purchasing']): User
+{
+    $role = Role::query()->create(['name' => 'Unassigned PO role '.Str::random(6), 'slug' => 'unassigned_po_'.Str::lower(Str::random(12))]);
+    $permissionIds = collect($permissions)->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug],
+        ['name' => $slug, 'module' => str_starts_with($slug, 'suppliers.') ? 'purchasing' : 'vendor_purchase_orders'],
+    )->getKey());
+    $role->permissions()->sync($permissionIds);
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'position_id' => null,
+        'module_access_configured' => $configured,
+    ]);
+    $user->roles()->attach($role->getKey());
+    if ($configured) {
+        $user->configureModuleAccess($modules);
+    }
+
+    return $user;
+}
+
 it('creates draft with server-calculated precise totals and limited audit metadata', function () {
     $actor = vendorPurchaseOrderActor([...vendorPurchaseOrderPermissions(), 'vendor_quotations.view']);
     $supplier = vendorPurchaseOrderSupplier();
@@ -155,6 +177,94 @@ it('assigns explicit PO permissions to Super Admin without bypassing their permi
     $adminRole->permissions()->attach($permissions);
     $admin = vendorPurchaseOrderActor(['suppliers.view'], 'OPS', true);
     $this->actingAs($admin)->get(route('purchasing.vendor-purchase-orders.index'))->assertOk();
+});
+
+it('requires both create and explicit department assignment for an unassigned account', function () {
+    $actor = unassignedVendorPurchaseOrderActor(['suppliers.view', 'vendor_purchase_orders.view', 'vendor_purchase_orders.create']);
+    expect($actor->can('create', VendorPurchaseOrder::class))->toBeFalse();
+    $this->actingAs($actor)->get(route('purchasing.vendor-purchase-orders.create'))->assertForbidden();
+
+    $assignmentOnly = unassignedVendorPurchaseOrderActor(['suppliers.view', 'vendor_purchase_orders.view', 'vendor_purchase_orders.assign_department']);
+    expect($assignmentOnly->can('create', VendorPurchaseOrder::class))->toBeFalse();
+    $this->actingAs($assignmentOnly)->get(route('purchasing.vendor-purchase-orders.create'))->assertForbidden();
+
+    $adminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => null]);
+    $admin->roles()->attach($adminRole->id);
+    expect($admin->can('create', VendorPurchaseOrder::class))->toBeFalse();
+    $this->actingAs($admin)->get(route('purchasing.vendor-purchase-orders.create'))->assertForbidden();
+});
+
+it('allows explicitly scoped PO draft creation for an unassigned user with both permissions', function () {
+    Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $actor = unassignedVendorPurchaseOrderActor([
+        'suppliers.view', 'vendor_purchase_orders.view', 'vendor_purchase_orders.create', 'vendor_purchase_orders.assign_department', 'vendor_purchase_orders.release',
+    ]);
+    $department = Department::query()->where('code', 'PURCHASING')->firstOrFail();
+    $supplier = vendorPurchaseOrderSupplier('Explicit Purchasing Supplier');
+
+    $this->actingAs($actor)->get(route('purchasing.vendor-purchase-orders.create'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('departmentAssignmentRequired', true)->has('departments', 1));
+    $this->actingAs($actor)->post(route('purchasing.vendor-purchase-orders.store'), vendorPurchaseOrderPayload($supplier, [
+        'department_id' => $department->id,
+    ]))->assertRedirect();
+
+    $purchaseOrder = VendorPurchaseOrder::query()->firstOrFail();
+    $audit = AuditLog::query()->where('action', 'vendor_purchase_order.draft_created')->firstOrFail();
+    expect($purchaseOrder->status)->toBe('draft')
+        ->and($purchaseOrder->department_id)->toBe($department->id)
+        ->and($purchaseOrder->department_name_snapshot)->toBe($department->name)
+        ->and($purchaseOrder->created_by)->toBe($actor->id)
+        ->and($audit->actor_id)->toBe($actor->id)
+        ->and($audit->new_values['department_id'])->toBe($department->id);
+    $this->actingAs($actor)->get(route('purchasing.vendor-purchase-orders.show', $purchaseOrder))->assertOk();
+    $this->actingAs($actor)->get(route('purchasing.vendor-purchase-orders.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('purchaseOrders.total', 1));
+    $this->actingAs($actor)->get(route('purchasing.suppliers.index'))->assertForbidden();
+    expect($actor->can('release', $purchaseOrder))->toBeFalse();
+});
+
+it('rejects inactive or out-of-scope Department assignments and does not accept department spoofing from assigned users', function () {
+    Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $actor = unassignedVendorPurchaseOrderActor([
+        'suppliers.view', 'vendor_purchase_orders.view', 'vendor_purchase_orders.create', 'vendor_purchase_orders.assign_department',
+    ]);
+    $supplier = vendorPurchaseOrderSupplier('Department Validation Supplier');
+    $purchasing = Department::query()->where('code', 'PURCHASING')->firstOrFail();
+    $other = Department::query()->create(['code' => 'OPS', 'name' => 'Operational', 'is_active' => true]);
+    $inactive = Department::query()->create(['code' => 'INACTIVE', 'name' => 'Inactive', 'is_active' => false]);
+
+    foreach ([$other->id, $inactive->id, 999999] as $departmentId) {
+        $this->actingAs($actor)->from(route('purchasing.vendor-purchase-orders.create'))
+            ->post(route('purchasing.vendor-purchase-orders.store'), vendorPurchaseOrderPayload($supplier, ['department_id' => $departmentId]))
+            ->assertSessionHasErrors('department_id');
+    }
+
+    $assigned = vendorPurchaseOrderActor(vendorPurchaseOrderPermissions());
+    $this->actingAs($assigned)->from(route('purchasing.vendor-purchase-orders.create'))
+        ->post(route('purchasing.vendor-purchase-orders.store'), vendorPurchaseOrderPayload($supplier, ['department_id' => $other->id]))
+        ->assertSessionHasErrors('department_id');
+    expect(VendorPurchaseOrder::query()->count())->toBe(0)->and($purchasing->is_active)->toBeTrue();
+});
+
+it('keeps explicit department assignment subject to the effective Purchasing module allowlist', function () {
+    $actor = unassignedVendorPurchaseOrderActor([
+        'suppliers.view', 'vendor_purchase_orders.view', 'vendor_purchase_orders.create', 'vendor_purchase_orders.assign_department',
+    ], true, ['accounting']);
+
+    expect($actor->hasPermission('vendor_purchase_orders.create'))->toBeFalse()
+        ->and($actor->hasPermission('vendor_purchase_orders.assign_department'))->toBeFalse();
+    $this->actingAs($actor)->get(route('purchasing.vendor-purchase-orders.create'))->assertForbidden();
+});
+
+it('registers department assignment permission without automatically granting it to existing roles', function () {
+    foreach (['vendor_purchase_orders.assign_department'] as $slug) {
+        expect(Permission::query()->where('slug', $slug)->value('module'))->toBe('vendor_purchase_orders')
+            ->and(config('module_access.permission_modules')[$slug])->toBe('purchasing');
+    }
+    $role = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    expect($role->permissions()->where('slug', 'vendor_purchase_orders.assign_department')->exists())->toBeFalse();
 });
 
 it('accepts a quotation only when the user can view it and supplier matches', function () {

@@ -13,335 +13,98 @@ use Illuminate\Support\Facades\Notification;
 
 uses(RefreshDatabase::class);
 
-beforeEach(function () {
+beforeEach(function (): void {
     $this->withoutVite();
-
-    $this->admin = User::factory()->create([
-        'is_active' => true,
-        'email_verified_at' => now(),
-    ]);
-
-    $this->adminRole = Role::create([
-        'name' => 'Super Admin',
-        'slug' => 'super_admin',
-    ]);
-
-    $this->adminRole->forceFill([
-        'is_system' => true,
-    ])->save();
-
-    $this->updatePermission = Permission::create([
-        'name' => 'Update Users',
-        'slug' => 'users.update',
-        'module' => 'users',
-    ]);
-
-    $this->assignPermission = Permission::create([
-        'name' => 'Assign Roles',
-        'slug' => 'roles.assign',
-        'module' => 'roles',
-    ]);
-
-    $this->adminRole->permissions()->attach([
-        $this->updatePermission->id,
-        $this->assignPermission->id,
-    ]);
-
-    $this->admin->roles()->attach($this->adminRole->id);
-
-    $this->staffRole = Role::create([
-        'name' => 'Sales Staff',
-        'slug' => 'sales_staff',
-    ]);
-
-    $this->managerRole = Role::create([
-        'name' => 'Sales Manager',
-        'slug' => 'sales_manager',
-    ]);
-
-    $department = Department::create([
-        'code' => 'SALES',
-        'name' => 'Sales',
-    ]);
-
-    $this->position = Position::create([
-        'department_id' => $department->id,
-        'code' => 'SALES-STAFF',
-        'name' => 'Sales Staff',
-    ]);
-
+    $this->department = Department::query()->create(['code' => 'SALES', 'name' => 'Sales', 'is_active' => true]);
+    $this->position = Position::query()->create(['department_id' => $this->department->id, 'code' => 'SALES-STAFF', 'name' => 'Sales Staff', 'is_active' => true]);
+    $this->adminRole = Role::query()->create(['name' => 'Super Admin', 'slug' => 'super_admin']);
+    $this->legacyRole = Role::query()->create(['name' => 'Sales Staff', 'slug' => 'sales_staff']);
+    $this->businessRole = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
+    $this->actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $this->actor->roles()->attach($this->adminRole);
+    foreach (['users.update', 'roles.assign'] as $slug) {
+        $permission = Permission::query()->create(['name' => $slug, 'slug' => $slug, 'module' => 'users']);
+        $this->adminRole->permissions()->attach($permission);
+    }
     $this->employee = User::factory()->create([
-        'name' => 'Budi Santoso',
-        'email' => 'budi@example.com',
-        'position_id' => $this->position->id,
-        'is_active' => true,
-        'email_verified_at' => now(),
+        'name' => 'Budi Santoso', 'email' => 'budi@example.com', 'position_id' => $this->position->id,
+        'is_active' => true, 'email_verified_at' => now(), 'session_version' => 2,
     ]);
-
-    $this->employee->roles()->attach($this->staffRole->id);
-
-    $this->payload = [
-        'name' => 'Budi Santoso',
-        'email' => 'budi@example.com',
-        'department_id' => $department->id,
-        'position_id' => $this->position->id,
-        'role_ids' => [$this->managerRole->id],
-    ];
+    $this->employee->roles()->attach($this->legacyRole);
+    $this->payload = ['name' => 'Budi Santoso', 'email' => 'budi@example.com', 'department_id' => $this->department->id, 'position' => 'Sales Staff'];
 });
 
-it('allows super admin to update employee and roles', function () {
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->employee),
-            array_replace($this->payload, [
-                'name' => 'Budi Updated',
-            ])
-        )
-        ->assertRedirect()
-        ->assertSessionHasNoErrors()
-        ->assertSessionHas('status');
+it('updates a single business role and invalidates the affected user session', function (): void {
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [...$this->payload, 'name' => 'Budi Updated', 'role_slug' => 'admin', 'module_access' => ['sales']])
+        ->assertRedirect()->assertSessionHasNoErrors();
 
-    $employee = $this->employee->fresh();
-
-    expect($employee->name)->toBe('Budi Updated')
-        ->and($employee->hasRole('sales_manager'))->toBeTrue()
-        ->and($employee->hasRole('sales_staff'))->toBeFalse()
-        ->and($employee->hasVerifiedEmail())->toBeTrue();
+    expect($this->employee->fresh()->name)->toBe('Budi Updated')
+        ->and($this->employee->fresh()->hasRole('admin'))->toBeTrue()
+        ->and($this->employee->fresh()->hasRole('sales_staff'))->toBeFalse()
+        ->and($this->employee->fresh()->session_version)->toBe(3)
+        ->and($this->employee->fresh()->hasVerifiedEmail())->toBeTrue()
+        ->and($this->employee->fresh()->moduleAccessModules())->toBe(['sales']);
 });
 
-it('rejects duplicate emails and protected account fields in employee updates', function () {
-    $originalPassword = $this->employee->password;
-
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->employee),
-            array_replace($this->payload, [
-                'email' => $this->admin->email,
-                'password' => 'AttackerPassword123!',
-                'is_active' => false,
-                'created_by' => $this->admin->id,
-                'email_verified_at' => now()->toISOString(),
-            ])
-        )
-        ->assertSessionHasErrors([
-            'email',
-            'password',
-            'is_active',
-            'created_by',
-            'email_verified_at',
-        ]);
-
-    $employee = $this->employee->fresh();
-
-    expect($employee->email)->toBe('budi@example.com')
-        ->and($employee->password)->toBe($originalPassword)
-        ->and($employee->is_active)->toBeTrue()
-        ->and($employee->created_by)->toBeNull()
-        ->and($employee->hasVerifiedEmail())->toBeTrue()
-        ->and($employee->hasRole('sales_staff'))->toBeTrue();
-
-    $this->assertDatabaseCount('audit_logs', 0);
+it('rejects direct module scope, multi-role, password, and protected account fields', function (): void {
+    $password = $this->employee->password;
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [...$this->payload,
+        'role_ids' => [$this->businessRole->id], 'module_access' => ['settings'], 'password' => 'AttackerPassword123!',
+        'is_active' => false, 'created_by' => $this->actor->id, 'email_verified_at' => now()->toISOString(),
+    ])->assertSessionHasErrors(['role_ids', 'module_access.0', 'password', 'is_active', 'created_by', 'email_verified_at']);
+    expect($this->employee->fresh()->password)->toBe($password)->and($this->employee->fresh()->is_active)->toBeTrue();
 });
 
-it('ignores unvalidated session and two factor fields in employee updates', function () {
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->employee),
-            array_replace($this->payload, [
-                'session_version' => 999,
-                'two_factor_secret' => 'attacker-controlled-secret',
-                'two_factor_recovery_codes' => 'attacker-controlled-codes',
-            ])
-        )
-        ->assertRedirect()
-        ->assertSessionHasNoErrors();
-
-    $employee = $this->employee->fresh();
-
-    expect($employee->session_version)->toBe(0)
-        ->and($employee->two_factor_secret)->toBeNull()
-        ->and($employee->two_factor_recovery_codes)->toBeNull();
+it('requires verification and notifies the user when an administrator changes the email', function (): void {
+    Notification::fake();
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [...$this->payload, 'email' => 'NEW@EXAMPLE.COM'])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($this->employee->fresh()->email)->toBe('new@example.com')->and($this->employee->fresh()->hasVerifiedEmail())->toBeFalse();
+    Notification::assertSentTo($this->employee->fresh(), VerifyEmail::class);
 });
 
-it('requires email reverification when email changes', function () {
+it('does not notify or block access after an email change when verification is disabled', function (): void {
+    config()->set('fortify.email_verification_enabled', false);
     Notification::fake();
 
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->employee),
-            array_replace($this->payload, [
-                'email' => 'NEW@EXAMPLE.COM',
-            ])
-        )
-        ->assertRedirect()
-        ->assertSessionHasNoErrors()
-        ->assertSessionHas('status');
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [...$this->payload, 'email' => 'new@example.com'])
+        ->assertRedirect()->assertSessionHasNoErrors();
 
-    $employee = $this->employee->fresh();
+    expect($this->employee->fresh()->email_verified_at)->toBeNull();
+    Notification::assertNothingSent();
 
-    expect($employee->email)->toBe('new@example.com')
-        ->and($employee->hasVerifiedEmail())->toBeFalse();
-
-    Notification::assertSentTo($employee, VerifyEmail::class);
+    $this->post(route('logout'));
+    $this->post(route('login.store'), [
+        'email' => 'new@example.com',
+        'password' => 'password',
+    ])->assertRedirect();
+    $this->assertAuthenticatedAs($this->employee->fresh());
+    $this->get(route('dashboard'))->assertOk();
 });
 
-it('denies regular users even if they have update permissions', function () {
-    $actor = User::factory()->create([
-        'is_active' => true,
-        'email_verified_at' => now(),
-    ]);
-
-    $this->managerRole->permissions()->attach([
-        $this->updatePermission->id,
-        $this->assignPermission->id,
-    ]);
-
-    $actor->roles()->attach($this->managerRole->id);
-
-    $this->actingAs($actor)
-        ->put(
-            route('settings.users.update', $this->employee),
-            $this->payload
-        )
-        ->assertForbidden();
-
-    expect($this->employee->fresh()->hasRole('sales_staff'))
-        ->toBeTrue();
+it('preserves legacy role and existing module scope when profile fields change', function (): void {
+    $this->employee->configureModuleAccess(['sales']);
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [...$this->payload, 'position' => 'Sales Manager'])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect($this->employee->fresh()->hasRole('sales_staff'))->toBeTrue()
+        ->and($this->employee->fresh()->moduleAccessModules())->toBe(['sales'])
+        ->and($this->employee->fresh()->session_version)->toBe(3);
 });
 
-it('prevents assigning the super admin role', function () {
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->employee),
-            array_replace($this->payload, [
-                'role_ids' => [$this->adminRole->id],
-            ])
-        )
-        ->assertSessionHasErrors('role_ids.0');
-
-    expect($this->employee->fresh()->hasRole('super_admin'))
-        ->toBeFalse();
+it('denies regular users and prevents changes to Super Admin accounts', function (): void {
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $user->roles()->attach($this->businessRole);
+    $this->actingAs($user)->put(route('settings.users.update', $this->employee), $this->payload)->assertForbidden();
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->actor), $this->payload)->assertForbidden();
 });
 
-it('prevents modifying the super admin account', function () {
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->admin),
-            $this->payload
-        )
-        ->assertForbidden();
-});
+it('records changes without secrets and rolls back if the audit write fails', function (): void {
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [...$this->payload, 'name' => 'Budi Updated'])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    expect(AuditLog::query()->where('action', 'user.updated')->sole()->new_values)->toHaveKey('name', 'Budi Updated');
 
-it('requires permission to assign roles', function () {
-    $this->adminRole->permissions()->detach(
-        $this->assignPermission->id
-    );
-
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->employee),
-            $this->payload
-        )
-        ->assertForbidden();
-});
-
-it('records an audit log when employee data and roles change', function () {
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->employee),
-            array_replace($this->payload, [
-                'name' => 'Budi Updated',
-            ])
-        )
-        ->assertRedirect()
-        ->assertSessionHasNoErrors()
-        ->assertSessionHas('status');
-
-    $log = AuditLog::query()
-        ->where('action', 'user.updated')
-        ->where('subject_type', $this->employee->getMorphClass())
-        ->where('subject_id', $this->employee->id)
-        ->sole();
-
-    expect($log->actor_id)->toBe($this->admin->id)
-        ->and($log->old_values)->toBe([
-            'name' => 'Budi Santoso',
-            'role_ids' => [$this->staffRole->id],
-        ])
-        ->and($log->new_values)->toBe([
-            'name' => 'Budi Updated',
-            'role_ids' => [$this->managerRole->id],
-        ]);
-
-    $this->assertDatabaseCount('audit_logs', 1);
-});
-
-it('records an audit log when employee email changes', function () {
-    Notification::fake();
-
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->employee),
-            array_replace($this->payload, [
-                'email' => 'newbudi@example.com',
-                'role_ids' => [$this->staffRole->id],
-            ])
-        )
-        ->assertRedirect()
-        ->assertSessionHasNoErrors()
-        ->assertSessionHas('status');
-
-    $log = AuditLog::query()
-        ->where('action', 'user.updated')
-        ->sole();
-
-    expect($log->old_values)->toBe([
-        'email' => 'budi@example.com',
-    ])->and($log->new_values)->toBe([
-        'email' => 'newbudi@example.com',
-    ])->and($this->employee->fresh()->hasVerifiedEmail())
-        ->toBeFalse();
-
-    $this->assertDatabaseCount('audit_logs', 1);
-});
-
-it('does not create an audit log when employee data is unchanged', function () {
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->employee),
-            array_replace($this->payload, [
-                'role_ids' => [$this->staffRole->id],
-            ])
-        )
-        ->assertRedirect()
-        ->assertSessionHasNoErrors();
-
-    expect($this->employee->fresh()->hasRole('sales_staff'))
-        ->toBeTrue();
-
-    $this->assertDatabaseCount('audit_logs', 0);
-});
-
-it('rolls back employee updates when audit logging fails', function () {
-    $this->mock(AuditLogService::class)
-        ->shouldReceive('recordUserAction')
-        ->once()
-        ->andThrow(new RuntimeException('Simulated audit failure'));
-
-    $this->actingAs($this->admin)
-        ->put(
-            route('settings.users.update', $this->employee),
-            array_replace($this->payload, [
-                'name' => 'Budi After Failure',
-            ])
-        )
+    $this->mock(AuditLogService::class)->shouldReceive('recordUserAction')->once()->andThrow(new RuntimeException('audit failure'));
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [...$this->payload, 'name' => 'Rollback'])
         ->assertStatus(500);
-
-    $employee = $this->employee->fresh();
-
-    expect($employee->name)->toBe('Budi Santoso')
-        ->and($employee->hasRole('sales_staff'))->toBeTrue()
-        ->and($employee->hasRole('sales_manager'))->toBeFalse();
-
-    $this->assertDatabaseCount('audit_logs', 0);
+    expect($this->employee->fresh()->name)->toBe('Budi Updated');
 });

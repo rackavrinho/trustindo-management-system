@@ -13,19 +13,29 @@ use Illuminate\Validation\ValidationException;
 class PaymentRequestService
 {
     public function __construct(
-        private readonly PurchaseRequestAuthorization $departmentAuthorization,
+        private readonly PaymentRequestAuthorization $authorization,
         private readonly AuditLogService $auditLogService,
         private readonly VendorInvoiceAuthorization $invoiceAuthorization,
+        private readonly PurchaseRequestAuthorization $purchaseRequestAuthorization,
     ) {}
 
     /** @param array<string, mixed> $data */
     public function createDraft(array $data, User $actor, ?Request $request = null): PaymentRequest
     {
         Gate::forUser($actor)->authorize('create', PaymentRequest::class);
-        $department = $this->departmentAuthorization->activeDepartment($actor);
-        abort_unless($department !== null, 403);
+        $departmentId = isset($data['department_id']) && $data['department_id'] !== '' ? (int) $data['department_id'] : null;
+        $department = $this->authorization->resolveDepartment($actor, $departmentId);
 
         return DB::transaction(function () use ($data, $actor, $department, $request): PaymentRequest {
+            $purchaseRequestIds = array_values(array_unique(array_map('intval', $data['purchase_request_ids'] ?? [])));
+            $purchaseRequests = $this->purchaseRequestAuthorization->visibleQuery($actor)
+                ->whereIn('status', ['draft', 'approved'])
+                ->whereIn('id', $purchaseRequestIds)->lockForUpdate()->get();
+            if (count($purchaseRequestIds) !== $purchaseRequests->count()) {
+                throw ValidationException::withMessages([
+                    'purchase_request_ids' => 'Purchase Request tidak tersedia atau tidak dapat direferensikan.',
+                ]);
+            }
             $invoiceIds = array_values(array_unique(array_map('intval', $data['vendor_invoice_ids'] ?? [])));
             $invoices = $this->invoiceAuthorization->paymentRequestSelectableQuery($actor)
                 ->whereIn('id', $invoiceIds)->lockForUpdate()->get();
@@ -61,8 +71,12 @@ class PaymentRequestService
                 'status' => 'draft',
             ]);
             $paymentRequest->vendorInvoices()->sync($invoiceIds);
+            $paymentRequest->purchaseRequests()->sync($purchaseRequestIds);
 
             $this->auditLogService->recordPaymentRequestDraftCreated($paymentRequest, $actor, $request);
+            if ($purchaseRequestIds !== []) {
+                $this->auditLogService->recordPaymentRequestPurchaseRequestsReferenced($paymentRequest, $purchaseRequestIds, $actor, $request);
+            }
             if ($invoiceIds !== []) {
                 $this->auditLogService->recordPaymentRequestInvoicesReferenced($paymentRequest, $invoiceIds, $actor, $request);
             }

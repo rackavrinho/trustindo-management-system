@@ -3,6 +3,7 @@ import { Plus, Search } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
+import { BusinessDataLifecycleAction } from '@/components/business-data-lifecycle-action';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 
@@ -20,11 +21,14 @@ type Schedule = {
     driver_name: string;
     route_description: string;
     status: 'draft';
+    canDelete: boolean;
+    canRestore: boolean;
 };
 type Props = {
     schedules: Paginated<Schedule>;
-    filters: { search: string };
+    filters: { search: string; view: 'active' | 'deleted' };
     canCreate: boolean;
+    canManageDeleted: boolean;
 };
 
 function formatScheduledAt(value: string): string {
@@ -38,13 +42,14 @@ export default function OperationalSchedulesIndex({
     schedules,
     filters,
     canCreate,
+    canManageDeleted,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
         event.preventDefault();
         router.get(
             '/operational/schedules',
-            { search: search || undefined },
+            { search: search || undefined, view: filters.view },
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
@@ -60,6 +65,30 @@ export default function OperationalSchedulesIndex({
                 title="Schedule"
                 description="Draft jadwal operasional armada. Draft belum menyatakan unit telah diberangkatkan atau pekerjaan telah selesai."
             />
+            {canManageDeleted && (
+                <div className="flex gap-2">
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'active' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/operational/schedules?view=active">
+                            Aktif
+                        </Link>
+                    </Button>
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'deleted' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/operational/schedules?view=deleted">
+                            Terhapus
+                        </Link>
+                    </Button>
+                </div>
+            )}
             <section className="panel space-y-4 p-4 sm:p-5">
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <form onSubmit={submit} className="flex min-w-0 gap-2">
@@ -114,6 +143,7 @@ export default function OperationalSchedulesIndex({
                                     <th className="p-3">Driver</th>
                                     <th className="p-3">Rute</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -123,12 +153,22 @@ export default function OperationalSchedulesIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/operational/schedules/${schedule.id}`}
-                                            >
-                                                {schedule.schedule_reference}
-                                            </Link>
+                                            {filters.view === 'active' ? (
+                                                <Link
+                                                    className="font-semibold text-primary hover:underline"
+                                                    href={`/operational/schedules/${schedule.id}`}
+                                                >
+                                                    {
+                                                        schedule.schedule_reference
+                                                    }
+                                                </Link>
+                                            ) : (
+                                                <span className="font-semibold">
+                                                    {
+                                                        schedule.schedule_reference
+                                                    }
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="p-3">
                                             {formatScheduledAt(
@@ -167,6 +207,22 @@ export default function OperationalSchedulesIndex({
                                             <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium">
                                                 Draft
                                             </span>
+                                        </td>
+                                        <td className="p-3">
+                                            {(schedule.canDelete ||
+                                                schedule.canRestore) && (
+                                                <BusinessDataLifecycleAction
+                                                    type="schedule"
+                                                    id={schedule.id}
+                                                    identifier={
+                                                        schedule.schedule_reference
+                                                    }
+                                                    deleted={
+                                                        filters.view ===
+                                                        'deleted'
+                                                    }
+                                                />
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

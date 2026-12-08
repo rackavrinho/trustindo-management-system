@@ -3,6 +3,7 @@
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use App\Http\Controllers\Settings\SystemSettingController;
+use App\Http\Middleware\RequireEmailVerificationIfEnabled;
 use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 
@@ -17,7 +18,7 @@ Route::middleware(['auth'])->group(function () {
     Route::redirect('settings/security', '/settings/profile')->name('security.edit');
 });
 
-Route::middleware(['auth', 'verified'])->group(function () {
+Route::middleware(['auth', RequireEmailVerificationIfEnabled::class])->group(function () {
     Route::inertia('settings/appearance', 'settings/appearance')
         ->name('appearance.edit');
 

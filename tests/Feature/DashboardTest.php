@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -14,6 +16,11 @@ test('authenticated users can visit the dashboard', function () {
         'email_verified_at' => now(),
     ]);
     $this->actingAs($user);
+    $role = Role::query()->create(['name' => 'Dashboard role', 'slug' => 'dashboard-test-one']);
+    $permission = Permission::query()->create(['name' => 'View department dashboard', 'slug' => 'dashboard.view_department', 'module' => 'dashboard']);
+    $role->permissions()->attach($permission);
+    $user->roles()->attach($role);
+    $user->configureModuleAccess(['dashboard']);
 
     $response = $this->get(route('dashboard'));
     $response->assertOk();
@@ -24,6 +31,11 @@ test('dashboard shares only the authenticated user fields required by the client
         'is_active' => true,
         'email_verified_at' => now(),
     ]);
+    $role = Role::query()->create(['name' => 'Dashboard role', 'slug' => 'dashboard-test-two']);
+    $permission = Permission::query()->firstOrCreate(['slug' => 'dashboard.view_department'], ['name' => 'View department dashboard', 'module' => 'dashboard']);
+    $role->permissions()->attach($permission);
+    $user->roles()->attach($role);
+    $user->configureModuleAccess(['dashboard']);
 
     $this->actingAs($user)
         ->get(route('dashboard'))
@@ -38,4 +50,31 @@ test('dashboard shares only the authenticated user fields required by the client
             ->missing('auth.user.created_by')
             ->where('auth.user.is_active', true),
         );
+});
+
+test('dashboard is always available to active business roles without a dashboard allowlist entry', function () {
+    foreach (['super_admin', 'admin', 'user'] as $slug) {
+        $user = User::factory()->create(['is_active' => true]);
+        $role = Role::query()->create(['name' => ucfirst($slug), 'slug' => $slug]);
+        $user->roles()->attach($role->id);
+        $user->forceFill(['module_access_configured' => true])->save();
+
+        $this->actingAs($user)->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('auth.canViewDashboard', true));
+    }
+});
+
+test('dashboard opens without business access while its business data remains empty', function () {
+    $user = User::factory()->create(['is_active' => true]);
+    $role = Role::query()->create(['name' => 'No business access', 'slug' => 'no_business_access']);
+    $user->roles()->attach($role->id);
+    $user->configureModuleAccess([]);
+
+    $this->actingAs($user)->get(route('dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('summary', [])
+            ->where('activities', [])
+            ->where('departments', []));
 });

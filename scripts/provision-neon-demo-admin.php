@@ -21,89 +21,6 @@ if (PHP_SAPI !== 'cli' || ! extension_loaded('pdo_pgsql')) {
     $abort('Run with PHP CLI and pdo_pgsql enabled.');
 }
 
-// Fail closed if public registration or Fortify 2FA configuration has drifted.
-$fortifyPath = $root.'/config/fortify.php';
-$fortifySource = file_get_contents($fortifyPath);
-if ($fortifySource === false
-    || ! preg_match('/^[ \t]*Features::twoFactorAuthentication\(/m', $fortifySource)
-    || preg_match('/^[ \t]*Features::registration\(/m', $fortifySource)) {
-    $abort('Fortify 2FA or public-registration policy differs from the reviewed configuration.');
-}
-
-$rbacSource = file_get_contents($root.'/database/seeders/RbacSeeder.php');
-if ($rbacSource === false
-    || ! preg_match('/\$permissions\s*=\s*\[(.*?)\n\s{12}\];/s', $rbacSource, $permissionBlock)
-    || ! preg_match('/in_array\(\$data\[\'module\'\],\s*\[(.*?)\],\s*true\)/s', $rbacSource, $excludedBlock)) {
-    $abort('Could not parse the reviewed RbacSeeder rule set.');
-}
-$permissionRows = [];
-preg_match_all("/\[\s*'name'\s*=>\s*'([^']*)',\s*'slug'\s*=>\s*'([^']+)',\s*'module'\s*=>\s*'([^']+)',\s*'description'\s*=>\s*'[^']*',\s*\]/s", $permissionBlock[1], $permissionMatches, PREG_SET_ORDER);
-foreach ($permissionMatches as $permissionMatch) {
-    $permissionRows[$permissionMatch[2]] = $permissionMatch[3];
-}
-if (count($permissionRows) < 1) {
-    $abort('No permission definitions were found in RbacSeeder.');
-}
-if (count($permissionMatches) !== 53 || count($permissionRows) !== 53) {
-    $abort('Expected exactly 53 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
-}
-$excludedModules = [];
-preg_match_all("/'([^']+)'/", $excludedBlock[1], $excludedMatches);
-$excludedModules = $excludedMatches[1];
-$explicitGrantSlugs = [];
-foreach (['superAdminSalesPermissionSlugs', 'superAdminAccountingPermissionSlugs', 'superAdminPurchasingPermissionSlugs', 'superAdminOperationalPermissionSlugs'] as $grantList) {
-    if (! preg_match('/\$'.preg_quote($grantList, '/').'\s*=\s*\[(.*?)\n\s{12}\];/s', $rbacSource, $grantBlock)) {
-        $abort('Could not parse an explicit Super Admin permission list.');
-    }
-    preg_match_all("/'([^']+)'/", $grantBlock[1], $grantMatches);
-    $explicitGrantSlugs = [...$explicitGrantSlugs, ...$grantMatches[1]];
-}
-$expectedPermissionSlugs = [];
-foreach ($permissionRows as $slug => $module) {
-    if (! in_array($module, $excludedModules, true) || in_array($slug, $explicitGrantSlugs, true)) {
-        $expectedPermissionSlugs[] = $slug;
-    }
-}
-if (array_diff($explicitGrantSlugs, array_keys($permissionRows)) !== []) {
-    $abort('RbacSeeder references a Super Admin grant without a permission definition.');
-}
-if (count(array_unique($explicitGrantSlugs)) !== count($explicitGrantSlugs) || count($expectedPermissionSlugs) !== 52) {
-    $abort('Expected exactly 52 unique default Super Admin grants; audit the seeder before provisioning.');
-}
-
-// This repository has no config/hashing.php, so Laravel HashManager defaults to bcrypt.
-// Refuse to proceed if a deployment-specific hashing config is introduced without review.
-if (is_file($root.'/config/hashing.php')) {
-    $abort('A hashing config now exists; re-audit the provisioning hash policy before continuing.');
-}
-
-$prompt = static function (string $label): string {
-    fwrite(STDOUT, $label);
-    $value = fgets(STDIN);
-
-    return $value === false ? '' : trim($value);
-};
-
-$secret = static function (string $label) use ($abort): string {
-    if (PHP_OS_FAMILY !== 'Windows' && (! function_exists('shell_exec') || ! stream_isatty(STDIN))) {
-        $abort('A real interactive terminal is required to read passwords without echo.');
-    }
-    fwrite(STDOUT, $label);
-    if (PHP_OS_FAMILY !== 'Windows') {
-        $sttyOutput = shell_exec('stty -echo 2>&1');
-        if ($sttyOutput !== null && trim($sttyOutput) !== '') {
-            $abort('Could not disable terminal echo for password input.');
-        }
-    }
-    $value = fgets(STDIN);
-    if (PHP_OS_FAMILY !== 'Windows') {
-        shell_exec('stty echo');
-        fwrite(STDOUT, "\n");
-    }
-
-    return $value === false ? '' : rtrim($value, "\r\n");
-};
-
 $makePdoArgs = static function (string $host, int $port, string $database, string $username, string $dbPassword): array {
     return [
         'dsn' => "pgsql:host={$host};port={$port};dbname={$database};sslmode=verify-full",
@@ -142,6 +59,142 @@ if (($argv[1] ?? null) === '--self-test-credential-isolation') {
     fwrite(STDOUT, "Credential isolation self-test PASS (mock values only; no database connection).\n");
     exit(0);
 }
+
+// Fail closed if public registration or Fortify 2FA configuration has drifted.
+$fortifyPath = $root.'/config/fortify.php';
+$fortifySource = file_get_contents($fortifyPath);
+if ($fortifySource === false
+    || ! preg_match('/^[ \t]*Features::twoFactorAuthentication\(/m', $fortifySource)
+    || preg_match('/^[ \t]*Features::registration\(/m', $fortifySource)) {
+    $abort('Fortify 2FA or public-registration policy differs from the reviewed configuration.');
+}
+
+$rbacSource = file_get_contents($root.'/database/seeders/RbacSeeder.php');
+if ($rbacSource === false
+    || ! preg_match('/\$permissions\s*=\s*\[(.*?)\n\s{12}\];/s', $rbacSource, $permissionBlock)
+    || ! preg_match('/in_array\(\$data\[\'module\'\],\s*\[(.*?)\],\s*true\)/s', $rbacSource, $excludedBlock)) {
+    $abort('Could not parse the reviewed RbacSeeder rule set.');
+}
+$permissionRows = [];
+preg_match_all("/\[\s*'name'\s*=>\s*'([^']*)',\s*'slug'\s*=>\s*'([^']+)',\s*'module'\s*=>\s*'([^']+)',\s*'description'\s*=>\s*'[^']*',\s*\]/s", $permissionBlock[1], $permissionMatches, PREG_SET_ORDER);
+foreach ($permissionMatches as $permissionMatch) {
+    $permissionRows[$permissionMatch[2]] = $permissionMatch[3];
+}
+if (count($permissionRows) < 1) {
+    $abort('No permission definitions were found in RbacSeeder.');
+}
+if (count($permissionMatches) !== 109 || count($permissionRows) !== 109) {
+    $abort('Expected exactly 109 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
+}
+$departmentAssignmentPermissions = [
+    'vendor_purchase_orders.assign_department' => 'vendor_purchase_orders',
+    'goods_receipts.assign_department' => 'goods_receipts',
+    'vendor_quotations.assign_department' => 'vendor_quotations',
+    'purchase_requests.assign_department' => 'purchase_requests',
+    'payment_requests.assign_department' => 'payment_requests',
+];
+foreach ($departmentAssignmentPermissions as $slug => $module) {
+    if (($permissionRows[$slug] ?? null) !== $module) {
+        $abort('A required department-assignment permission is missing or has changed module.');
+    }
+}
+$purchaseRequestWorkflowPermissions = [
+    'purchase_requests.submit',
+    'purchase_requests.review',
+    'purchase_requests.approve',
+    'purchase_requests.reject',
+];
+foreach ($purchaseRequestWorkflowPermissions as $slug) {
+    if (($permissionRows[$slug] ?? null) !== 'purchase_requests') {
+        $abort('A required Purchase Request workflow permission is missing or has changed module.');
+    }
+}
+$moduleAccessSource = file_get_contents($root.'/config/module_access.php');
+if ($moduleAccessSource === false) {
+    $abort('Could not read the permission-to-module configuration.');
+}
+foreach ($departmentAssignmentPermissions as $slug => $module) {
+    $expectedAccessModule = in_array($module, ['purchase_requests', 'payment_requests'], true) ? 'accounting' : 'purchasing';
+    if (! preg_match("/'".preg_quote($slug, '/')."'\\s*=>\\s*'".preg_quote($expectedAccessModule, '/')."'/", $moduleAccessSource)) {
+        $abort('A department-assignment permission is not mapped to its owning module.');
+    }
+}
+foreach ($purchaseRequestWorkflowPermissions as $slug) {
+    if (! preg_match("/'".preg_quote($slug, '/')."'\\s*=>\\s*'accounting'/", $moduleAccessSource)) {
+        $abort('A Purchase Request workflow permission is not mapped to Accounting.');
+    }
+}
+$excludedModules = [];
+preg_match_all("/'([^']+)'/", $excludedBlock[1], $excludedMatches);
+$excludedModules = $excludedMatches[1];
+$explicitGrantSlugs = [];
+foreach (['superAdminSalesPermissionSlugs', 'superAdminAccountingPermissionSlugs', 'superAdminPurchasingPermissionSlugs', 'superAdminOperationalPermissionSlugs', 'superAdminHrgaPermissionSlugs'] as $grantList) {
+    if (! preg_match('/\$'.preg_quote($grantList, '/').'\s*=\s*\[(.*?)\n\s{12}\];/s', $rbacSource, $grantBlock)) {
+        $abort('Could not parse an explicit Super Admin permission list.');
+    }
+    preg_match_all("/'([^']+)'/", $grantBlock[1], $grantMatches);
+    $explicitGrantSlugs = [...$explicitGrantSlugs, ...$grantMatches[1]];
+}
+$expectedPermissionSlugs = [];
+foreach ($permissionRows as $slug => $module) {
+    if (! in_array($module, $excludedModules, true) || in_array($slug, $explicitGrantSlugs, true)) {
+        $expectedPermissionSlugs[] = $slug;
+    }
+}
+if (array_diff($explicitGrantSlugs, array_keys($permissionRows)) !== []) {
+    $abort('RbacSeeder references a Super Admin grant without a permission definition.');
+}
+if (array_intersect($purchaseRequestWorkflowPermissions, $explicitGrantSlugs) !== []) {
+    $abort('Purchase Request workflow permissions must not be granted automatically.');
+}
+if (array_intersect(array_keys($departmentAssignmentPermissions), $explicitGrantSlugs) !== []) {
+    $abort('Department-assignment permissions must remain explicitly granted, not default-granted.');
+}
+foreach ($explicitGrantSlugs as $slug) {
+    if (preg_match('/^(qms\\.|internal_audits\\.|problem_records\\.|medical_records\\.)/', $slug)) {
+        $abort('QMS and Medical permissions must not be added to automatic Super Admin grants.');
+    }
+}
+$requiredExcludedModules = ['vendor_purchase_orders', 'goods_receipts', 'hr_ga', 'qms'];
+if (array_diff($requiredExcludedModules, $excludedModules) !== []) {
+    $abort('A restricted module is no longer excluded from broad automatic Super Admin grants.');
+}
+if (count(array_unique($explicitGrantSlugs)) !== count($explicitGrantSlugs) || count($expectedPermissionSlugs) !== 85) {
+    $abort('Expected exactly 85 unique default Super Admin grants; audit the seeder before provisioning.');
+}
+
+// This repository has no config/hashing.php, so Laravel HashManager defaults to bcrypt.
+// Refuse to proceed if a deployment-specific hashing config is introduced without review.
+if (is_file($root.'/config/hashing.php')) {
+    $abort('A hashing config now exists; re-audit the provisioning hash policy before continuing.');
+}
+
+$prompt = static function (string $label): string {
+    fwrite(STDOUT, $label);
+    $value = fgets(STDIN);
+
+    return $value === false ? '' : trim($value);
+};
+
+$secret = static function (string $label) use ($abort): string {
+    if (PHP_OS_FAMILY !== 'Windows' && (! function_exists('shell_exec') || ! stream_isatty(STDIN))) {
+        $abort('A real interactive terminal is required to read passwords without echo.');
+    }
+    fwrite(STDOUT, $label);
+    if (PHP_OS_FAMILY !== 'Windows') {
+        $sttyOutput = shell_exec('stty -echo 2>&1');
+        if ($sttyOutput !== null && trim($sttyOutput) !== '') {
+            $abort('Could not disable terminal echo for password input.');
+        }
+    }
+    $value = fgets(STDIN);
+    if (PHP_OS_FAMILY !== 'Windows') {
+        shell_exec('stty echo');
+        fwrite(STDOUT, "\n");
+    }
+
+    return $value === false ? '' : rtrim($value, "\r\n");
+};
 
 $host = strtolower($prompt('Neon PRODUCTION direct hostname (without port): '));
 if ($host === '' || str_contains($host, '://') || str_contains($host, '/') || str_contains($host, '@') || str_contains($host, ':')) {

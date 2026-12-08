@@ -16,7 +16,9 @@ type CustomerPurchaseOrder = {
     po_date: string;
     customer_name: string;
 };
+type Department = { id: number; name: string; code: string };
 type FormData = {
+    department_id: string;
     description: string;
     items: Item[];
     customer_purchase_order_ids: number[];
@@ -30,16 +32,26 @@ const newItem = (): Item => ({
 
 export default function PurchaseRequestCreate({
     customerPurchaseOrders,
+    departmentAssignmentRequired,
+    departments,
 }: {
     customerPurchaseOrders: CustomerPurchaseOrder[];
+    departmentAssignmentRequired: boolean;
+    departments: Department[];
 }) {
     const form = useForm<FormData>({
+        department_id: '',
         description: '',
         items: [newItem()],
         customer_purchase_order_ids: [],
     });
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        form.transform((data) => {
+            if (departmentAssignmentRequired) return data;
+            const { department_id: _departmentId, ...payload } = data;
+            return payload;
+        });
         form.post('/accounting/purchase-requests', { preserveScroll: true });
     };
     const updateItem = (index: number, field: keyof Item, value: string) =>
@@ -68,6 +80,36 @@ export default function PurchaseRequestCreate({
             </div>
             <form onSubmit={submit} className="panel max-w-5xl space-y-5 p-5">
                 <Errors errors={form.errors} />
+                {departmentAssignmentRequired && (
+                    <Field
+                        label="Department Accounting *"
+                        error={form.errors.department_id}
+                    >
+                        <select
+                            required
+                            className="field w-full"
+                            value={form.data.department_id}
+                            onChange={(event) =>
+                                form.setData(
+                                    'department_id',
+                                    event.target.value,
+                                )
+                            }
+                        >
+                            <option value="">
+                                Pilih Department Accounting
+                            </option>
+                            {departments.map((department) => (
+                                <option
+                                    key={department.id}
+                                    value={department.id}
+                                >
+                                    {department.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                )}
                 <Field
                     label="Deskripsi kebutuhan"
                     error={form.errors.description}

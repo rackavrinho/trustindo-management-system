@@ -4,17 +4,26 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\BankMovementReference;
+use App\Models\CompanyAsset;
 use App\Models\CompanyBankAccount;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
+use App\Models\Employee;
+use App\Models\EmployeeAttendanceRecord;
+use App\Models\EmployeeLeaveRecord;
+use App\Models\EmployeeTrainingRecord;
 use App\Models\FleetUnit;
+use App\Models\InternalAudit;
+use App\Models\MedicalAdministrationRecord;
 use App\Models\OperationalReconciliation;
 use App\Models\OperationalSchedule;
 use App\Models\PaymentRequest;
+use App\Models\ProblemRecord;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
+use App\Models\Role;
 use App\Models\ServiceCompletionRecord;
 use App\Models\Supplier;
 use App\Models\SystemSetting;
@@ -33,6 +42,170 @@ use InvalidArgumentException;
 
 class AuditLogService
 {
+    /** @param list<string> $changedFields */
+    public function recordProblemRecordAction(
+        ProblemRecord $subject,
+        User $actor,
+        string $action,
+        array $changedFields = [],
+        ?Request $request = null,
+        ?string $oldStatus = null,
+        ?string $newStatus = null,
+    ): AuditLog {
+        if (! $subject->exists || ! in_array($action, ['created', 'updated', 'status_changed'], true)) {
+            throw new InvalidArgumentException('Unsupported action or unsaved Problem Record subject.');
+        }
+
+        $oldValues = [];
+        $newValues = ['problem_record_id' => $subject->getKey()];
+        if ($action === 'status_changed') {
+            if ($oldStatus === null || $newStatus === null) {
+                throw new InvalidArgumentException('Status audit requires previous and current status.');
+            }
+            $oldValues = ['status' => $oldStatus];
+            $newValues['status'] = $newStatus;
+        } else {
+            $newValues['changed_fields'] = array_values(array_unique($changedFields));
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'problem_record.'.$action,
+            'old_values' => $oldValues,
+            'new_values' => $newValues,
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** @param list<string> $changedFields */
+    public function recordInternalAuditAction(
+        InternalAudit $subject,
+        User $actor,
+        string $action,
+        array $changedFields = [],
+        ?Request $request = null,
+        ?string $oldStatus = null,
+        ?string $newStatus = null,
+    ): AuditLog {
+        if (! $subject->exists || ! in_array($action, ['created', 'updated', 'status_changed'], true)) {
+            throw new InvalidArgumentException('Unsupported action or unsaved Internal Audit subject.');
+        }
+
+        $oldValues = [];
+        $newValues = ['internal_audit_id' => $subject->getKey()];
+        if ($action === 'status_changed') {
+            if ($oldStatus === null || $newStatus === null) {
+                throw new InvalidArgumentException('Status audit requires previous and current status.');
+            }
+            $oldValues = ['status' => $oldStatus];
+            $newValues['status'] = $newStatus;
+        } else {
+            $newValues['changed_fields'] = array_values(array_unique($changedFields));
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'internal_audit.'.$action,
+            'old_values' => $oldValues,
+            'new_values' => $newValues,
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $oldValues
+     * @param  array<string, mixed>  $newValues
+     */
+    public function recordCompanyAssetAction(CompanyAsset $subject, User $actor, string $action, array $oldValues = [], array $newValues = [], ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists || ! in_array($action, ['created', 'updated', 'assigned', 'deactivated', 'reactivated'], true)) {
+            throw new InvalidArgumentException('Unsupported action or unsaved Company Asset audit subject.');
+        }
+
+        $fields = ['asset_number', 'name', 'asset_type', 'department_id', 'custodian_employee_id', 'location', 'status'];
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'company_asset.'.$action,
+            'old_values' => Arr::only($oldValues, $fields),
+            'new_values' => ['company_asset_id' => $subject->getKey(), ...Arr::only($newValues, $fields)],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** @param list<string> $changedFields Record only safe field names; notes and leave-type values are omitted. */
+    public function recordAttendanceAction(EmployeeAttendanceRecord $subject, User $actor, string $action, array $changedFields = [], ?Request $request = null): AuditLog
+    {
+        return $this->recordHrgaEntry($subject, $actor, 'attendance.'.$action, $changedFields, $request);
+    }
+
+    /** @param list<string> $changedFields Record only safe field names; notes and leave-type values are omitted. */
+    public function recordLeaveAction(EmployeeLeaveRecord $subject, User $actor, string $action, array $changedFields = [], ?Request $request = null): AuditLog
+    {
+        return $this->recordHrgaEntry($subject, $actor, 'leave.'.$action, $changedFields, $request);
+    }
+
+    /** @param list<string> $changedFields */
+    public function recordTrainingAction(EmployeeTrainingRecord $subject, User $actor, string $action, array $changedFields = [], ?Request $request = null): AuditLog
+    {
+        return $this->recordHrgaEntry($subject, $actor, 'employee_training.'.$action, $changedFields, $request);
+    }
+
+    /** @param list<string> $changedFields; only field names are stored, never medical values. */
+    public function recordMedicalAction(MedicalAdministrationRecord $subject, User $actor, string $action, array $changedFields = [], ?Request $request = null): AuditLog
+    {
+        return $this->recordHrgaEntry($subject, $actor, 'medical_record.'.$action, $changedFields, $request);
+    }
+
+    /** @param list<string> $changedFields */
+    private function recordHrgaEntry(EmployeeAttendanceRecord|EmployeeLeaveRecord|EmployeeTrainingRecord|MedicalAdministrationRecord $subject, User $actor, string $action, array $changedFields, ?Request $request): AuditLog
+    {
+        if (! $subject->exists) {
+            throw new InvalidArgumentException('Audit subject must be saved first.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => $action,
+            'new_values' => ['record_id' => $subject->getKey(), 'changed_fields' => array_values(array_unique($changedFields))],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $oldValues
+     * @param  array<string, mixed>  $newValues
+     */
+    public function recordEmployeeAction(Employee $subject, User $actor, string $action, array $oldValues = [], array $newValues = [], ?Request $request = null): AuditLog
+    {
+        if (! in_array($action, ['created', 'updated', 'deactivated', 'reactivated'], true) || ! $subject->exists) {
+            throw new InvalidArgumentException('Unsupported or unsaved Employee audit subject.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'employee.'.$action,
+            'old_values' => Arr::only($oldValues, ['employee_number', 'name', 'department_id', 'position_id', 'employment_status', 'join_date']),
+            'new_values' => ['employee_id' => $subject->getKey(), ...Arr::only($newValues, ['employee_number', 'name', 'department_id', 'position_id', 'employment_status', 'join_date'])],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
     /** @param list<int> $deliveryNoteIds */
     public function recordOperationalReconciliationCreated(OperationalReconciliation $subject, User $actor, array $deliveryNoteIds, ?Request $request = null): AuditLog
     {
@@ -56,17 +229,54 @@ class AuditLogService
         'user.updated',
         'user.deactivated',
         'user.reactivated',
+        'user.password_reset_by_admin',
+        'user.soft_deleted',
+        'user.restored',
     ];
 
     private const USER_AUDIT_FIELDS = [
         'name',
         'email',
         'position_id',
+        'position_title',
         'role_ids',
         'module_access_configured',
         'module_access',
+        'department_access',
         'is_active',
+        'sessions_invalidated',
+        'password_reset_tokens_invalidated',
     ];
+
+    /**
+     * Record a role permission change using permission identifiers only.
+     *
+     * @param  list<string>  $added
+     * @param  list<string>  $removed
+     */
+    public function recordRolePermissionChange(Role $role, User $actor, array $added, array $removed, int $affectedUsers, ?Request $request = null): AuditLog
+    {
+        if (! $role->exists || ! in_array($role->slug, array_keys(config('rbac.business_roles', [])), true)) {
+            throw new InvalidArgumentException('Role permission audit requires a saved business role.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $role->getMorphClass(),
+            'subject_id' => $role->getKey(),
+            'action' => 'role.permissions_updated',
+            'old_values' => ['permissions_removed' => $removed],
+            'new_values' => [
+                'role_slug' => $role->slug,
+                'permissions_added' => $added,
+                'permissions_removed' => $removed,
+                'affected_users' => $affectedUsers,
+                'permission_version' => $role->permission_version,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
 
     /** Record creation of a Supplier/Vendor without storing contact details in audit values. */
     public function recordSupplierCreated(Supplier $subject, User $actor, ?Request $request = null): AuditLog
@@ -159,6 +369,30 @@ class AuditLogService
             'user_agent' => $userAgent !== null
                 ? Str::limit($userAgent, 500, '')
                 : null,
+        ]);
+    }
+
+    /** Record only non-secret outcome metadata for an administrative reset. */
+    public function recordAdministrativePasswordReset(User $subject, User $actor, ?Request $request = null): AuditLog
+    {
+        if (! $subject->exists || ! $actor->exists) {
+            throw new InvalidArgumentException('Password reset audit requires saved users.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'user.password_reset_by_admin',
+            'old_values' => null,
+            'new_values' => [
+                'result' => 'success',
+                'sessions_invalidated' => true,
+                'password_reset_tokens_invalidated' => true,
+                'initial_password_change_required' => true,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);
     }
 
@@ -354,6 +588,38 @@ class AuditLogService
         ]);
     }
 
+    public function recordQuotationDepartmentAssigned(
+        Quotation $subject,
+        User $actor,
+        int $departmentId,
+        string $evidenceReference,
+        string $reason,
+        string $evidenceType = 'source_calculation',
+        ?string $ipAddress = null,
+        ?string $userAgent = null,
+    ): AuditLog {
+        if (! $subject->exists || $subject->department_id !== $departmentId) {
+            throw new InvalidArgumentException('Department assignment audit requires a persisted Quotation assignment.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'quotation.department_assigned',
+            'old_values' => ['department_id' => null],
+            'new_values' => [
+                'quotation_uuid' => $subject->quotation_uuid,
+                'department_id' => $departmentId,
+                'evidence_reference' => Str::limit($evidenceReference, 200, ''),
+                'evidence_type' => $evidenceType,
+                'reason' => Str::limit($reason, 1000, ''),
+            ],
+            'ip_address' => $ipAddress,
+            'user_agent' => $userAgent !== null ? Str::limit($userAgent, 500, '') : null,
+        ]);
+    }
+
     /** Record the draft-to-released transition using only required identifiers and state. */
     public function recordQuotationReleased(Quotation $subject, User $actor, string $previousStatus, ?Request $request = null): AuditLog
     {
@@ -516,6 +782,38 @@ class AuditLogService
         ]);
     }
 
+    /** Record a Purchase Request state transition without including its rejection reason. */
+    public function recordPurchaseRequestWorkflowTransition(
+        PurchaseRequest $subject,
+        string $action,
+        string $oldStatus,
+        string $newStatus,
+        User $actor,
+        ?Request $request = null,
+    ): AuditLog {
+        if (! $subject->exists || ! in_array($action, [
+            'purchase_request.submitted',
+            'purchase_request.approved',
+            'purchase_request.rejected',
+        ], true)) {
+            throw new InvalidArgumentException('Invalid Purchase Request workflow audit event.');
+        }
+
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => $action,
+            'old_values' => ['status' => $oldStatus],
+            'new_values' => [
+                'status' => $newStatus,
+                'department_id' => $subject->department_id,
+            ],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
     /** Record a Payment Request draft without storing its financial or recipient details in the audit payload. */
     public function recordPaymentRequestDraftCreated(PaymentRequest $subject, User $actor, ?Request $request = null): AuditLog
     {
@@ -587,6 +885,20 @@ class AuditLogService
             'subject_id' => $subject->getKey(),
             'action' => 'payment_request.vendor_invoices_referenced',
             'new_values' => ['vendor_invoice_ids' => $vendorInvoiceIds],
+            'ip_address' => $request?->ip(),
+            'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
+        ]);
+    }
+
+    /** @param list<int> $purchaseRequestIds */
+    public function recordPaymentRequestPurchaseRequestsReferenced(PaymentRequest $subject, array $purchaseRequestIds, User $actor, ?Request $request = null): AuditLog
+    {
+        return AuditLog::create([
+            'actor_id' => $actor->getKey(),
+            'subject_type' => $subject->getMorphClass(),
+            'subject_id' => $subject->getKey(),
+            'action' => 'payment_request.purchase_requests_referenced',
+            'new_values' => ['purchase_request_ids' => $purchaseRequestIds],
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,
         ]);
@@ -702,6 +1014,7 @@ class AuditLogService
                 'receipt_uuid' => $subject->receipt_uuid,
                 'vendor_purchase_order_id' => $subject->vendor_purchase_order_id,
                 'purchase_order_uuid' => $subject->purchase_order_uuid_snapshot,
+                'department_id' => $subject->department_id,
                 'item_count' => $itemCount,
                 'status' => $subject->status,
             ],

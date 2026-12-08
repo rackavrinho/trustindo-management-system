@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Builder;
 class PurchasingVendorInvoiceAuthorization
 {
     public function __construct(
-        private readonly PurchaseRequestAuthorization $departmentAuthorization,
         private readonly VendorInvoiceAuthorization $invoiceAuthorization,
     ) {}
 
@@ -28,7 +27,7 @@ class PurchasingVendorInvoiceAuthorization
         }
 
         return ($user->hasPermission('purchasing.vendor_invoices.view') || $user->hasPermission('purchasing.vendor_invoices.create'))
-            && $this->departmentAuthorization->activeDepartment($user)?->code === 'PURCHASING';
+            && $user->hasDepartmentAccess('PURCHASING');
     }
 
     /** @return Builder<VendorInvoice> */
@@ -41,7 +40,7 @@ class PurchasingVendorInvoiceAuthorization
         if ($user->hasRole('super_admin')) {
             return $this->invoiceAuthorization->visibleQuery($user);
         }
-        if ($this->departmentAuthorization->activeDepartment($user)?->code === 'PURCHASING') {
+        if ($user->hasDepartmentAccess('PURCHASING')) {
             return VendorInvoice::query()->where('requester_id', $user->getKey());
         }
 

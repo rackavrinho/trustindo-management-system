@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Trading;
 
 use App\Models\TradingCalculation;
+use App\Services\QuotationDepartmentOwnership;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,7 +17,16 @@ class StoreTradingCalculationRequest extends FormRequest
     /** @return array<string, array<int, mixed>> */
     public function rules(): array
     {
+        $ownership = app(QuotationDepartmentOwnership::class);
+        $recalculating = $this->route('tradingCalculation') !== null;
+        $departmentRules = ! $ownership->enabled()
+            ? ['nullable']
+            : ($this->user()?->hasRole('admin') || $this->user()?->hasRole('super_admin')
+                ? [...($recalculating ? ['sometimes'] : ['required']), 'integer', Rule::exists('departments', 'id')->where(fn ($query) => $query->where('is_active', true)->where('code', 'SALES'))]
+                : ['prohibited']);
+
         return [
+            'department_id' => $departmentRules,
             'customer_id' => ['nullable', 'integer', Rule::exists('customers', 'id')],
             'transaction_name' => ['required', 'string', 'max:200'],
             'currency' => ['sometimes', Rule::in(['IDR'])],

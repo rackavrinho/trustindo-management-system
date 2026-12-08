@@ -46,6 +46,17 @@ it('allows only the planned Operational migrations and rejects any other pending
         operationalMigrationFiles(),
         [],
     ))->toThrow(RuntimeException::class, 'Unexpected migration(s) are pending');
+
+    $referenceMigration = '2026_12_05_130000_create_payment_request_purchase_request_pivot';
+    $available = [...operationalMigrationFiles(), $referenceMigration];
+    expect(NeonOperationalMigrationPlan::pending(
+        $available,
+        ['2026_11_13_150000_create_suppliers_table', $referenceMigration],
+    ))->toBe(NeonOperationalMigrationPlan::MIGRATIONS);
+    expect(fn () => NeonOperationalMigrationPlan::pending(
+        $available,
+        ['2026_11_13_150000_create_suppliers_table'],
+    ))->toThrow(RuntimeException::class, 'Unexpected migration(s) are pending');
 });
 
 it('rejects migration history and table states that could indicate partial manual changes', function () {
@@ -102,7 +113,7 @@ it('rejects migration history and table states that could indicate partial manua
     );
 });
 
-it('keeps Operational migration files aligned with the audited SHA-256 manifest', function () {
+it('keeps the audited Operational allowlist unchanged and marks the local lifecycle migration as excluded', function () {
     $root = dirname(__DIR__, 2);
     $manifest = file($root.'/scripts/neon-demo-migrations.sha256', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
     $hashes = [];
@@ -115,6 +126,17 @@ it('keeps Operational migration files aligned with the audited SHA-256 manifest'
         $filename = $migration.'.php';
         expect($hashes[$filename] ?? null)->toBe(hash_file('sha256', $root.'/database/migrations/'.$filename));
     }
+
+    $sourceFiles = array_map('basename', glob($root.'/database/migrations/*.php') ?: []);
+    $unapprovedLocalMigrations = array_values(array_diff($sourceFiles, array_keys($hashes)));
+    sort($unapprovedLocalMigrations, SORT_STRING);
+    expect($unapprovedLocalMigrations)->toBe([
+        '2026_12_08_090000_add_business_draft_soft_deletes.php',
+        '2026_12_08_100000_add_purchasing_draft_soft_deletes.php',
+        '2026_12_09_090000_add_quotation_department_ownership.php',
+        '2026_12_09_100000_add_calculation_department_ownership.php',
+        '2026_12_10_090000_add_controlled_business_record_soft_deletes.php',
+    ]);
 });
 
 it('adds only the operational permissions and grants while preserving existing rows and accounts', function () {
@@ -170,4 +192,55 @@ it('fails closed if the provisioner definitions drift from RbacSeeder', function
         'operational_reconciliations.create',
         'customer_invoices.operational_reconciliation_reference',
     ]);
+});
+
+it('keeps department-assignment permissions mapped but outside automatic grants and the Operational allowlist', function () {
+    $root = dirname(__DIR__, 2);
+    $seeder = file_get_contents($root.'/database/seeders/RbacSeeder.php');
+    $moduleAccess = file_get_contents($root.'/config/module_access.php');
+    expect($seeder)->toBeString()->and($moduleAccess)->toBeString();
+
+    preg_match('/\$permissions\s*=\s*\[(.*?)\n\s{12}\];/s', $seeder, $permissionBlock);
+    preg_match_all("/\[\s*'name'\s*=>\s*'[^']*',\s*'slug'\s*=>\s*'([^']+)',\s*'module'\s*=>\s*'([^']+)'/s", $permissionBlock[1] ?? '', $permissionMatches, PREG_SET_ORDER);
+    $permissionModules = [];
+    foreach ($permissionMatches as $permissionMatch) {
+        $permissionModules[$permissionMatch[1]] = $permissionMatch[2];
+    }
+
+    preg_match('/in_array\(\$data\[\'module\'\],\s*\[(.*?)\],\s*true\)/s', $seeder, $excludedBlock);
+    preg_match_all("/'([^']+)'/", $excludedBlock[1] ?? '', $excludedMatches);
+    preg_match_all('/\$superAdmin\w+PermissionSlugs\s*=\s*\[(.*?)\n\s{12}\];/s', $seeder, $grantBlocks);
+    $automaticGrantSlugs = [];
+    foreach ($grantBlocks[1] as $grantBlock) {
+        preg_match_all("/'([^']+)'/", $grantBlock, $grantMatches);
+        $automaticGrantSlugs = [...$automaticGrantSlugs, ...$grantMatches[1]];
+    }
+
+    $assignmentModules = [
+        'vendor_purchase_orders.assign_department' => ['vendor_purchase_orders', 'purchasing'],
+        'goods_receipts.assign_department' => ['goods_receipts', 'purchasing'],
+        'vendor_quotations.assign_department' => ['vendor_quotations', 'purchasing'],
+        'purchase_requests.assign_department' => ['purchase_requests', 'accounting'],
+        'payment_requests.assign_department' => ['payment_requests', 'accounting'],
+    ];
+    foreach ($assignmentModules as $slug => [$module, $accessModule]) {
+        expect($permissionModules[$slug] ?? null)->toBe($module)
+            ->and(preg_match("/'".preg_quote($slug, '/')."'\s*=>\s*'".preg_quote($accessModule, '/')."'/", $moduleAccess))->toBe(1)
+            ->and(in_array($module, $excludedMatches[1], true))->toBeTrue()
+            ->and(in_array($slug, $automaticGrantSlugs, true))->toBeFalse()
+            ->and(in_array($slug, array_column(OperationalRbacProvisioner::PERMISSIONS, 'slug'), true))->toBeFalse();
+    }
+
+    foreach (['purchase_requests.submit', 'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject'] as $slug) {
+        expect($permissionModules[$slug] ?? null)->toBe('purchase_requests')
+            ->and(preg_match("/'".preg_quote($slug, '/')."'\\s*=>\\s*'accounting'/", $moduleAccess))->toBe(1)
+            ->and(in_array('purchase_requests', $excludedMatches[1], true))->toBeTrue()
+            ->and(in_array($slug, $automaticGrantSlugs, true))->toBeFalse()
+            ->and(in_array($slug, array_column(OperationalRbacProvisioner::PERMISSIONS, 'slug'), true))->toBeFalse();
+    }
+
+    expect(array_diff(['hr_ga', 'qms'], $excludedMatches[1]))
+        ->toBe([])
+        ->and(array_filter($automaticGrantSlugs, fn (string $slug): bool => preg_match('/^(qms\.|internal_audits\.|problem_records\.|medical_records\.)/', $slug) === 1))
+        ->toBe([]);
 });

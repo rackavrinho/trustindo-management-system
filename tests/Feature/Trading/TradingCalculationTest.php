@@ -25,9 +25,9 @@ function tradingAdmin(): User
     return $user;
 }
 
-function tradingInput(array $overrides = []): array
+function tradingInput(array $overrides = [], ?User $actor = null): array
 {
-    return array_replace_recursive([
+    $input = [
         'transaction_name' => 'Pengadaan bahan kantor',
         'items' => [
             ['name' => 'Kertas A4', 'description' => '80 gsm', 'quantity' => '2', 'unit' => 'rim', 'capital_price' => '100000.00'],
@@ -36,7 +36,17 @@ function tradingInput(array $overrides = []): array
         'additional_costs' => [
             ['code' => 'shipping', 'label' => 'Pengiriman', 'amount' => '10000.00'],
         ],
-    ], $overrides);
+    ];
+    $actor ??= auth()->user();
+    if (config('business_data_lifecycle.quotation_department_ownership_enabled')
+        && ($actor?->hasRole('admin') || $actor?->hasRole('super_admin'))) {
+        $input['department_id'] = Department::query()->firstOrCreate(
+            ['code' => 'SALES'],
+            ['name' => 'Sales & Marketing', 'is_active' => true],
+        )->id;
+    }
+
+    return array_replace_recursive($input, $overrides);
 }
 
 it('calculates precise capital and default markup once and stores snapshots with audit', function () {
@@ -53,6 +63,19 @@ it('calculates precise capital and default markup once and stores snapshots with
         ->and($calculation->costs_snapshot['additional_costs'])->toHaveCount(1)
         ->and($calculation->status)->toBe('draft')
         ->and(AuditLog::query()->where('action', 'trading_calculation.created')->count())->toBe(1);
+});
+
+it('stores explicit Department ownership on new Trading calculations without changing calculation snapshots', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true]);
+    $sales = Department::query()->create(['name' => 'Sales & Marketing', 'code' => 'SALES', 'is_active' => true]);
+    $actor = tradingAdmin();
+    $input = tradingInput(['department_id' => $sales->id]);
+
+    $this->actingAs($actor)->post(route('sales.trading.store'), $input)->assertRedirect();
+    $calculation = TradingCalculation::query()->firstOrFail();
+    expect((int) $calculation->department_id)->toBe((int) $sales->id)
+        ->and($calculation->total_capital)->toBe('285000.00')
+        ->and($calculation->selling_price)->toBe('356250.00');
 });
 
 it('creates a new immutable snapshot when recalculating', function () {
@@ -122,7 +145,7 @@ it('scopes sales access and provides status labels without approval transitions'
 
 it('rejects malformed money and does not accept client supplied status', function () {
     $actor = tradingAdmin();
-    $payload = tradingInput();
+    $payload = tradingInput([], $actor);
     $payload['items'][0]['capital_price'] = '1e6';
     $payload['status'] = 'approved';
 
@@ -133,7 +156,7 @@ it('rejects malformed money and does not accept client supplied status', functio
 
 it('returns field validation for a valid payload whose line product exceeds precise integer range', function () {
     $actor = tradingAdmin();
-    $payload = tradingInput();
+    $payload = tradingInput([], $actor);
     $payload['items'][0]['quantity'] = '1000000';
     $payload['items'][0]['capital_price'] = '9999999999.99';
 
@@ -145,7 +168,7 @@ it('returns field validation for a valid payload whose line product exceeds prec
 
 it('handles zero and half-cent rounding exactly and rejects negative capital prices', function () {
     $actor = tradingAdmin();
-    $roundedPayload = tradingInput();
+    $roundedPayload = tradingInput([], $actor);
     $roundedPayload['items'] = [['name' => 'Barang kecil', 'quantity' => '2', 'unit' => 'pcs', 'capital_price' => '0.01']];
     $roundedPayload['additional_costs'] = [];
 
@@ -155,14 +178,14 @@ it('handles zero and half-cent rounding exactly and rejects negative capital pri
         ->and($rounded->markup_amount)->toBe('0.01')
         ->and($rounded->selling_price)->toBe('0.03');
 
-    $zeroPayload = tradingInput();
+    $zeroPayload = tradingInput([], $actor);
     $zeroPayload['items'] = [['name' => 'Barang nol', 'quantity' => '1', 'unit' => 'pcs', 'capital_price' => '0.00']];
     $zeroPayload['additional_costs'] = [];
     $this->actingAs($actor)->post(route('sales.trading.store'), $zeroPayload)->assertRedirect();
     expect(TradingCalculation::query()->count())->toBe(2)
         ->and(TradingCalculation::query()->latest('id')->firstOrFail()->selling_price)->toBe('0.00');
 
-    $negativePayload = tradingInput();
+    $negativePayload = tradingInput([], $actor);
     $negativePayload['items'] = [['name' => 'Invalid', 'quantity' => '1', 'unit' => 'pcs', 'capital_price' => '-0.01']];
     $this->actingAs($actor)->from('/sales/trading')->post(route('sales.trading.store'), $negativePayload)
         ->assertSessionHasErrors('items.0.capital_price');

@@ -4,7 +4,6 @@ namespace App\Policies;
 
 use App\Models\User;
 use App\Models\VendorInvoice;
-use App\Services\PurchaseRequestAuthorization;
 use App\Services\PurchasingVendorInvoiceAuthorization;
 use App\Services\SupplierAuthorization;
 use App\Services\VendorInvoiceAuthorization;
@@ -33,6 +32,6 @@ class PurchasingVendorInvoicePolicy
         return $user->is_active
             && $user->hasPermission('purchasing.vendor_invoices.create')
             && $this->supplierAuthorization->canViewAny($user)
-            && ($user->hasRole('super_admin') || app(PurchaseRequestAuthorization::class)->activeDepartment($user)?->code === 'PURCHASING');
+            && $user->hasDepartmentAccess('PURCHASING');
     }
 }

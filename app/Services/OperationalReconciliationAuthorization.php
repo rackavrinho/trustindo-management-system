@@ -24,7 +24,7 @@ class OperationalReconciliationAuthorization
     public function canReferenceInInvoice(User $user): bool
     {
         return $user->is_active && $user->hasPermission('customer_invoices.operational_reconciliation_reference')
-            && ($user->hasRole('super_admin') || $user->position()->where('is_active', true)->whereHas('department', fn (Builder $q) => $q->where('is_active', true)->where('code', 'SALES'))->exists());
+            && $user->hasDepartmentAccess('SALES');
     }
 
     /** @return Builder<OperationalReconciliation> */
@@ -70,7 +70,7 @@ class OperationalReconciliationAuthorization
     private function allowed(User $user, string $permission): bool
     {
         return $user->is_active && $user->hasPermission($permission)
-            && ($user->hasRole('super_admin') || $user->position()->where('is_active', true)->whereHas('department', fn (Builder $q) => $q->where('is_active', true)->where('code', 'OPS'))->exists());
+            && $user->hasDepartmentAccess('OPS');
     }
 
     /** @param Builder<OperationalReconciliation> $query

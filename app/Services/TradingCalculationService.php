@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Customer;
 use App\Models\TradingCalculation;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -13,7 +14,7 @@ use InvalidArgumentException;
 
 class TradingCalculationService
 {
-    public function __construct(private readonly AuditLogService $auditLogService) {}
+    public function __construct(private readonly AuditLogService $auditLogService, private readonly QuotationDepartmentOwnership $departmentOwnership) {}
 
     /** @param array<string, mixed> $input */
     public function create(array $input, User $actor, ?Request $request = null, ?TradingCalculation $source = null): TradingCalculation
@@ -22,7 +23,12 @@ class TradingCalculationService
 
         return DB::transaction(function () use ($input, $actor, $request, $source): TradingCalculation {
             if ($source !== null) {
+                $source = TradingCalculation::query()->whereKey($source->getKey())->lockForUpdate()->firstOrFail();
                 Gate::forUser($actor)->authorize('view', $source);
+            }
+            $departmentId = $this->departmentOwnership->resolveCalculationForCreate($actor, $input, $source);
+            if (! $source instanceof TradingCalculation && ! empty($input['customer_id'])) {
+                Customer::query()->whereKey((int) $input['customer_id'])->lockForUpdate()->firstOrFail();
             }
 
             $markupScaled = $this->decimalToScaled((string) config('trading.markup_percent', '25.0000'), 4);
@@ -91,7 +97,7 @@ class TradingCalculationService
                 'approval_status' => $status,
             ];
 
-            $calculation = TradingCalculation::create([
+            $attributes = [
                 'calculation_uuid' => (string) Str::uuid(),
                 'customer_id' => $input['customer_id'] ?? null,
                 'created_by' => $actor->getKey(),
@@ -107,7 +113,11 @@ class TradingCalculationService
                 'markup_percent' => $result['markup_percent'],
                 'markup_amount' => $result['markup_amount'],
                 'selling_price' => $result['selling_price'],
-            ]);
+            ];
+            if ($this->departmentOwnership->enabled()) {
+                $attributes['department_id'] = $departmentId;
+            }
+            $calculation = TradingCalculation::create($attributes);
 
             $this->auditLogService->recordTradingCalculation(
                 $calculation,

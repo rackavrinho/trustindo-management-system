@@ -49,7 +49,7 @@ class CustomerInvoiceAuthorization
 
     public function canView(User $user, CustomerInvoice $invoice): bool
     {
-        if (! $this->canViewAny($user) || (! $user->hasRole('super_admin') && $invoice->created_by !== $user->getKey())) {
+        if (! $this->canViewAny($user) || (! $user->hasRole('super_admin') && ! $user->hasRole('admin') && $invoice->created_by !== $user->getKey())) {
             return false;
         }
 
@@ -94,11 +94,11 @@ class CustomerInvoiceAuthorization
             return $query->whereRaw('1 = 0');
         }
 
-        if (! $user->hasRole('super_admin')) {
+        if (! $user->hasRole('super_admin') && ! $user->hasRole('admin')) {
             $query->where('created_by', $user->getKey());
         }
 
-        if (! $user->hasRole('super_admin') && $this->isInDepartment($user, 'SALES')) {
+        if (! $user->hasRole('super_admin') && ! $user->hasRole('admin') && $this->isInDepartment($user, 'SALES')) {
             $query->whereHas('purchaseOrders', fn (Builder $purchaseOrders) => $purchaseOrders->where('received_by', $user->getKey()));
         }
 
@@ -118,9 +118,6 @@ class CustomerInvoiceAuthorization
 
     private function isInDepartment(User $user, string $departmentCode): bool
     {
-        return $user->is_active && $user->position()
-            ->where('is_active', true)
-            ->whereHas('department', fn (Builder $query) => $query->where('is_active', true)->where('code', $departmentCode))
-            ->exists();
+        return $user->hasDepartmentAccess($departmentCode);
     }
 }

@@ -12,14 +12,30 @@ type VendorInvoiceOption = {
     currency: string;
     status: string;
 };
+type PurchaseRequestOption = {
+    id: number;
+    request_uuid: string;
+    created_at: string | null;
+    department: string;
+    status: string;
+    total_estimated: string;
+};
+type Department = { id: number; name: string; code: string };
 export default function PaymentRequestCreate({
     today,
     vendorInvoices = [],
+    purchaseRequests = [],
+    departmentAssignmentRequired,
+    departments,
 }: {
     today: string;
     vendorInvoices?: VendorInvoiceOption[];
+    purchaseRequests?: PurchaseRequestOption[];
+    departmentAssignmentRequired: boolean;
+    departments: Department[];
 }) {
     const form = useForm({
+        department_id: '',
         payment_purpose: '',
         recipient: '',
         amount: '',
@@ -27,9 +43,15 @@ export default function PaymentRequestCreate({
         requested_at: today,
         notes: '',
         vendor_invoice_ids: [] as number[],
+        purchase_request_ids: [] as number[],
     });
     const submit = (event: FormEvent) => {
         event.preventDefault();
+        form.transform((data) => {
+            if (departmentAssignmentRequired) return data;
+            const { department_id: _departmentId, ...payload } = data;
+            return payload;
+        });
         form.post('/accounting/payment-requests', { preserveScroll: true });
     };
 
@@ -47,6 +69,36 @@ export default function PaymentRequestCreate({
             </div>
             <form onSubmit={submit} className="panel max-w-3xl space-y-5 p-5">
                 <Errors errors={form.errors} />
+                {departmentAssignmentRequired && (
+                    <Field
+                        label="Department Accounting *"
+                        error={form.errors.department_id}
+                    >
+                        <select
+                            required
+                            className="field w-full"
+                            value={form.data.department_id}
+                            onChange={(event) =>
+                                form.setData(
+                                    'department_id',
+                                    event.target.value,
+                                )
+                            }
+                        >
+                            <option value="">
+                                Pilih Department Accounting
+                            </option>
+                            {departments.map((department) => (
+                                <option
+                                    key={department.id}
+                                    value={department.id}
+                                >
+                                    {department.name}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
+                )}
                 <div className="grid gap-4 sm:grid-cols-2">
                     <Field
                         label="Tujuan pembayaran"
@@ -137,6 +189,59 @@ export default function PaymentRequestCreate({
                 </Field>
                 <fieldset className="space-y-2">
                     <legend className="label">
+                        Referensi Purchase Request (opsional)
+                    </legend>
+                    {purchaseRequests.map((purchaseRequest) => (
+                        <label
+                            key={purchaseRequest.id}
+                            className="flex items-start gap-2 text-sm"
+                        >
+                            <input
+                                type="checkbox"
+                                checked={form.data.purchase_request_ids.includes(
+                                    purchaseRequest.id,
+                                )}
+                                onChange={() =>
+                                    form.setData(
+                                        'purchase_request_ids',
+                                        form.data.purchase_request_ids.includes(
+                                            purchaseRequest.id,
+                                        )
+                                            ? form.data.purchase_request_ids.filter(
+                                                  (id) =>
+                                                      id !== purchaseRequest.id,
+                                              )
+                                            : [
+                                                  ...form.data
+                                                      .purchase_request_ids,
+                                                  purchaseRequest.id,
+                                              ],
+                                    )
+                                }
+                            />
+                            <span>
+                                {purchaseRequest.request_uuid} ·{' '}
+                                {purchaseRequest.created_at || '—'} ·{' '}
+                                {purchaseRequest.department} ·{' '}
+                                {purchaseRequest.status} · estimasi{' '}
+                                {purchaseRequest.total_estimated}
+                            </span>
+                        </label>
+                    ))}
+                    {purchaseRequests.length === 0 && (
+                        <p className="text-sm text-muted-foreground">
+                            Tidak ada Purchase Request draft yang dapat
+                            direferensikan dalam scope akses Anda.
+                        </p>
+                    )}
+                    {form.errors.purchase_request_ids && (
+                        <p className="text-sm text-destructive">
+                            {form.errors.purchase_request_ids}
+                        </p>
+                    )}
+                </fieldset>
+                <fieldset className="space-y-2">
+                    <legend className="label">
                         Referensi Invoice Vendor (opsional)
                     </legend>
                     {vendorInvoices.map((invoice) => (
@@ -182,9 +287,9 @@ export default function PaymentRequestCreate({
                     </p>
                 </fieldset>
                 <p className="rounded-lg bg-muted/40 p-4 text-sm text-muted-foreground">
-                    Payment Request tidak otomatis terkait Purchase Request,
-                    Invoice Vendor, atau rekening. Pencatatan draft tidak
-                    mengirim atau membayar dana.
+                    Referensi dokumen bersifat administratif. Referensi tidak
+                    menyetujui Purchase Request, mengalokasikan nominal,
+                    mengubah status dokumen, atau mengirim/membayar dana.
                 </p>
                 <div className="flex justify-end">
                     <Button disabled={form.processing}>

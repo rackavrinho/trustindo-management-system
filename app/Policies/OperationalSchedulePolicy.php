@@ -4,11 +4,15 @@ namespace App\Policies;
 
 use App\Models\OperationalSchedule;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\OperationalScheduleAuthorization;
 
 class OperationalSchedulePolicy
 {
-    public function __construct(private readonly OperationalScheduleAuthorization $authorization) {}
+    public function __construct(
+        private readonly OperationalScheduleAuthorization $authorization,
+        private readonly BusinessDraftDataLifecycle $lifecycle,
+    ) {}
 
     public function viewAny(User $user): bool
     {
@@ -32,6 +36,11 @@ class OperationalSchedulePolicy
 
     public function delete(User $user, OperationalSchedule $schedule): bool
     {
-        return false;
+        return $this->lifecycle->canDelete($user, $schedule);
+    }
+
+    public function restore(User $user, OperationalSchedule $schedule): bool
+    {
+        return $this->lifecycle->canRestore($user, $schedule);
     }
 }

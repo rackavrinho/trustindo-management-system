@@ -13,7 +13,10 @@ export type User = {
 
 export type Auth = {
     user: User;
+    emailVerificationEnabled: boolean;
     canManageUsers: boolean;
+    canViewDashboard: boolean;
+    canViewAiManager: boolean;
     canViewAudit: boolean;
     canViewSettings: boolean;
     canViewCustomers: boolean;
@@ -30,6 +33,7 @@ export type Auth = {
     canViewCustomerInvoices: boolean;
     canViewAccountingCustomerInvoices: boolean;
     canViewPurchaseRequests: boolean;
+    canReviewPurchaseRequests: boolean;
     canViewApprovedPurchaseRequests: boolean;
     canViewPaymentRequests: boolean;
     canViewAccountingAccounts: boolean;
@@ -40,6 +44,16 @@ export type Auth = {
     canViewVendorPurchaseOrders: boolean;
     canViewGoodsReceipts: boolean;
     canViewReconciliation: boolean;
+    canAccessHrga: boolean;
+    canAccessQms: boolean;
+    canViewInternalAudits: boolean;
+    canViewProblemRecords: boolean;
+    canViewEmployees: boolean;
+    canViewAttendance: boolean;
+    canViewLeave: boolean;
+    canViewEmployeeTrainings: boolean;
+    canViewMedicalRecords: boolean;
+    canViewCompanyAssets: boolean;
     roleLabel: string;
     scope: string;
 };

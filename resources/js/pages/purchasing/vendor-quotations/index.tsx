@@ -3,6 +3,7 @@ import { FileText, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { BusinessDataLifecycleAction } from '@/components/business-data-lifecycle-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate, formatMoney } from '@/lib/sales-format';
@@ -16,23 +17,27 @@ type VendorQuotation = {
     currency: string;
     amount: string;
     status: string;
+    canDelete: boolean;
+    canRestore: boolean;
 };
 type Props = {
     quotations: Paginated<VendorQuotation>;
-    filters: { search: string };
+    filters: { search: string; view: 'active' | 'deleted' };
     canCreate: boolean;
+    canManageDeleted: boolean;
 };
 export default function VendorQuotationsIndex({
     quotations,
     filters,
     canCreate,
+    canManageDeleted,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
         event.preventDefault();
         router.get(
             '/purchasing/vendor-quotations',
-            { search: search || undefined },
+            { search: search || undefined, view: filters.view },
             { preserveState: true, preserveScroll: true, replace: true },
         );
     };
@@ -43,6 +48,30 @@ export default function VendorQuotationsIndex({
                 title="Quotation Vendor"
                 description="Daftar draft penawaran yang diterima dari Supplier/Vendor."
             />
+            {canManageDeleted && (
+                <div className="flex gap-2">
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'active' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/purchasing/vendor-quotations?view=active">
+                            Aktif
+                        </Link>
+                    </Button>
+                    <Button
+                        asChild
+                        variant={
+                            filters.view === 'deleted' ? 'default' : 'outline'
+                        }
+                    >
+                        <Link href="/purchasing/vendor-quotations?view=deleted">
+                            Terhapus
+                        </Link>
+                    </Button>
+                </div>
+            )}
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
                     <FilterSheet
@@ -99,6 +128,7 @@ export default function VendorQuotationsIndex({
                                     <th className="p-3">Tanggal</th>
                                     <th className="p-3">Nominal</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -108,18 +138,40 @@ export default function VendorQuotationsIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/purchasing/vendor-quotations/${row.id}`}
-                                            >
-                                                {row.supplier_name_snapshot}
-                                            </Link>
+                                            {filters.view === 'active' ? (
+                                                <Link
+                                                    className="font-semibold text-primary hover:underline"
+                                                    href={`/purchasing/vendor-quotations/${row.id}`}
+                                                >
+                                                    {row.supplier_name_snapshot}
+                                                </Link>
+                                            ) : (
+                                                <span className="font-semibold">
+                                                    {row.supplier_name_snapshot}
+                                                </span>
+                                            )}
                                             <div className="text-xs text-muted-foreground">
                                                 {row.quotation_uuid}
                                             </div>
                                         </td>
                                         <td className="p-3">
                                             {row.vendor_reference_number || '—'}
+                                        </td>
+                                        <td className="p-3">
+                                            {(row.canDelete ||
+                                                row.canRestore) && (
+                                                <BusinessDataLifecycleAction
+                                                    type="vendor-quotation"
+                                                    id={row.id}
+                                                    identifier={
+                                                        row.quotation_uuid
+                                                    }
+                                                    deleted={
+                                                        filters.view ===
+                                                        'deleted'
+                                                    }
+                                                />
+                                            )}
                                         </td>
                                         <td className="p-3">
                                             {formatDate(row.quotation_date)}

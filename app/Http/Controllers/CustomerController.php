@@ -6,6 +6,7 @@ use App\Http\Requests\Customers\StoreCustomerRequest;
 use App\Http\Requests\Customers\UpdateCustomerRequest;
 use App\Models\Customer;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\CustomerAuthorization;
 use App\Services\CustomerService;
 use Illuminate\Http\RedirectResponse;
@@ -19,7 +20,7 @@ class CustomerController extends Controller
     /**
      * Display a paginated list of customers.
      */
-    public function index(Request $request, CustomerAuthorization $authorization): Response
+    public function index(Request $request, CustomerAuthorization $authorization, BusinessDraftDataLifecycle $lifecycle): Response
     {
         $actor = $request->user();
 
@@ -31,11 +32,16 @@ class CustomerController extends Controller
 
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
+            'view' => ['nullable', 'in:active,deleted'],
         ]);
 
         $search = trim((string) ($validated['search'] ?? ''));
+        $view = $validated['view'] ?? 'active';
+        $canManageDeleted = $lifecycle->canViewDeleted($actor, 'customer');
+        abort_if($view === 'deleted' && ! $canManageDeleted, 403);
 
         $query = $authorization->visibleQuery($actor)
+            ->when($view === 'deleted', fn ($query) => $query->withTrashed()->onlyTrashed())
             ->select([
                 'id',
                 'customer_code',
@@ -67,6 +73,8 @@ class CustomerController extends Controller
                     ]
                     : null,
                 'created_at' => $customer->created_at,
+                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $customer),
+                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $customer),
             ]);
 
         $canCreate = $request->user()?->can('create', Customer::class) ?? false;
@@ -86,8 +94,10 @@ class CustomerController extends Controller
             'customers' => $customers,
             'filters' => [
                 'search' => $search,
+                'view' => $view,
             ],
             'canCreate' => $canCreate,
+            'canManageDeleted' => $canManageDeleted,
             'responsibleUsers' => $responsibleUsers,
         ]);
     }

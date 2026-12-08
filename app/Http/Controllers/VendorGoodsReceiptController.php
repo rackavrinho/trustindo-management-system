@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\VendorGoodsReceipts\StoreVendorGoodsReceiptRequest;
+use App\Models\Department;
 use App\Models\User;
 use App\Models\VendorGoodsReceipt;
 use App\Models\VendorGoodsReceiptItem;
@@ -13,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -55,9 +57,20 @@ class VendorGoodsReceiptController extends Controller
             abort(401);
         }
 
-        $purchaseOrders = $authorization->selectablePurchaseOrders($actor)
+        $requiresExplicitDepartment = $authorization->requiresExplicitDepartment($actor);
+        $request->validate([
+            'department_id' => $requiresExplicitDepartment
+                ? ['nullable', 'integer', Rule::exists('departments', 'id')->where(fn ($query) => $query->where('code', 'PURCHASING')->where('is_active', true))]
+                : ['prohibited'],
+        ]);
+        $selectedDepartmentId = $request->filled('department_id') ? (int) $request->input('department_id') : null;
+        $department = $requiresExplicitDepartment
+            ? ($selectedDepartmentId === null ? null : $authorization->resolveDepartment($actor, $selectedDepartmentId))
+            : $authorization->resolveDepartment($actor, null);
+
+        $purchaseOrders = $authorization->selectablePurchaseOrdersForCreate($actor, $department)
             ->with(['items:id,vendor_purchase_order_id,description,quantity,unit'])
-            ->select(['id', 'purchase_order_uuid', 'supplier_name_snapshot', 'draft_date', 'status'])
+            ->select(['id', 'department_id', 'purchase_order_uuid', 'supplier_name_snapshot', 'draft_date', 'status'])
             ->where('status', 'released')
             ->orderByDesc('draft_date')
             ->get();
@@ -92,6 +105,13 @@ class VendorGoodsReceiptController extends Controller
         return Inertia::render('purchasing/goods-receipts/create', [
             'purchaseOrders' => $purchaseOrders,
             'hasPurchaseOrders' => $purchaseOrders->isNotEmpty(),
+            'departmentAssignmentRequired' => $requiresExplicitDepartment,
+            'selectedDepartmentId' => $selectedDepartmentId,
+            'departments' => $authorization->selectableDepartments($actor)->map(fn (Department $department) => [
+                'id' => $department->id,
+                'name' => $department->name,
+                'code' => $department->code,
+            ])->values(),
         ]);
     }
 

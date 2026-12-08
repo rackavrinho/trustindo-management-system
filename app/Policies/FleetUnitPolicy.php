@@ -4,11 +4,15 @@ namespace App\Policies;
 
 use App\Models\FleetUnit;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\FleetUnitAuthorization;
 
 class FleetUnitPolicy
 {
-    public function __construct(private readonly FleetUnitAuthorization $authorization) {}
+    public function __construct(
+        private readonly FleetUnitAuthorization $authorization,
+        private readonly BusinessDraftDataLifecycle $lifecycle,
+    ) {}
 
     public function viewAny(User $user): bool
     {
@@ -30,8 +34,13 @@ class FleetUnitPolicy
         return false;
     }
 
+    public function restore(User $user, FleetUnit $unit): bool
+    {
+        return $this->lifecycle->canRestore($user, $unit);
+    }
+
     public function delete(User $user, FleetUnit $unit): bool
     {
-        return false;
+        return $this->lifecycle->canDelete($user, $unit);
     }
 }

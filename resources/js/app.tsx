@@ -64,6 +64,8 @@ void createInertiaApp({
                 return null;
             case name.startsWith('auth/'):
                 return AuthLayout;
+            case name.startsWith('documents/'):
+                return null;
             default:
                 return AppLayout;
         }

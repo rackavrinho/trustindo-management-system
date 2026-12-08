@@ -4,11 +4,15 @@ namespace App\Policies;
 
 use App\Models\TruckingCalculation;
 use App\Models\User;
+use App\Services\BusinessDraftDataLifecycle;
 use App\Services\TruckingCalculationAuthorization;
 
 class TruckingCalculationPolicy
 {
-    public function __construct(private readonly TruckingCalculationAuthorization $authorization) {}
+    public function __construct(
+        private readonly TruckingCalculationAuthorization $authorization,
+        private readonly BusinessDraftDataLifecycle $lifecycle,
+    ) {}
 
     public function viewAny(User $user): bool
     {
@@ -30,8 +34,13 @@ class TruckingCalculationPolicy
         return false;
     }
 
+    public function restore(User $user, TruckingCalculation $calculation): bool
+    {
+        return $this->lifecycle->canRestore($user, $calculation);
+    }
+
     public function delete(User $user, TruckingCalculation $calculation): bool
     {
-        return false;
+        return $this->lifecycle->canDelete($user, $calculation);
     }
 }

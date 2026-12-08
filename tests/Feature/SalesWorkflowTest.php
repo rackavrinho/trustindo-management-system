@@ -4,6 +4,7 @@ use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
+use App\Models\Department;
 use App\Models\Quotation;
 use App\Models\Role;
 use App\Models\ServiceCompletionRecord;
@@ -33,12 +34,18 @@ function salesWorkflowCustomer(User $actor, string $name): Customer
 
 function salesWorkflowQuotation(User $actor, Customer $customer, string $type, int $sourceId): Quotation
 {
-    test()->actingAs($actor)->post(route('sales.quotations.store'), [
+    $payload = [
         'source_type' => $type,
         'source_id' => $sourceId,
         'customer_id' => $customer->id,
         'title' => "Workflow {$type}",
-    ])->assertRedirect();
+    ];
+    if (config('business_data_lifecycle.quotation_department_ownership_enabled')) {
+        $sourceModel = $type === 'trucking' ? TruckingCalculation::class : TradingCalculation::class;
+        $payload['department_id'] = $sourceModel::query()->findOrFail($sourceId)->department_id;
+    }
+
+    test()->actingAs($actor)->post(route('sales.quotations.store'), $payload)->assertRedirect();
 
     return Quotation::query()->latest('id')->firstOrFail();
 }
@@ -62,14 +69,21 @@ it('connects Customer, Trucking, Quotation, PO, Delivery Note and Invoice Draft 
     $actor = salesWorkflowAdmin();
     $customer = salesWorkflowCustomer($actor, 'Workflow Trucking Customer');
 
-    $this->actingAs($actor)->post(route('sales.trucking.store'), [
+    $truckingInput = [
         'customer_id' => $customer->id,
         'vehicle_unit' => 'CDD 6 Roda',
         'pickup' => ['name' => 'Gudang Jakarta'],
         'destinations' => [['name' => 'Tujuan Bandung', 'distance_km' => '150.5']],
         'toll_cost' => '25000.00',
         'costs' => [['code' => 'fuel', 'label' => 'BBM', 'amount' => '100000.00']],
-    ])->assertRedirect();
+    ];
+    if (config('business_data_lifecycle.quotation_department_ownership_enabled')) {
+        $truckingInput['department_id'] = Department::query()->firstOrCreate(
+            ['code' => 'SALES'],
+            ['name' => 'Sales & Marketing', 'is_active' => true],
+        )->id;
+    }
+    $this->actingAs($actor)->post(route('sales.trucking.store'), $truckingInput)->assertRedirect();
     $calculation = TruckingCalculation::query()->latest('id')->firstOrFail();
     $quotation = salesWorkflowQuotation($actor, $customer, 'trucking', $calculation->id);
     $purchaseOrder = salesWorkflowPurchaseOrder($actor, $customer, $quotation, 'WF-TRUCK-PO-001', $quotation->total_amount);
@@ -113,11 +127,18 @@ it('connects Customer, Trading, Quotation, PO, Service Completion and Invoice Dr
     $actor = salesWorkflowAdmin();
     $customer = salesWorkflowCustomer($actor, 'Workflow Trading Customer');
 
-    $this->actingAs($actor)->post(route('sales.trading.store'), [
+    $tradingInput = [
         'customer_id' => $customer->id,
         'transaction_name' => 'Jasa instalasi',
         'items' => [['name' => 'Layanan', 'quantity' => '1.0000', 'unit' => 'job', 'capital_price' => '400000.00']],
-    ])->assertRedirect();
+    ];
+    if (config('business_data_lifecycle.quotation_department_ownership_enabled')) {
+        $tradingInput['department_id'] = Department::query()->firstOrCreate(
+            ['code' => 'SALES'],
+            ['name' => 'Sales & Marketing', 'is_active' => true],
+        )->id;
+    }
+    $this->actingAs($actor)->post(route('sales.trading.store'), $tradingInput)->assertRedirect();
     $calculation = TradingCalculation::query()->latest('id')->firstOrFail();
     $quotation = salesWorkflowQuotation($actor, $customer, 'trading', $calculation->id);
     $purchaseOrder = salesWorkflowPurchaseOrder($actor, $customer, $quotation, 'WF-TRADE-PO-001', $quotation->total_amount);

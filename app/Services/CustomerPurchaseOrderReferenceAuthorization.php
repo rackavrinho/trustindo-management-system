@@ -78,6 +78,8 @@ class CustomerPurchaseOrderReferenceAuthorization
             return true;
         }
 
-        return app(PurchaseRequestAuthorization::class)->activeDepartment($user)?->code === $departmentCode;
+        return $user->hasRole('admin')
+            ? $user->hasDepartmentAccess($departmentCode)
+            : app(PurchaseRequestAuthorization::class)->activeDepartment($user)?->code === $departmentCode;
     }
 }

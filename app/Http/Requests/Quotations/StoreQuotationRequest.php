@@ -21,6 +21,11 @@ class StoreQuotationRequest extends FormRequest
             'source_id' => ['required', 'integer', 'min:1'],
             'customer_id' => ['required', 'integer', Rule::exists('customers', 'id')],
             'title' => ['nullable', 'string', 'max:200'],
+            'department_id' => config('business_data_lifecycle.quotation_department_ownership_enabled')
+                ? ($this->user()?->hasRole('admin') || $this->user()?->hasRole('super_admin')
+                    ? ['required', 'integer', Rule::exists('departments', 'id')->where(fn ($query) => $query->where('is_active', true)->where('code', 'SALES'))]
+                    : ['prohibited'])
+                : ['prohibited'],
         ];
     }
 }

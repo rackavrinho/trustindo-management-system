@@ -25,13 +25,16 @@ class VendorInvoiceService
     /** @param array<string, mixed> $data */
     public function createDraft(array $data, User $actor, ?Request $request = null): VendorInvoice
     {
-        $department = $this->departmentAuthorization->activeDepartment($actor);
+        $departmentCode = $request?->is('purchasing/vendor-invoices') ? 'PURCHASING' : 'ACC';
+        $department = $actor->hasRole('admin') || $actor->hasRole('super_admin')
+            ? $actor->departmentByCode($departmentCode)
+            : $this->departmentAuthorization->activeDepartment($actor);
         if ($department?->code === 'PURCHASING') {
             Gate::forUser($actor)->authorize('createPurchasingVendorInvoice');
         } else {
             Gate::forUser($actor)->authorize('create', VendorInvoice::class);
         }
-        abort_unless($department !== null, 403);
+        abort_unless($department !== null && $department->code === $departmentCode, 403);
 
         $invoiceNumber = trim((string) preg_replace('/\s+/u', ' ', (string) $data['vendor_invoice_number']));
         $normalizedNumber = mb_strtoupper($invoiceNumber, 'UTF-8');
