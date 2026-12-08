@@ -189,6 +189,19 @@ it('assigns explicit Quotation Department for Super Admin and scoped Admin while
     expect((int) $quotation->department_id)->toBe((int) $sales->id)
         ->and((int) $quotation->created_by)->toBe((int) $superAdmin->id);
 
+    $salesReader = quotationUserWithRole('user', quotationPermissions(), 'SALES');
+    $this->actingAs($salesReader)->get(route('sales.quotations.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('quotations.data', 1)
+            ->where('quotations.data.0.id', $quotation->id)
+            ->missing('quotations.data.0.source_calculation_uuid'));
+    $this->actingAs($salesReader)->get(route('sales.quotations.show', $quotation))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('quotation.sensitive_details', false)
+            ->where('quotation.department', $sales->name)
+            ->missing('quotation.source_snapshot')
+            ->missing('quotation.price_snapshot'));
+
     $admin = quotationUserWithRole('admin', array_merge(quotationPermissions(), truckingSourcePermissions()), 'SALES');
     $secondSource = quotationTruckingSource($customer, $creator);
     $this->actingAs($admin)->post(route('sales.quotations.store'), [
@@ -318,6 +331,13 @@ it('assigns historical Department only with separate permission, matching source
     $superAdmin = quotationUserWithRole('super_admin', array_merge(quotationPermissions(), ['quotations.assign_historical_department']));
     config(['business_data_lifecycle.enabled' => true]);
 
+    $this->actingAs($superAdmin)->get(route('sales.quotations.show', $quotation))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('canAssignHistoricalDepartment', true)
+            ->has('assignmentDepartments', 1)
+            ->where('assignmentDepartments.0.code', 'SALES'));
+
     $this->actingAs($superAdmin)->patch(route('sales.quotations.assign-department', $quotation), [
         'department_id' => $sales->id,
         'evidence_reference' => 'FREE-TEXT-IS-NOT-PROOF',
@@ -338,6 +358,28 @@ it('assigns historical Department only with separate permission, matching source
             'department_id' => $sales->id,
             'evidence_reference' => $quotation->truckingCalculation->calculation_uuid,
         ]);
+});
+
+it('does not offer historical Department assignment when the source calculation Department is unverified', function () {
+    config(['business_data_lifecycle.quotation_department_ownership_enabled' => true, 'business_data_lifecycle.enabled' => true]);
+    quotationDepartment('SALES');
+    $creator = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions()));
+    $quotation = quotationDraft($creator, quotationCustomer('Unverified Historical Source'), false);
+    $superAdmin = quotationUserWithRole('super_admin', array_merge(quotationPermissions(), ['quotations.assign_historical_department']));
+
+    $this->actingAs($superAdmin)->get(route('sales.quotations.show', $quotation))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('canAssignHistoricalDepartment', false));
+
+    $this->actingAs($superAdmin)->patch(route('sales.quotations.assign-department', $quotation), [
+        'department_id' => quotationDepartment('SALES')->id,
+        'evidence_reference' => 'ARCHIVE-REVIEWED-001',
+        'evidence_type' => 'external_document',
+        'manual_review_confirmed' => true,
+        'reason' => 'Sumber kalkulasi belum memiliki Department yang tervalidasi.',
+    ])->assertForbidden();
+
+    expect($quotation->fresh()->department_id)->toBeNull();
 });
 
 it('requires explicit manual review for external historical evidence and records the evidence type', function () {

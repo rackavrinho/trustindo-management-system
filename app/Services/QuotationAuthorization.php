@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Department;
 use App\Models\Quotation;
+use App\Models\TradingCalculation;
+use App\Models\TruckingCalculation;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -82,7 +85,8 @@ class QuotationAuthorization
             && $quotation->released_at === null
             && $quotation->customer_purchase_order_id === null
             && ! $quotation->customerPurchaseOrders()->exists()
-            && ! $quotation->operationalSchedules()->withTrashed()->exists();
+            && ! $quotation->operationalSchedules()->withTrashed()->exists()
+            && $this->hasValidHistoricalSourceDepartment($quotation);
     }
 
     public function canReferenceInCustomerPurchaseOrder(User $user, Quotation $quotation): bool
@@ -126,6 +130,20 @@ class QuotationAuthorization
         }
 
         return $user->hasDepartmentAccess('SALES');
+    }
+
+    private function hasValidHistoricalSourceDepartment(Quotation $quotation): bool
+    {
+        $sourceDepartmentId = $quotation->trucking_calculation_id !== null
+            ? TruckingCalculation::query()->whereKey($quotation->trucking_calculation_id)->value('department_id')
+            : TradingCalculation::query()->whereKey($quotation->trading_calculation_id)->value('department_id');
+
+        return $sourceDepartmentId !== null
+            && Department::query()
+                ->whereKey($sourceDepartmentId)
+                ->where('code', 'SALES')
+                ->where('is_active', true)
+                ->exists();
     }
 
     private function ownershipSchemaReady(): bool

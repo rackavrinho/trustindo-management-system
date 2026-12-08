@@ -26,6 +26,7 @@ type Quotation = {
     department?: string;
 };
 type Department = { id: number; name: string; code: string };
+type HistoricalEvidenceType = 'source_calculation' | 'external_document';
 type Props = {
     quotation: Quotation;
     canRelease: boolean;
@@ -45,6 +46,8 @@ export default function QuotationShow({
     const assignmentForm = useForm({
         department_id: '',
         evidence_reference: '',
+        evidence_type: 'source_calculation' as HistoricalEvidenceType,
+        manual_review_confirmed: false,
         reason: '',
     });
     const [releaseError, setReleaseError] = useState<string | null>(null);
@@ -225,7 +228,75 @@ export default function QuotationShow({
                         )}
                     </label>
                     <label className="block">
+                        <span className="label">Jenis bukti</span>
+                        <select
+                            required
+                            className="field w-full"
+                            value={assignmentForm.data.evidence_type}
+                            onChange={(event) => {
+                                assignmentForm.setData(
+                                    'evidence_type',
+                                    event.target
+                                        .value as HistoricalEvidenceType,
+                                );
+                                assignmentForm.setData(
+                                    'manual_review_confirmed',
+                                    false,
+                                );
+                            }}
+                        >
+                            <option value="source_calculation">
+                                Kalkulasi sumber
+                            </option>
+                            <option value="external_document">
+                                Dokumen eksternal
+                            </option>
+                        </select>
+                        {assignmentForm.errors.evidence_type && (
+                            <span className="text-sm text-destructive">
+                                {assignmentForm.errors.evidence_type}
+                            </span>
+                        )}
+                    </label>
+                    {assignmentForm.data.evidence_type ===
+                        'external_document' && (
+                        <label className="flex items-start gap-2 text-sm">
+                            <input
+                                type="checkbox"
+                                required
+                                checked={
+                                    assignmentForm.data.manual_review_confirmed
+                                }
+                                onChange={(event) =>
+                                    assignmentForm.setData(
+                                        'manual_review_confirmed',
+                                        event.target.checked,
+                                    )
+                                }
+                            />
+                            <span>
+                                Saya telah meninjau dokumen eksternal dan
+                                memiliki izin untuk menetapkan Department.
+                                {assignmentForm.errors
+                                    .manual_review_confirmed && (
+                                    <span className="block text-destructive">
+                                        {
+                                            assignmentForm.errors
+                                                .manual_review_confirmed
+                                        }
+                                    </span>
+                                )}
+                            </span>
+                        </label>
+                    )}
+                    <label className="block">
                         <span className="label">Referensi bukti bisnis</span>
+                        <span className="mb-1 block text-xs text-muted-foreground">
+                            {assignmentForm.data.evidence_type ===
+                            'source_calculation'
+                                ? 'Masukkan UUID kalkulasi sumber dengan Department SALES yang sama.'
+                                : 'Masukkan nomor atau referensi dokumen eksternal yang telah ditinjau.'}
+                        </span>
                         <input
                             required
                             maxLength={200}
