@@ -1,0 +1,638 @@
+%% Trustindo Management System — schema verified against local PostgreSQL trustindo_ai.
+    %% Development schema: 72/72 migrations applied across 65 public tables. Candidate source includes the company app icon/favicon migration; other environments must apply it before running this source.
+    %% Neon Operational manifest remains a separate, limited 66/66 hash set and is intentionally unchanged.
+%% This ERD records persisted tables and actual declared foreign keys. Polymorphic and deliberately FK-less links are called out below.
+erDiagram
+    direction TB
+
+    %% ORGANIZATION, IDENTITY AND AUTHORIZATION
+    DEPARTMENTS ||--o{ POSITIONS : department_id
+    POSITIONS o|--o{ USERS : position_id
+    USERS o|--o{ USERS : created_by
+    USERS ||--o{ ROLE_USER : user_id
+    ROLES ||--o{ ROLE_USER : role_id
+    ROLES ||--o{ PERMISSION_ROLE : role_id
+    PERMISSIONS ||--o{ PERMISSION_ROLE : permission_id
+    USERS ||--o{ USER_MODULE_ACCESS : user_id
+    USERS ||--o{ USER_DEPARTMENT_ACCESS : user_id
+    DEPARTMENTS ||--o{ USER_DEPARTMENT_ACCESS : department_id
+
+    USERS {
+      bigint id PK
+      string email UK
+      bigint position_id FK
+      boolean is_active
+      string position_title
+      boolean module_access_configured
+      timestamp deleted_at
+    }
+    DEPARTMENTS {
+      bigint id PK
+      string code UK
+      string name
+      boolean is_active
+    }
+    POSITIONS {
+      bigint id PK
+      bigint department_id FK
+      string code
+      string name
+      string normalized_name
+      boolean is_active
+    }
+    ROLES {
+      bigint id PK
+      string slug UK
+      string name
+      boolean is_system
+    }
+    PERMISSIONS {
+      bigint id PK
+      string slug UK
+      string module
+    }
+    ROLE_USER {
+      bigint user_id PK, FK
+      bigint role_id PK, FK
+    }
+    PERMISSION_ROLE {
+      bigint role_id PK, FK
+      bigint permission_id PK, FK
+    }
+    USER_MODULE_ACCESS {
+      bigint user_id PK, FK
+      string module PK
+    }
+    USER_DEPARTMENT_ACCESS {
+      bigint user_id PK, FK
+      bigint department_id PK, FK
+    }
+
+    %% SALES & MARKETING
+    USERS o|--o{ CUSTOMERS : created_by
+    USERS o|--o{ CUSTOMERS : responsible_user_id
+    CUSTOMERS o|--o{ TRADING_CALCULATIONS : customer_id
+    CUSTOMERS o|--o{ TRUCKING_CALCULATIONS : customer_id
+    USERS o|--o{ TRADING_CALCULATIONS : created_by
+    USERS o|--o{ TRUCKING_CALCULATIONS : created_by
+    DEPARTMENTS o|--o{ TRADING_CALCULATIONS : department_id
+    DEPARTMENTS o|--o{ TRUCKING_CALCULATIONS : department_id
+    TRADING_CALCULATIONS o|--o{ TRADING_CALCULATIONS : recalculated_from_id
+    TRUCKING_CALCULATIONS o|--o{ TRUCKING_CALCULATIONS : recalculated_from_id
+    CUSTOMERS ||--o{ QUOTATIONS : customer_id
+    DEPARTMENTS o|--o{ QUOTATIONS : department_id
+    USERS o|--o{ QUOTATIONS : created_by
+    USERS o|--o{ QUOTATIONS : released_by
+    TRADING_CALCULATIONS o|--o{ QUOTATIONS : trading_calculation_id
+    TRUCKING_CALCULATIONS o|--o{ QUOTATIONS : trucking_calculation_id
+    CUSTOMERS ||--o{ CUSTOMER_PURCHASE_ORDERS : customer_id
+    USERS o|--o{ CUSTOMER_PURCHASE_ORDERS : received_by
+    CUSTOMER_PURCHASE_ORDERS ||--o{ CUSTOMER_PURCHASE_ORDER_QUOTATION : customer_purchase_order_id
+    QUOTATIONS ||--o{ CUSTOMER_PURCHASE_ORDER_QUOTATION : quotation_id
+    CUSTOMER_PURCHASE_ORDERS ||--o{ CUSTOMER_PURCHASE_ORDER_PURCHASE_REQUEST : customer_purchase_order_id
+    PURCHASE_REQUESTS ||--o{ CUSTOMER_PURCHASE_ORDER_PURCHASE_REQUEST : purchase_request_id
+    CUSTOMER_PURCHASE_ORDERS ||--o{ CUSTOMER_PURCHASE_ORDER_VENDOR_PURCHASE_ORDER : customer_purchase_order_id
+    VENDOR_PURCHASE_ORDERS ||--o{ CUSTOMER_PURCHASE_ORDER_VENDOR_PURCHASE_ORDER : vendor_purchase_order_id
+    CUSTOMER_PURCHASE_ORDERS o|--o{ DELIVERY_NOTES : customer_purchase_order_id
+    CUSTOMERS ||--o{ DELIVERY_NOTES : customer_id
+    OPERATIONAL_SCHEDULES o|--o{ DELIVERY_NOTES : operational_schedule_id
+    USERS o|--o{ DELIVERY_NOTES : created_by
+    DELIVERY_NOTES ||--o{ DELIVERY_NOTE_ITEMS : delivery_note_id
+    CUSTOMER_PURCHASE_ORDERS ||--o{ SERVICE_COMPLETION_RECORDS : customer_purchase_order_id
+    CUSTOMERS ||--o{ SERVICE_COMPLETION_RECORDS : customer_id
+    USERS o|--o{ SERVICE_COMPLETION_RECORDS : created_by
+    CUSTOMERS ||--o{ CUSTOMER_INVOICES : customer_id
+    USERS o|--o{ CUSTOMER_INVOICES : created_by
+    CUSTOMER_INVOICES ||--o{ CUSTOMER_INVOICE_PURCHASE_ORDER : customer_invoice_id
+    CUSTOMER_PURCHASE_ORDERS ||--o{ CUSTOMER_INVOICE_PURCHASE_ORDER : customer_purchase_order_id
+    CUSTOMER_INVOICES ||--o{ CUSTOMER_INVOICE_OPERATIONAL_RECONCILIATION : customer_invoice_id
+    OPERATIONAL_RECONCILIATIONS ||--o{ CUSTOMER_INVOICE_OPERATIONAL_RECONCILIATION : operational_reconciliation_id
+
+    CUSTOMERS {
+      bigint id PK
+      string customer_code UK
+      string name
+      bigint responsible_user_id FK
+      bigint created_by FK
+      timestamp deleted_at
+    }
+    TRADING_CALCULATIONS {
+      bigint id PK
+      uuid calculation_uuid UK
+      bigint customer_id FK
+      bigint department_id FK
+      bigint created_by FK
+      bigint recalculated_from_id FK
+      decimal total_capital
+      decimal markup_percent
+      decimal selling_price
+      jsonb input_snapshot
+      jsonb result_snapshot
+      timestamp deleted_at
+    }
+    TRUCKING_CALCULATIONS {
+      bigint id PK
+      uuid calculation_uuid UK
+      bigint customer_id FK
+      bigint department_id FK
+      bigint created_by FK
+      bigint recalculated_from_id FK
+      decimal total_capital
+      decimal markup_percent
+      decimal selling_price
+      jsonb input_snapshot
+      jsonb result_snapshot
+      timestamp deleted_at
+    }
+    QUOTATIONS {
+      bigint id PK
+      uuid quotation_uuid UK
+      bigint customer_id FK
+      bigint department_id FK
+      bigint trading_calculation_id FK
+      bigint trucking_calculation_id FK
+      string status
+      decimal total_amount
+      timestamp deleted_at
+    }
+    CUSTOMER_PURCHASE_ORDERS {
+      bigint id PK
+      bigint customer_id FK
+      string external_po_number
+      decimal order_amount
+      string status
+      jsonb po_snapshot
+    }
+    CUSTOMER_PURCHASE_ORDER_QUOTATION {
+      bigint id PK
+      bigint customer_purchase_order_id FK
+      bigint quotation_id FK
+      jsonb quotation_snapshot
+    }
+    CUSTOMER_PURCHASE_ORDER_PURCHASE_REQUEST {
+      bigint id PK
+      bigint customer_purchase_order_id FK
+      bigint purchase_request_id FK
+    }
+    CUSTOMER_PURCHASE_ORDER_VENDOR_PURCHASE_ORDER {
+      bigint id PK
+      bigint customer_purchase_order_id FK
+      bigint vendor_purchase_order_id FK
+    }
+    DELIVERY_NOTES {
+      bigint id PK
+      uuid delivery_uuid UK
+      bigint customer_purchase_order_id FK
+      bigint operational_schedule_id FK
+      bigint customer_id FK
+      string status
+      jsonb delivery_snapshot
+    }
+    DELIVERY_NOTE_ITEMS {
+      bigint id PK
+      bigint delivery_note_id FK
+      decimal quantity
+    }
+    SERVICE_COMPLETION_RECORDS {
+      bigint id PK
+      uuid completion_uuid UK
+      bigint customer_purchase_order_id FK
+      bigint customer_id FK
+      string status
+      jsonb service_snapshot
+    }
+    CUSTOMER_INVOICES {
+      bigint id PK
+      uuid invoice_uuid UK
+      bigint customer_id FK
+      bigint created_by FK
+      string status
+      decimal total_amount
+      jsonb invoice_snapshot
+    }
+    CUSTOMER_INVOICE_PURCHASE_ORDER {
+      bigint id PK
+      bigint customer_invoice_id FK
+      bigint customer_purchase_order_id FK
+      jsonb purchase_order_snapshot
+    }
+    CUSTOMER_INVOICE_OPERATIONAL_RECONCILIATION {
+      bigint id PK
+      bigint customer_invoice_id FK
+      bigint operational_reconciliation_id FK
+    }
+
+    %% PURCHASING AND ACCOUNTING
+    DEPARTMENTS ||--o{ PURCHASE_REQUESTS : department_id
+    USERS ||--o{ PURCHASE_REQUESTS : requester_id
+    USERS o|--o{ PURCHASE_REQUESTS : submitted_by
+    USERS o|--o{ PURCHASE_REQUESTS : approved_by
+    USERS o|--o{ PURCHASE_REQUESTS : rejected_by
+    PURCHASE_REQUESTS ||--o{ PURCHASE_REQUEST_ITEMS : purchase_request_id
+    SUPPLIERS ||--o{ VENDOR_QUOTATIONS : supplier_id
+    DEPARTMENTS ||--o{ VENDOR_QUOTATIONS : department_id
+    USERS ||--o{ VENDOR_QUOTATIONS : created_by
+    USERS ||--o{ SUPPLIERS : created_by
+    SUPPLIERS ||--o{ VENDOR_PURCHASE_ORDERS : supplier_id
+    DEPARTMENTS ||--o{ VENDOR_PURCHASE_ORDERS : department_id
+    USERS ||--o{ VENDOR_PURCHASE_ORDERS : created_by
+    USERS o|--o{ VENDOR_PURCHASE_ORDERS : released_by
+    VENDOR_QUOTATIONS o|--o{ VENDOR_PURCHASE_ORDERS : vendor_quotation_id
+    VENDOR_PURCHASE_ORDERS ||--o{ VENDOR_PURCHASE_ORDER_ITEMS : vendor_purchase_order_id
+    VENDOR_PURCHASE_ORDERS ||--o{ VENDOR_GOODS_RECEIPTS : vendor_purchase_order_id
+    DEPARTMENTS ||--o{ VENDOR_GOODS_RECEIPTS : department_id
+    USERS ||--o{ VENDOR_GOODS_RECEIPTS : created_by
+    VENDOR_GOODS_RECEIPTS ||--o{ VENDOR_GOODS_RECEIPT_ITEMS : receipt and PO composite FK
+    VENDOR_PURCHASE_ORDER_ITEMS ||--o{ VENDOR_GOODS_RECEIPT_ITEMS : PO item and PO composite FK
+    SUPPLIERS o|--o{ VENDOR_INVOICES : supplier_id
+    DEPARTMENTS ||--o{ VENDOR_INVOICES : department_id
+    USERS ||--o{ VENDOR_INVOICES : requester_id
+    VENDOR_INVOICES ||--o{ VENDOR_INVOICE_VENDOR_PURCHASE_ORDER : vendor_invoice_id
+    VENDOR_PURCHASE_ORDERS ||--o{ VENDOR_INVOICE_VENDOR_PURCHASE_ORDER : vendor_purchase_order_id
+    VENDOR_INVOICES ||--o{ VENDOR_INVOICE_VENDOR_GOODS_RECEIPT : vendor_invoice_id
+    VENDOR_GOODS_RECEIPTS ||--o{ VENDOR_INVOICE_VENDOR_GOODS_RECEIPT : vendor_goods_receipt_id
+    USERS ||--o{ PAYMENT_REQUESTS : requester_id
+    DEPARTMENTS ||--o{ PAYMENT_REQUESTS : department_id
+    PAYMENT_REQUESTS ||--o{ PAYMENT_REQUEST_PURCHASE_REQUEST : payment_request_id
+    PURCHASE_REQUESTS ||--o{ PAYMENT_REQUEST_PURCHASE_REQUEST : purchase_request_id
+    PAYMENT_REQUESTS ||--o{ PAYMENT_REQUEST_VENDOR_INVOICE : payment_request_id
+    VENDOR_INVOICES ||--o{ PAYMENT_REQUEST_VENDOR_INVOICE : vendor_invoice_id
+    USERS ||--o{ COMPANY_BANK_ACCOUNTS : created_by
+    DEPARTMENTS o|--o{ COMPANY_BANK_ACCOUNTS : created_department_id
+    COMPANY_BANK_ACCOUNTS ||--o{ BANK_MOVEMENT_REFERENCES : company_bank_account_id
+    USERS ||--o{ BANK_MOVEMENT_REFERENCES : created_by
+    DEPARTMENTS o|--o{ BANK_MOVEMENT_REFERENCES : created_department_id
+
+    SUPPLIERS {
+      bigint id PK
+      string name
+      bigint created_by FK
+      timestamp deleted_at
+    }
+    VENDOR_QUOTATIONS {
+      bigint id PK
+      uuid quotation_uuid UK
+      bigint supplier_id FK
+      bigint department_id FK
+      bigint created_by FK
+      string status
+      timestamp deleted_at
+    }
+    VENDOR_PURCHASE_ORDERS {
+      bigint id PK
+      uuid purchase_order_uuid UK
+      bigint supplier_id FK
+      bigint vendor_quotation_id FK
+      bigint department_id FK
+      string status
+      bigint created_by FK
+      bigint released_by FK
+      timestamp deleted_at
+    }
+    VENDOR_PURCHASE_ORDER_ITEMS {
+      bigint id PK
+      bigint vendor_purchase_order_id FK
+      decimal quantity
+      decimal unit_price
+      decimal line_total
+    }
+    VENDOR_GOODS_RECEIPTS {
+      bigint id PK
+      uuid receipt_uuid UK
+      bigint vendor_purchase_order_id FK
+      bigint department_id FK
+      bigint created_by FK
+      string status
+    }
+    VENDOR_GOODS_RECEIPT_ITEMS {
+      bigint id PK
+      bigint vendor_goods_receipt_id FK
+      bigint vendor_purchase_order_id FK
+      bigint vendor_purchase_order_item_id FK
+      decimal quantity
+    }
+    VENDOR_INVOICES {
+      bigint id PK
+      uuid invoice_uuid UK
+      string duplicate_fingerprint UK
+      bigint supplier_id FK
+      bigint department_id FK
+      bigint requester_id FK
+      decimal amount
+      string status
+    }
+    VENDOR_INVOICE_VENDOR_PURCHASE_ORDER {
+      bigint id PK
+      bigint vendor_invoice_id FK
+      bigint vendor_purchase_order_id FK
+    }
+    VENDOR_INVOICE_VENDOR_GOODS_RECEIPT {
+      bigint id PK
+      bigint vendor_invoice_id FK
+      bigint vendor_goods_receipt_id FK
+    }
+    PURCHASE_REQUESTS {
+      bigint id PK
+      uuid request_uuid UK
+      bigint requester_id FK
+      bigint department_id FK
+      bigint submitted_by FK
+      bigint approved_by FK
+      bigint rejected_by FK
+      string status
+      decimal total_estimated
+      timestamp deleted_at
+    }
+    PURCHASE_REQUEST_ITEMS {
+      bigint id PK
+      bigint purchase_request_id FK
+      decimal quantity
+      decimal estimated_total
+    }
+    PAYMENT_REQUESTS {
+      bigint id PK
+      uuid request_uuid UK
+      bigint requester_id FK
+      bigint department_id FK
+      decimal amount
+      string status
+    }
+    PAYMENT_REQUEST_PURCHASE_REQUEST {
+      bigint id PK
+      bigint payment_request_id FK
+      bigint purchase_request_id FK
+    }
+    PAYMENT_REQUEST_VENDOR_INVOICE {
+      bigint id PK
+      bigint payment_request_id FK
+      bigint vendor_invoice_id FK
+    }
+    COMPANY_BANK_ACCOUNTS {
+      bigint id PK
+      uuid account_uuid UK
+      string account_number_encrypted
+      string account_number_fingerprint UK
+      string status
+    }
+    BANK_MOVEMENT_REFERENCES {
+      bigint id PK
+      uuid movement_uuid UK
+      bigint company_bank_account_id FK
+      bigint created_by FK
+      bigint created_department_id FK
+      decimal amount
+      string matching_status
+    }
+
+    %% OPERASIONAL
+    CUSTOMERS ||--o{ OPERATIONAL_SCHEDULES : customer_id
+    FLEET_UNITS ||--o{ OPERATIONAL_SCHEDULES : fleet_unit_id
+    QUOTATIONS o|--o{ OPERATIONAL_SCHEDULES : quotation_id
+    USERS ||--o{ OPERATIONAL_SCHEDULES : created_by
+    CUSTOMERS ||--o{ OPERATIONAL_RECONCILIATIONS : customer_id
+    USERS o|--o{ OPERATIONAL_RECONCILIATIONS : created_by
+    OPERATIONAL_RECONCILIATIONS ||--o{ OPERATIONAL_RECONCILIATION_DELIVERY_NOTE : operational_reconciliation_id
+    DELIVERY_NOTES ||--o{ OPERATIONAL_RECONCILIATION_DELIVERY_NOTE : delivery_note_id
+
+    FLEET_UNITS {
+      bigint id PK
+      string unit_code UK
+      string license_plate UK
+      bigint created_by FK
+      timestamp deleted_at
+    }
+    USERS ||--o{ FLEET_UNITS : created_by
+    OPERATIONAL_SCHEDULES {
+      bigint id PK
+      string schedule_reference UK
+      bigint customer_id FK
+      bigint fleet_unit_id FK
+      bigint quotation_id FK
+      string status
+      timestamp deleted_at
+    }
+    OPERATIONAL_RECONCILIATIONS {
+      bigint id PK
+      uuid reconciliation_uuid UK
+      bigint customer_id FK
+      bigint created_by FK
+    }
+    OPERATIONAL_RECONCILIATION_DELIVERY_NOTE {
+      bigint id PK
+      bigint operational_reconciliation_id FK
+      bigint delivery_note_id FK
+    }
+
+    %% HR & GA
+    DEPARTMENTS ||--o{ EMPLOYEES : department_id
+    POSITIONS o|--o{ EMPLOYEES : position_id
+    USERS ||--o{ EMPLOYEES : created_by
+    EMPLOYEES ||--o{ EMPLOYEE_ATTENDANCE_RECORDS : employee_id
+    USERS ||--o{ EMPLOYEE_ATTENDANCE_RECORDS : created_by
+    EMPLOYEES ||--o{ EMPLOYEE_LEAVE_RECORDS : employee_id
+    USERS ||--o{ EMPLOYEE_LEAVE_RECORDS : created_by
+    EMPLOYEES ||--o{ EMPLOYEE_TRAINING_RECORDS : employee_id
+    USERS ||--o{ EMPLOYEE_TRAINING_RECORDS : created_by
+    EMPLOYEES ||--o{ MEDICAL_ADMINISTRATION_RECORDS : employee_id
+    USERS ||--o{ MEDICAL_ADMINISTRATION_RECORDS : created_by
+    DEPARTMENTS ||--o{ COMPANY_ASSETS : department_id
+    EMPLOYEES o|--o{ COMPANY_ASSETS : custodian_employee_id
+    USERS ||--o{ COMPANY_ASSETS : created_by
+
+    EMPLOYEES {
+      bigint id PK
+      string employee_number UK
+      bigint department_id FK
+      bigint position_id FK
+      string employment_status
+      bigint created_by FK
+    }
+    EMPLOYEE_ATTENDANCE_RECORDS {
+      bigint id PK
+      bigint employee_id FK
+      date attendance_date
+      bigint created_by FK
+    }
+    EMPLOYEE_LEAVE_RECORDS {
+      bigint id PK
+      bigint employee_id FK
+      date start_date
+      date end_date
+      bigint created_by FK
+    }
+    EMPLOYEE_TRAINING_RECORDS {
+      bigint id PK
+      bigint employee_id FK
+      string training_name
+      date start_date
+      date end_date
+      bigint created_by FK
+    }
+    MEDICAL_ADMINISTRATION_RECORDS {
+      bigint id PK
+      bigint employee_id FK
+      date scheduled_date
+      date completed_date
+      bigint created_by FK
+    }
+    COMPANY_ASSETS {
+      bigint id PK
+      string asset_number UK
+      bigint department_id FK
+      bigint custodian_employee_id FK
+      bigint created_by FK
+      string status
+    }
+
+    %% QMS
+    DEPARTMENTS ||--o{ INTERNAL_AUDITS : department_id
+    EMPLOYEES o|--o{ INTERNAL_AUDITS : auditor_employee_id
+    USERS ||--o{ INTERNAL_AUDITS : created_by
+    DEPARTMENTS ||--o{ PROBLEM_RECORDS : department_id
+    EMPLOYEES o|--o{ PROBLEM_RECORDS : responsible_employee_id
+    USERS ||--o{ PROBLEM_RECORDS : created_by
+
+    INTERNAL_AUDITS {
+      bigint id PK
+      string audit_number UK
+      string submission_token UK
+      bigint department_id FK
+      bigint auditor_employee_id FK
+      date scheduled_date
+      string status
+    }
+    PROBLEM_RECORDS {
+      bigint id PK
+      string problem_number UK
+      string submission_token UK
+      bigint department_id FK
+      bigint responsible_employee_id FK
+      date due_date
+      string status
+    }
+
+    %% SETTINGS, AUDIT AND LARAVEL INFRASTRUCTURE
+    USERS o|--o{ AUDIT_LOGS : actor_id
+    USERS o|--o{ SYSTEM_SETTINGS : updated_by
+    DOCUMENT_TEMPLATES ||--o{ DOCUMENT_TEMPLATE_VERSIONS : document_template_id
+    USERS o|--o{ DOCUMENT_TEMPLATE_VERSIONS : created_by
+    USERS ||--o{ WORK_ITEMS : assignee_id
+    DEPARTMENTS ||--o{ WORK_ITEMS : department_id
+
+    COMPANY_PROFILES {
+      bigint id PK
+      string name
+      string logo_url
+      string document_logo_path
+      string app_icon_path
+      string favicon_path
+      string app_tagline
+      integer version
+    }
+    SYSTEM_SETTINGS {
+      bigint id PK
+      string key UK
+      string type
+      string group
+      bigint updated_by FK
+    }
+    DOCUMENT_TEMPLATES {
+      bigint id PK
+      string type UK
+      string name
+      integer version
+    }
+    DOCUMENT_TEMPLATE_VERSIONS {
+      bigint id PK
+      bigint document_template_id FK
+      integer version
+      bigint created_by FK
+    }
+    AUDIT_LOGS {
+      bigint id PK
+      bigint actor_id FK
+      string subject_type
+      bigint subject_id
+      string action
+      jsonb old_values
+      jsonb new_values
+    }
+    WORK_ITEMS {
+      bigint id PK
+      string reference UK
+      bigint department_id FK
+      bigint assignee_id FK
+      boolean is_demo
+    }
+    SESSIONS {
+      string id PK
+      bigint user_id
+      string ip_address
+      string user_agent
+      bigint last_activity
+    }
+    PASSWORD_RESET_TOKENS {
+      string email PK
+      string token
+      timestamp created_at
+    }
+    MIGRATIONS {
+      bigint id PK
+      string migration
+      integer batch
+    }
+    CACHE {
+      string key PK
+      text value
+      integer expiration
+    }
+    CACHE_LOCKS {
+      string key PK
+      string owner
+      integer expiration
+    }
+    JOBS {
+      bigint id PK
+      string queue
+      text payload
+      integer attempts
+    }
+    JOB_BATCHES {
+      string id PK
+      integer total_jobs
+      integer pending_jobs
+    }
+    FAILED_JOBS {
+      bigint id PK
+      uuid uuid UK
+      text exception
+      timestamp failed_at
+    }
+
+    %% Relationships intentionally absent from PostgreSQL FK catalog:
+    %% AUDIT_LOGS subject_type/subject_id is a polymorphic reference.
+    %% SESSIONS user_id, COMPANY_PROFILES, PASSWORD_RESET_TOKENS.email, and the legacy
+    %% QUOTATIONS.customer_purchase_order_id column do not declare FKs.
+    %% VENDOR_GOODS_RECEIPT_ITEMS has composite FKs to keep receipt and PO item in one PO.
+    %% CUSTOMER_PURCHASE_ORDER_QUOTATION and other *_pivot tables have pair uniqueness.
+    %% USER_MODULE_ACCESS unique key is (user_id,module); module values are code allowlist.
+    %% POSITIONS has unique (department_id, normalized_name), not normalized_name alone.
+    %% Business pivot pair uniqueness exists alongside surrogate id PKs; role_user, permission_role,
+    %% user_module_access and user_department_access instead use composite primary keys.
+    %% Unique pairs: customer_invoice_operational_reconciliation(invoice_id,reconciliation_id),
+    %% customer_invoice_purchase_order(invoice_id,customer_po_id), customer_purchase_order_purchase_request,
+    %% customer_purchase_order_quotation, customer_purchase_order_vendor_purchase_order,
+    %% operational_reconciliation_delivery_note, payment_request_purchase_request,
+    %% payment_request_vendor_invoice, vendor_invoice_vendor_goods_receipt,
+    %% vendor_invoice_vendor_purchase_order, vendor_goods_receipt_items(receipt_id,po_item_id).
+    %% document_template_versions is unique on (document_template_id, version).
+    %% The 5 local-only migrations absent from the 66-entry hash manifest are:
+    %% 2026_12_08_090000_add_business_draft_soft_deletes,
+    %% 2026_12_08_100000_add_purchasing_draft_soft_deletes,
+    %% 2026_12_09_090000_add_quotation_department_ownership,
+    %% 2026_12_09_100000_add_calculation_department_ownership,
+    %% 2026_12_10_090000_add_controlled_business_record_soft_deletes.
+    %% Department seed codes: SALES, PURCHASING, OPS, HRGA, ACC, QMS.
+    %% Laravel infrastructure tables also present: SESSIONS, PASSWORD_RESET_TOKENS,
+    %% MIGRATIONS, CACHE, CACHE_LOCKS, JOBS, JOB_BATCHES, FAILED_JOBS.
+    %% Local-only soft deletes are in five migrations excluded from the 66-entry Neon Operational manifest.
