@@ -6,13 +6,13 @@ Enam departemen: Sales & Marketing, Purchasing, Operasional, HR & GA, Accounting
 
 ## 1. Persyaratan
 
-| Software | Versi / catatan |
-| --- | --- |
-| Git | Mendukung `git switch` |
-| PHP | 8.3+ dengan ekstensi `pdo_pgsql` |
-| Composer | 2.x |
-| Node.js + npm | Node 22+ |
-| PostgreSQL | Lokal, TCP `127.0.0.1:5432` (CI memakai PostgreSQL 18) |
+| Software      | Versi / catatan                                        |
+| ------------- | ------------------------------------------------------ |
+| Git           | Mendukung `git switch`                                 |
+| PHP           | 8.3+ dengan ekstensi `pdo_pgsql`                       |
+| Composer      | 2.x                                                    |
+| Node.js + npm | Node 22+                                               |
+| PostgreSQL    | Lokal, TCP `127.0.0.1:5432` (CI memakai PostgreSQL 18) |
 
 Cek di PowerShell (Windows) atau Terminal (Linux):
 
@@ -115,14 +115,14 @@ Route `/` membuka alur login. Login menggunakan email dan password.
 
 Super Admin pertama membuat akun melalui **Settings → Manajemen Pengguna**. Buat akun Admin/User dengan email login, password awal, Department, Position, dan Module Access yang sesuai. Pengguna mengganti password pada login pertama. User yang lupa password meminta reset kepada Super Admin melalui detail pengguna.
 
-| Departemen | Department | Module Access yang relevan |
-| --- | --- | --- |
-| Sales & Marketing | Sales (`SALES`) | Dashboard, Sales & Marketing |
-| Purchasing | Purchasing (`PURCHASING`) | Dashboard, Purchasing |
-| Operasional | Operasional (`OPS`) | Dashboard, Operasional |
-| HR & GA | HR & GA (`HRGA`) | Dashboard, HR & GA |
-| Accounting | Accounting (`ACC`) | Dashboard, Accounting |
-| QMS | QMS (`QMS`) | Dashboard, QMS |
+| Departemen        | Department                | Module Access yang relevan   |
+| ----------------- | ------------------------- | ---------------------------- |
+| Sales & Marketing | Sales (`SALES`)           | Dashboard, Sales & Marketing |
+| Purchasing        | Purchasing (`PURCHASING`) | Dashboard, Purchasing        |
+| Operasional       | Operasional (`OPS`)       | Dashboard, Operasional       |
+| HR & GA           | HR & GA (`HRGA`)          | Dashboard, HR & GA           |
+| Accounting        | Accounting (`ACC`)        | Dashboard, Accounting        |
+| QMS               | QMS (`QMS`)               | Dashboard, QMS               |
 
 Pilih posisi PIC/Staf yang sesuai. **Admin** wajib mendapat Module Access dan satu atau lebih Department Scope; scope membatasi department yang dapat dikelola. **User** wajib mendapat Department, Position, dan Module Access; Department Scope khusus Admin. Pilih hanya modul dan scope yang dibutuhkan.
 
@@ -158,17 +158,17 @@ GitHub Actions menjalankan migration PostgreSQL, build frontend, pemeriksaan npm
 
 ## 9. Troubleshooting umum
 
-| Masalah | Periksa |
-| --- | --- |
-| PHP/Composer tidak cocok | PHP CLI 8.3+, Composer 2; jalankan `php -v` dan `composer --version`. |
-| `could not find driver` | Aktifkan `pdo_pgsql` untuk PHP CLI dan cek `php -m`. |
-| PostgreSQL gagal autentikasi/koneksi | Pastikan service aktif, host `127.0.0.1`, port 5432, role/password benar, dan `DB_URL` kosong. |
-| Database tidak ditemukan | Cek `DB_DATABASE` dan pembuatan database/owner lokal. |
-| `APP_KEY` kosong | Jalankan `php artisan key:generate` hanya untuk instalasi baru. |
-| Migration/seeder gagal | Jalankan `php artisan config:clear`, cek koneksi, lalu `php artisan migrate:status`; jangan reset database berisi data. |
-| Super Admin belum ada | Jalankan `WorkspaceSeeder`, lalu bootstrap sebelum membuat akun lain. |
-| Login sukses tetapi modul 403/hilang | Periksa role, Department/Position, Module Access, permission, dan Department Scope Admin. |
-| Login/email/reset bermasalah | Pastikan `EMAIL_VERIFICATION_ENABLED=false`, `PASSWORD_RECOVERY_MODE=admin_assisted`, lalu `php artisan config:clear`. Reset dilakukan Super Admin. |
-| Logo tidak tampil | Jalankan `php artisan storage:link`. |
-| Vite gagal | Pastikan Node 22+, `npm ci` berhasil, dan `npm run dev` berjalan. |
-| Git/CI gagal | Periksa `git status`, selesaikan conflict tanpa membuang perubahan; baca log job GitHub Actions. |
+| Masalah                              | Periksa                                                                                                                                             |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PHP/Composer tidak cocok             | PHP CLI 8.3+, Composer 2; jalankan `php -v` dan `composer --version`.                                                                               |
+| `could not find driver`              | Aktifkan `pdo_pgsql` untuk PHP CLI dan cek `php -m`.                                                                                                |
+| PostgreSQL gagal autentikasi/koneksi | Pastikan service aktif, host `127.0.0.1`, port 5432, role/password benar, dan `DB_URL` kosong.                                                      |
+| Database tidak ditemukan             | Cek `DB_DATABASE` dan pembuatan database/owner lokal.                                                                                               |
+| `APP_KEY` kosong                     | Jalankan `php artisan key:generate` hanya untuk instalasi baru.                                                                                     |
+| Migration/seeder gagal               | Jalankan `php artisan config:clear`, cek koneksi, lalu `php artisan migrate:status`; jangan reset database berisi data.                             |
+| Super Admin belum ada                | Jalankan `WorkspaceSeeder`, lalu bootstrap sebelum membuat akun lain.                                                                               |
+| Login sukses tetapi modul 403/hilang | Periksa role, Department/Position, Module Access, permission, dan Department Scope Admin.                                                           |
+| Login/email/reset bermasalah         | Pastikan `EMAIL_VERIFICATION_ENABLED=false`, `PASSWORD_RECOVERY_MODE=admin_assisted`, lalu `php artisan config:clear`. Reset dilakukan Super Admin. |
+| Logo tidak tampil                    | Jalankan `php artisan storage:link`.                                                                                                                |
+| Vite gagal                           | Pastikan Node 22+, `npm ci` berhasil, dan `npm run dev` berjalan.                                                                                   |
+| Git/CI gagal                         | Periksa `git status`, selesaikan conflict tanpa membuang perubahan; baca log job GitHub Actions.                                                    |
