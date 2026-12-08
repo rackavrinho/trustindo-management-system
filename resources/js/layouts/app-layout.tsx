@@ -474,6 +474,13 @@ export default function AppLayout({
 }) {
     const page = usePage<{
         auth: Auth;
+        companyBranding?: {
+            name?: string | null;
+            app_tagline?: string | null;
+            app_icon_url?: string;
+            favicon_url?: string;
+            favicon_type?: string;
+        };
         flash: { status?: string; warning?: string };
         employee?: { name?: string };
         template?: { name?: string };
@@ -481,6 +488,24 @@ export default function AppLayout({
         customer?: { name?: string };
     }>();
     const { auth, flash } = page.props;
+    const companyName = page.props.companyBranding?.name ?? '';
+    const companyTagline = page.props.companyBranding?.app_tagline ?? '';
+    const sidebarBrandText = companyTagline || companyName;
+    const appIconUrl =
+        page.props.companyBranding?.app_icon_url ??
+        '/brand/trustindo-icon-blue-green.png';
+    const faviconUrl = page.props.companyBranding?.favicon_url;
+    const faviconType = page.props.companyBranding?.favicon_type ?? 'image/png';
+    useEffect(() => {
+        if (!faviconUrl) return;
+        const favicon = document.querySelector<HTMLLinkElement>(
+            'link[data-company-favicon]',
+        );
+        if (favicon) {
+            favicon.href = faviconUrl;
+            favicon.type = faviconType;
+        }
+    }, [faviconUrl, faviconType]);
     const pageUrl = page.url;
     const [pathname, query = ''] = pageUrl.split('?');
     const canAccessAdminSettings =
@@ -611,17 +636,17 @@ export default function AppLayout({
                 <Link
                     href="/perusahaan/profil"
                     prefetch="hover"
-                    aria-label="Profil Perusahaan — Trustindo Abadi Makmur"
+                    aria-label={`Profil Perusahaan — ${companyName}`}
                     title={
                         isSidebarCollapsed
-                            ? 'Profil Perusahaan — Trustindo Abadi Makmur'
+                            ? `Profil Perusahaan — ${companyName}`
                             : undefined
                     }
                     onClick={() => setOpen(false)}
                     className={`mx-3 mt-4 mb-5 flex items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-accent/40 px-3 py-3 transition-colors hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring ${isSidebarCollapsed ? 'lg:justify-center lg:px-1' : ''}`}
                 >
                     <img
-                        src="/brand/trustindo-icon-blue-green.png"
+                        src={appIconUrl}
                         alt=""
                         className="size-10 shrink-0 object-contain"
                     />
@@ -629,11 +654,8 @@ export default function AppLayout({
                         className={`min-w-0 flex-1 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
                     >
                         <b className="block truncate text-[13px] text-sidebar-foreground">
-                            Trustindo Abadi Makmur
+                            {sidebarBrandText}
                         </b>
-                        <small className="text-[13px] text-muted-foreground">
-                            Internal Workspace
-                        </small>
                     </span>
                     {!isSidebarCollapsed && <ChevronRight size={14} />}
                 </Link>

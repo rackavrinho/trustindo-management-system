@@ -105,9 +105,19 @@ test('company profile saves the requested identity and document branding fields 
             ->component('company')
             ->where('profile.name', 'PT Trustindo Abadi Makmur')
             ->where('profile.short_name', null)
-            ->where('applicationName', $brandingBefore['application_name'])
+            ->missing('applicationName')
+            ->where('companyBranding.name', 'PT Trustindo Abadi Makmur')
+            ->where('companyBranding.app_tagline', null)
+            ->where('companyBranding.app_icon_url', asset('brand/trustindo-icon-blue-green.png'))
+            ->where('companyBranding.favicon_url', asset('favicon.png?v=4'))
             ->where('mainLogoUrl', asset('brand/trustindo-logo-v2.jpeg'))
-            ->where('faviconUrl', asset('favicon.svg')));
+        );
+
+    $faviconPng = UploadedFile::fake()->image('favicon-source.png', 32, 32);
+    $faviconData = (string) file_get_contents($faviconPng->getPathname());
+    $faviconIco = pack('vvv', 0, 1, 1)
+        .pack('CCCCvvVV', 32, 32, 0, 0, 1, 32, strlen($faviconData), 22)
+        .$faviconData;
 
     $this->actingAs($admin)->post('/perusahaan/profil', [
         '_method' => 'PUT',
@@ -123,8 +133,10 @@ test('company profile saves the requested identity and document branding fields 
         'logo_url' => null,
         'app_tagline' => 'Control Center',
         'document_logo' => UploadedFile::fake()->image('document-logo.png', 300, 100),
+        'app_icon' => UploadedFile::fake()->image('app-icon.png', 128, 128),
+        'favicon' => UploadedFile::fake()->createWithContent('favicon.ico', $faviconIco),
         'version' => 0,
-    ])->assertRedirect();
+    ])->assertRedirect()->assertSessionHasNoErrors();
 
     $profile = DB::table('company_profiles')->find(1);
     expect($profile->name)->toBe('PT Trustindo Abadi Makmur')
@@ -134,8 +146,12 @@ test('company profile saves the requested identity and document branding fields 
         ->and($profile->whatsapp)->toBe('+62 812-3456-7890')
         ->and($profile->email)->toBe('office@example.test')
         ->and($profile->app_tagline)->toBe('Control Center')
+        ->and(str_starts_with($profile->app_icon_path, 'company/app-icons/'))->toBeTrue()
+        ->and(str_starts_with($profile->favicon_path, 'company/favicons/'))->toBeTrue()
         ->and($profile->version)->toBe(1);
     Storage::disk('public')->assertExists($profile->document_logo_path);
+    Storage::disk('public')->assertExists($profile->app_icon_path);
+    Storage::disk('public')->assertExists($profile->favicon_path);
 
     $this->actingAs($admin)->get('/perusahaan/profil')
         ->assertOk()
@@ -143,7 +159,50 @@ test('company profile saves the requested identity and document branding fields 
             ->where('profile.short_name', 'TRUSTINDO')
             ->where('profile.whatsapp', '+62 812-3456-7890')
             ->where('profile.app_tagline', 'Control Center')
+            ->where('companyBranding.name', 'PT Trustindo Abadi Makmur')
+            ->where('companyBranding.app_tagline', 'Control Center')
+            ->where('companyBranding.app_icon_url', Storage::disk('public')->url($profile->app_icon_path))
+            ->where('companyBranding.favicon_url', Storage::disk('public')->url($profile->favicon_path).'?v=1')
+            ->where('companyBranding.favicon_type', 'image/x-icon')
             ->where('documentLogoUrl', Storage::disk('public')->url($profile->document_logo_path)));
+
+    $this->actingAs($admin)->get('/dashboard')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('companyBranding.name', 'PT Trustindo Abadi Makmur')
+            ->where('companyBranding.app_tagline', 'Control Center'))
+        ->assertSee(Storage::disk('public')->url($profile->favicon_path).'?v=1', false);
+
+    $savedAppIconPath = $profile->app_icon_path;
+    $savedFaviconPath = $profile->favicon_path;
+    $savedDocumentLogoPath = $profile->document_logo_path;
+
+    $this->actingAs($admin)->post('/perusahaan/profil', [
+        '_method' => 'PUT',
+        'name' => 'PT Trustindo Abadi Makmur',
+        'app_tagline' => 'Control Center',
+        'reset_app_icon' => '1',
+        'reset_favicon' => '1',
+        'version' => 1,
+    ])->assertRedirect();
+
+    $profile = DB::table('company_profiles')->find(1);
+    expect($profile->name)->toBe('PT Trustindo Abadi Makmur')
+        ->and($profile->app_icon_path)->toBeNull()
+        ->and($profile->favicon_path)->toBeNull()
+        ->and($profile->document_logo_path)->not->toBeNull();
+    Storage::disk('public')->assertMissing($savedAppIconPath);
+    Storage::disk('public')->assertMissing($savedFaviconPath);
+    Storage::disk('public')->assertExists($savedDocumentLogoPath);
+
+    $this->actingAs($admin)->get('/perusahaan/profil')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('companyBranding.name', 'PT Trustindo Abadi Makmur')
+            ->where('companyBranding.app_tagline', 'Control Center')
+            ->where('companyBranding.app_icon_url', asset('brand/trustindo-icon-blue-green.png'))
+            ->where('companyBranding.favicon_url', asset('favicon.png?v=4')))
+        ->assertSee(asset('favicon.png?v=4'), false);
 
     expect(config('app.name'))->toBe($brandingBefore['application_name'])
         ->and(DB::table('system_settings')->where('key', 'app.company_name')->value('value'))->toBe($brandingBefore['system_company_name'])
@@ -162,8 +221,10 @@ test('company profile rejects invalid WhatsApp and document logo uploads without
         'name' => 'PT Trustindo Abadi Makmur',
         'whatsapp' => 'not-a-phone',
         'document_logo' => UploadedFile::fake()->create('document-logo.pdf', 100, 'application/pdf'),
+        'app_icon' => UploadedFile::fake()->createWithContent('app-icon.png', 'not an image'),
+        'favicon' => UploadedFile::fake()->createWithContent('favicon.png', 'not an image'),
         'version' => 0,
-    ])->assertSessionHasErrors(['whatsapp', 'document_logo']);
+    ])->assertSessionHasErrors(['whatsapp', 'document_logo', 'app_icon', 'favicon']);
 
     $this->assertDatabaseHas('company_profiles', [
         'id' => 1,
