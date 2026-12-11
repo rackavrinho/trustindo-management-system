@@ -3,6 +3,7 @@
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Permission;
+use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogService;
@@ -41,6 +42,8 @@ function employeePayload(int $departmentId, array $overrides = []): array
 }
 
 it('lists all three business roles and marks a missing Admin database role as awaiting activation', function (): void {
+    Role::query()->create(['name' => 'PIC Bidang', 'slug' => 'pic']);
+
     $this->actingAs($this->actor)->get(route('settings.users.create'))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
@@ -48,12 +51,15 @@ it('lists all three business roles and marks a missing Admin database role as aw
             ->where('roles.1.slug', 'admin')
             ->where('roles.1.available', false)
             ->where('roles.2.slug', 'user')
+            ->where('roles', fn ($roles) => collect($roles)->pluck('slug')->all() === ['super_admin', 'admin', 'user'])
             ->has('roles', 3));
 });
 
 it('creates an unverified account with an individual module allowlist and requires verification and a first-login password change', function (): void {
     Notification::fake();
     Role::query()->create(['name' => 'User', 'slug' => 'user']);
+
+    expect(Position::query()->count())->toBe(0);
 
     $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($this->department->id))
         ->assertRedirect()
@@ -66,6 +72,7 @@ it('creates an unverified account with an individual module allowlist and requir
         ->and($employee->must_change_password_at)->not->toBeNull()
         ->and($employee->hasRole('user'))->toBeTrue()
         ->and($employee->position->name)->toBe('Sales Staff')
+        ->and(Position::query()->count())->toBe(1)
         ->and($employee->moduleAccessModules())->toBe(['sales', 'dashboard']);
     Notification::assertSentTo($employee, VerifyEmail::class);
 });

@@ -11,6 +11,7 @@ use Database\Seeders\RbacSeeder;
 use Database\Seeders\WorkspaceSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 
@@ -194,4 +195,54 @@ it('keeps the permission catalogue available to internal RBAC and provisioning c
     expect(count($groups))->toBeGreaterThan(100)
         ->and(collect($groups)->pluck('module')->contains('other'))->toBeFalse()
         ->and(collect($groups)->pluck('slug'))->toContain('dashboard.view_department');
+});
+
+it('keeps WorkspaceSeeder idempotent without overwriting existing permission metadata or role grants', function (): void {
+    $seeder = app(WorkspaceSeeder::class);
+    $seeder->run();
+
+    $dashboardPermission = Permission::query()->where('slug', 'dashboard.view_department')->firstOrFail();
+    $dashboardPermission->forceFill([
+        'name' => 'Existing dashboard permission label',
+        'module' => 'dashboard',
+        'description' => 'Existing dashboard permission description',
+    ])->save();
+    $permissionMetadataBefore = Permission::query()
+        ->orderBy('id')
+        ->get(['id', 'name', 'slug', 'module', 'description'])
+        ->map(fn (Permission $permission): array => $permission->only(['id', 'name', 'slug', 'module', 'description']))
+        ->all();
+
+    $pic = Role::query()->where('slug', 'pic')->firstOrFail();
+    $customersPermission = Permission::query()->where('slug', 'customers.view')->firstOrFail();
+    $pic->permissions()->syncWithoutDetaching([$customersPermission->id]);
+
+    $grantsBefore = DB::table('permission_role')
+        ->orderBy('role_id')
+        ->orderBy('permission_id')
+        ->get(['role_id', 'permission_id'])
+        ->map(fn (object $grant): array => [(int) $grant->role_id, (int) $grant->permission_id])
+        ->all();
+
+    $seeder->run();
+
+    expect(Department::query()->count())->toBe(6)
+        ->and(Position::query()->count())->toBe(0)
+        ->and(Role::query()->where('slug', 'user')->count())->toBe(1)
+        ->and(Role::query()->where('slug', 'user')->firstOrFail()->permissions()->pluck('permissions.slug')->sort()->values()->all())
+        ->toBe(collect(config('rbac.new_user_default_permissions'))->sort()->values()->all())
+        ->and($dashboardPermission->fresh()->name)->toBe('Existing dashboard permission label')
+        ->and($dashboardPermission->fresh()->module)->toBe('dashboard')
+        ->and($dashboardPermission->fresh()->description)->toBe('Existing dashboard permission description')
+        ->and(Permission::query()
+            ->orderBy('id')
+            ->get(['id', 'name', 'slug', 'module', 'description'])
+            ->map(fn (Permission $permission): array => $permission->only(['id', 'name', 'slug', 'module', 'description']))
+            ->all())->toBe($permissionMetadataBefore)
+        ->and(DB::table('permission_role')
+            ->orderBy('role_id')
+            ->orderBy('permission_id')
+            ->get(['role_id', 'permission_id'])
+            ->map(fn (object $grant): array => [(int) $grant->role_id, (int) $grant->permission_id])
+            ->all())->toBe($grantsBefore);
 });
