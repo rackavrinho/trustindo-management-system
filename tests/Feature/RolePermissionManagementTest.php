@@ -90,7 +90,7 @@ it('seeds a limited operational User baseline only when the business role is fir
         'qms.access',
         'problem_records.update',
     )
-        ->and(count($baseline))->toBe(count(config('rbac.new_user_default_permissions')))
+        ->and(count($baseline))->toBe(count(config('rbac.default_role_permissions.user')))
         ->and($baseline)->not->toContain(
             'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject',
             'purchase_requests.assign_department', 'medical_records.view', 'medical_records.create',
@@ -234,7 +234,7 @@ it('keeps WorkspaceSeeder idempotent without overwriting existing permission met
         ->and(Role::query()->where('slug', 'user')->count())->toBe(1)
         ->and(Role::query()->where('slug', 'pic')->count())->toBe(1)
         ->and(Role::query()->where('slug', 'user')->firstOrFail()->permissions()->pluck('permissions.slug')->sort()->values()->all())
-        ->toBe(collect(config('rbac.new_user_default_permissions'))->sort()->values()->all())
+        ->toBe(collect(config('rbac.default_role_permissions.user'))->sort()->values()->all())
         ->and($dashboardPermission->fresh()->name)->toBe('Existing dashboard permission label')
         ->and($dashboardPermission->fresh()->module)->toBe('dashboard')
         ->and($dashboardPermission->fresh()->description)->toBe('Existing dashboard permission description')

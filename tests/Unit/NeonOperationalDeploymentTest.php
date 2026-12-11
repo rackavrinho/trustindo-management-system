@@ -178,7 +178,7 @@ it('rolls back all operational inserts if existing permission metadata conflicts
 });
 
 it('fails closed if the provisioner definitions drift from RbacSeeder', function () {
-    OperationalRbacProvisioner::assertSeederMatches(dirname(__DIR__, 2).'/database/seeders/RbacSeeder.php');
+    OperationalRbacProvisioner::assertSeederMatches(dirname(__DIR__, 2));
 
     expect(array_column(OperationalRbacProvisioner::PERMISSIONS, 'slug'))->toBe([
         'fleet_units.view',
@@ -197,25 +197,11 @@ it('fails closed if the provisioner definitions drift from RbacSeeder', function
 
 it('keeps department-assignment permissions mapped but outside automatic grants and the Operational allowlist', function () {
     $root = dirname(__DIR__, 2);
-    $seeder = file_get_contents($root.'/database/seeders/RbacSeeder.php');
-    $moduleAccess = file_get_contents($root.'/config/module_access.php');
-    expect($seeder)->toBeString()->and($moduleAccess)->toBeString();
-
-    preg_match('/\$permissions\s*=\s*\[(.*?)\n\s{12}\];/s', $seeder, $permissionBlock);
-    preg_match_all("/\[\s*'name'\s*=>\s*'[^']*',\s*'slug'\s*=>\s*'([^']+)',\s*'module'\s*=>\s*'([^']+)'/s", $permissionBlock[1] ?? '', $permissionMatches, PREG_SET_ORDER);
-    $permissionModules = [];
-    foreach ($permissionMatches as $permissionMatch) {
-        $permissionModules[$permissionMatch[1]] = $permissionMatch[2];
-    }
-
-    preg_match('/in_array\(\$data\[\'module\'\],\s*\[(.*?)\],\s*true\)/s', $seeder, $excludedBlock);
-    preg_match_all("/'([^']+)'/", $excludedBlock[1] ?? '', $excludedMatches);
-    preg_match_all('/\$superAdmin\w+PermissionSlugs\s*=\s*\[(.*?)\n\s{12}\];/s', $seeder, $grantBlocks);
-    $automaticGrantSlugs = [];
-    foreach ($grantBlocks[1] as $grantBlock) {
-        preg_match_all("/'([^']+)'/", $grantBlock, $grantMatches);
-        $automaticGrantSlugs = [...$automaticGrantSlugs, ...$grantMatches[1]];
-    }
+    $permissions = require $root.'/config/permissions.php';
+    $moduleAccess = require $root.'/config/module_access.php';
+    $rbac = require $root.'/config/rbac.php';
+    $permissionModules = array_column($permissions, 'module', 'slug');
+    $automaticGrantSlugs = $rbac['default_role_permissions']['super_admin'];
 
     $assignmentModules = [
         'vendor_purchase_orders.assign_department' => ['vendor_purchase_orders', 'purchasing'],
@@ -226,22 +212,18 @@ it('keeps department-assignment permissions mapped but outside automatic grants 
     ];
     foreach ($assignmentModules as $slug => [$module, $accessModule]) {
         expect($permissionModules[$slug] ?? null)->toBe($module)
-            ->and(preg_match("/'".preg_quote($slug, '/')."'\s*=>\s*'".preg_quote($accessModule, '/')."'/", $moduleAccess))->toBe(1)
-            ->and(in_array($module, $excludedMatches[1], true))->toBeTrue()
+            ->and($moduleAccess['permission_modules'][$slug] ?? null)->toBe($accessModule)
             ->and(in_array($slug, $automaticGrantSlugs, true))->toBeFalse()
             ->and(in_array($slug, array_column(OperationalRbacProvisioner::PERMISSIONS, 'slug'), true))->toBeFalse();
     }
 
     foreach (['purchase_requests.submit', 'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject'] as $slug) {
         expect($permissionModules[$slug] ?? null)->toBe('purchase_requests')
-            ->and(preg_match("/'".preg_quote($slug, '/')."'\\s*=>\\s*'accounting'/", $moduleAccess))->toBe(1)
-            ->and(in_array('purchase_requests', $excludedMatches[1], true))->toBeTrue()
+            ->and($moduleAccess['permission_modules'][$slug] ?? null)->toBe('accounting')
             ->and(in_array($slug, $automaticGrantSlugs, true))->toBeFalse()
             ->and(in_array($slug, array_column(OperationalRbacProvisioner::PERMISSIONS, 'slug'), true))->toBeFalse();
     }
 
-    expect(array_diff(['hr_ga', 'qms'], $excludedMatches[1]))
-        ->toBe([])
-        ->and(array_filter($automaticGrantSlugs, fn (string $slug): bool => preg_match('/^(qms\.|internal_audits\.|problem_records\.|medical_records\.)/', $slug) === 1))
+    expect(array_filter($automaticGrantSlugs, fn (string $slug): bool => preg_match('/^(qms\.|internal_audits\.|problem_records\.|medical_records\.)/', $slug) === 1))
         ->toBe([]);
 });
