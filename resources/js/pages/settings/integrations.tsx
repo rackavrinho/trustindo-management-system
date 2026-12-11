@@ -21,16 +21,16 @@ type Integration = {
     description: string;
     icon: typeof Truck;
     accent?: 'green';
+    disabled?: boolean;
 };
 
 const integrations: Integration[] = [
     {
         id: 'cartrack',
-        title: 'Cartrack — GPS kendaraan & monitoring bahan bakar',
-        description:
-            'Posisi armada dan informasi bahan bakar sesuai ketersediaan API',
+        title: 'Cartrack',
+        description: 'Tidak digunakan sesuai arahan perusahaan',
         icon: Truck,
-        accent: 'green',
+        disabled: true,
     },
     {
         id: 'locationiq',
@@ -97,6 +97,7 @@ function IntegrationRow({
     const [open, setOpen] = useState(false);
     const Icon = integration.icon;
     const isFileStorage = integration.id === 'storage';
+    const isDisabled = integration.disabled === true;
     const storageStatus =
         fileStorage.publicDiskDriver === 'local'
             ? fileStorage.publicStorageLinked
@@ -108,6 +109,7 @@ function IntegrationRow({
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
             <button
                 type="button"
+                disabled={isDisabled}
                 className="flex min-h-[72px] w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:gap-4 sm:px-5"
                 aria-expanded={open}
                 aria-controls={`integration-${integration.id}`}
@@ -117,6 +119,7 @@ function IntegrationRow({
                     className={cn(
                         'flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400',
                         integration.accent === 'green' &&
+                            !isDisabled &&
                             'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
                     )}
                 >
@@ -137,7 +140,9 @@ function IntegrationRow({
                             fileStorage.publicDiskDriver === 'local' &&
                             fileStorage.publicStorageLinked
                             ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
+                            : isDisabled
+                              ? 'bg-muted text-muted-foreground'
+                              : 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
                     )}
                 >
                     <span
@@ -147,7 +152,9 @@ function IntegrationRow({
                                 fileStorage.publicDiskDriver === 'local' &&
                                 fileStorage.publicStorageLinked
                                 ? 'bg-emerald-500'
-                                : 'bg-amber-500',
+                                : isDisabled
+                                  ? 'bg-muted-foreground'
+                                  : 'bg-amber-500',
                         )}
                     />
                     {isFileStorage ? storageStatus : 'Belum dikonfigurasi'}
@@ -166,7 +173,12 @@ function IntegrationRow({
                     id={`integration-${integration.id}`}
                     className="border-t border-border bg-muted/20 px-4 py-4 sm:px-5 sm:py-5"
                 >
-                    {isFileStorage ? (
+                    {isDisabled ? (
+                        <p className="text-sm text-muted-foreground">
+                            Cartrack dinonaktifkan dan tidak digunakan oleh
+                            Monitoring Armada.
+                        </p>
+                    ) : isFileStorage ? (
                         <>
                             <p className="text-sm font-medium">
                                 Penyimpanan aktif
