@@ -1,6 +1,6 @@
 # TRUSTINDO AI Vercel demo
 
-This deployment targets a dedicated, empty PostgreSQL database for synthetic demo data. Never point it at development, test, UAT, or company data. Do not run the normal `DatabaseSeeder`: it creates a generic test account.
+This deployment targets a dedicated, empty PostgreSQL database for synthetic demo data. Never point it at development, test, UAT, or company data. `DatabaseSeeder` creates no accounts or fixtures; use only the explicitly documented provisioning steps below.
 
 ## Runtime and limits
 
