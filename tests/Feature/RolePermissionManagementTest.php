@@ -213,7 +213,10 @@ it('keeps WorkspaceSeeder idempotent without overwriting existing permission met
         ->map(fn (Permission $permission): array => $permission->only(['id', 'name', 'slug', 'module', 'description']))
         ->all();
 
-    $pic = Role::query()->where('slug', 'pic')->firstOrFail();
+    expect(Role::query()->where('slug', 'pic')->exists())->toBeFalse();
+
+    $pic = Role::query()->create(['name' => 'Legacy PIC', 'slug' => 'pic', 'is_system' => false]);
+    $pic->permissions()->syncWithoutDetaching([$dashboardPermission->id]);
     $customersPermission = Permission::query()->where('slug', 'customers.view')->firstOrFail();
     $pic->permissions()->syncWithoutDetaching([$customersPermission->id]);
 
@@ -229,6 +232,7 @@ it('keeps WorkspaceSeeder idempotent without overwriting existing permission met
     expect(Department::query()->count())->toBe(6)
         ->and(Position::query()->count())->toBe(0)
         ->and(Role::query()->where('slug', 'user')->count())->toBe(1)
+        ->and(Role::query()->where('slug', 'pic')->count())->toBe(1)
         ->and(Role::query()->where('slug', 'user')->firstOrFail()->permissions()->pluck('permissions.slug')->sort()->values()->all())
         ->toBe(collect(config('rbac.new_user_default_permissions'))->sort()->values()->all())
         ->and($dashboardPermission->fresh()->name)->toBe('Existing dashboard permission label')

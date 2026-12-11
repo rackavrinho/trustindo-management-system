@@ -17,7 +17,7 @@ beforeEach(function (): void {
 function createScopedCustomerUser(
     string $departmentCode,
     array $permissionSlugs,
-    bool $isPic = false,
+    string $businessRole = 'user',
     bool $positionActive = true,
     bool $departmentActive = true,
     bool $userActive = true
@@ -33,34 +33,53 @@ function createScopedCustomerUser(
     $position = Position::query()->create([
         'department_id' => $department->id,
         'code' => $departmentCode.'-'.fake()->unique()->numerify('####'),
-        'name' => $isPic ? 'PIC' : 'Staff',
+        'name' => 'Staff',
         'is_active' => $positionActive,
     ]);
-    $role = Role::query()->create([
-        'name' => 'Customer Role '.fake()->unique()->numerify('####'),
-        'slug' => 'customer-role-'.fake()->unique()->numerify('####'),
-    ]);
+    $role = Role::query()->where('slug', $businessRole)->firstOrFail();
     $permissions = Permission::query()
         ->whereIn('slug', $permissionSlugs)
         ->pluck('id');
-    $role->permissions()->attach($permissions);
-
-    if ($isPic) {
-        $picRole = Role::query()->firstOrCreate(
-            ['slug' => 'pic'],
-            ['name' => 'PIC', 'is_system' => false]
-        );
-        $roleIds = [$role->id, $picRole->id];
-    } else {
-        $roleIds = [$role->id];
-    }
+    $role->permissions()->syncWithoutDetaching($permissions);
 
     $user = User::factory()->create([
         'is_active' => $userActive,
         'email_verified_at' => now(),
     ]);
     $user->forceFill(['position_id' => $position->id])->save();
-    $user->roles()->attach($roleIds);
+    $user->roles()->attach($role->id);
+    $user->configureModuleAccess(['sales']);
+
+    if ($businessRole === 'admin') {
+        $user->departmentAccessScopes()->sync([$department->id]);
+    }
+
+    return $user;
+}
+
+function createLegacyPicViewer(string $departmentCode = 'OPS'): User
+{
+    $department = Department::query()->create([
+        'code' => $departmentCode,
+        'name' => $departmentCode.' Department',
+        'is_active' => true,
+    ]);
+    $position = Position::query()->create([
+        'department_id' => $department->id,
+        'code' => $departmentCode.'-LEGACY-PIC',
+        'name' => 'Legacy PIC',
+        'is_active' => true,
+    ]);
+    $viewerRole = Role::query()->create([
+        'name' => 'Legacy Customer Viewer',
+        'slug' => 'legacy-customer-viewer',
+    ]);
+    $viewerRole->permissions()->attach(Permission::query()->where('slug', 'customers.view')->value('id'));
+    $picRole = Role::query()->create(['name' => 'Legacy PIC', 'slug' => 'pic']);
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $user->forceFill(['position_id' => $position->id])->save();
+    $user->roles()->attach([$viewerRole->id, $picRole->id]);
+    $user->configureModuleAccess(['sales']);
 
     return $user;
 }
@@ -146,55 +165,49 @@ test('active sales user with view permission can view customers across assignmen
         ->assertOk();
 });
 
-test('non sales pic with view permission sees only assigned customers', function () {
-    $pic = createScopedCustomerUser('OPS', ['customers.view'], isPic: true);
-    $assigned = createScopedCustomer('Customer PIC Sendiri', $pic);
-    createScopedCustomer('Customer PIC Lain');
+test('active sales Admin with view permission and Department Scope can view customers globally', function () {
+    $salesAdmin = createScopedCustomerUser('SALES', ['customers.view'], businessRole: 'admin');
+    $customer = createScopedCustomer('Customer Sales Admin');
 
-    $this->actingAs($pic)
+    $this->actingAs($salesAdmin)
         ->get(route('sales.customers.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('customers.total', 1)
-            ->where('customers.data.0.id', $assigned->id)
         );
 });
 
-test('non sales pic cannot view another customer by changing the URL id', function () {
-    $pic = createScopedCustomerUser('OPS', ['customers.view'], isPic: true);
-    $otherCustomer = createScopedCustomer('Customer PIC Lain');
+test('non sales User cannot view an assigned customer by changing the URL id', function () {
+    $user = createScopedCustomerUser('OPS', ['customers.view']);
+    $assigned = createScopedCustomer('Customer Assigned Outside Sales', $user);
 
-    $this->actingAs($pic)
-        ->get(route('sales.customers.show', $otherCustomer))
+    $this->actingAs($user)
+        ->get(route('sales.customers.show', $assigned))
         ->assertForbidden();
 });
 
-test('non sales pic cannot update a customer even when assigned', function () {
-    $pic = createScopedCustomerUser(
-        'OPS',
-        ['customers.view', 'customers.update'],
-        isPic: true
-    );
-    $customer = createScopedCustomer('Customer Milik PIC', $pic);
+test('non sales User cannot update a customer even when responsible', function () {
+    $user = createScopedCustomerUser('OPS', ['customers.view', 'customers.update']);
+    $customer = createScopedCustomer('Customer Assigned Outside Sales', $user);
 
-    $this->actingAs($pic)
+    $this->actingAs($user)
         ->patch(route('sales.customers.update', $customer), [
             'name' => 'Nama Tidak Boleh Berubah',
         ])
         ->assertForbidden();
 
-    expect($customer->refresh()->name)->toBe('Customer Milik PIC');
+    expect($customer->refresh()->name)->toBe('Customer Assigned Outside Sales');
 });
 
-test('non sales staff with customer permission but without pic role is denied', function () {
-    $staff = createScopedCustomerUser('OPS', ['customers.view']);
-    $customer = createScopedCustomer('Customer Tidak Ditugaskan');
+test('legacy pic role and customer permission do not bypass business role Department Scope', function () {
+    $legacyPic = createLegacyPicViewer();
+    $customer = createScopedCustomer('Customer Legacy PIC Assigned', $legacyPic);
 
-    $this->actingAs($staff)
+    $this->actingAs($legacyPic)
         ->get(route('sales.customers.index'))
         ->assertForbidden();
 
-    $this->actingAs($staff)
+    $this->actingAs($legacyPic)
         ->get(route('sales.customers.show', $customer))
         ->assertForbidden();
 });
@@ -233,32 +246,27 @@ test('inactive position or department fails closed for sales access', function (
         ->assertForbidden();
 });
 
-test('inactive position or department fails closed for non sales pic access', function () {
-    $inactivePositionPic = createScopedCustomerUser(
-        'OPS',
-        ['customers.view'],
-        isPic: true,
-        positionActive: false
-    );
-    $inactiveDepartmentPic = createScopedCustomerUser(
-        'HRGA',
-        ['customers.view'],
-        isPic: true,
-        departmentActive: false
-    );
+test('inactive non sales position or department fails closed for Customer access', function () {
+    $inactivePositionUser = createScopedCustomerUser('OPS', ['customers.view'], positionActive: false);
+    $inactiveDepartmentUser = createScopedCustomerUser('HRGA', ['customers.view'], departmentActive: false);
 
-    $this->actingAs($inactivePositionPic)
+    $this->actingAs($inactivePositionUser)
         ->get(route('sales.customers.index'))
         ->assertForbidden();
 
-    $this->actingAs($inactiveDepartmentPic)
+    $this->actingAs($inactiveDepartmentUser)
         ->get(route('sales.customers.index'))
         ->assertForbidden();
 });
 
 test('create and update permissions are checked independently for sales users', function () {
+    $userRole = Role::query()->where('slug', 'user')->firstOrFail();
+    $customerWritePermissionIds = Permission::query()
+        ->whereIn('slug', ['customers.create', 'customers.update'])
+        ->pluck('id');
+    $userRole->permissions()->detach($customerWritePermissionIds);
+
     $createOnly = createScopedCustomerUser('SALES', ['customers.create']);
-    $updateOnly = createScopedCustomerUser('SALES', ['customers.update']);
     $customer = createScopedCustomer('Customer Existing');
 
     $this->actingAs($createOnly)
@@ -269,6 +277,9 @@ test('create and update permissions are checked independently for sales users', 
         ->patch(route('sales.customers.update', $customer), ['name' => 'Tidak Update'])
         ->assertForbidden();
 
+    $userRole->permissions()->detach(Permission::query()->where('slug', 'customers.create')->pluck('id'));
+    $updateOnly = createScopedCustomerUser('SALES', ['customers.update']);
+
     $this->actingAs($updateOnly)
         ->post(route('sales.customers.store'), ['name' => 'Tidak Create'])
         ->assertForbidden();
@@ -278,59 +289,61 @@ test('create and update permissions are checked independently for sales users', 
         ->assertRedirect();
 });
 
-test('search and pagination remain inside the non sales pic assignment scope', function () {
-    $pic = createScopedCustomerUser('OPS', ['customers.view'], isPic: true);
+test('sales User search and pagination retain the Department-scoped Customer list', function () {
+    $salesUser = createScopedCustomerUser('SALES', ['customers.view']);
 
     foreach (range(1, 11) as $index) {
-        createScopedCustomer('Customer PIC '.$index, $pic);
+        createScopedCustomer('Customer Sales '.$index, $salesUser);
     }
 
     createScopedCustomer('Unique Foreign Customer');
 
-    $this->actingAs($pic)
+    $this->actingAs($salesUser)
         ->get(route('sales.customers.index'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('customers.total', 11)
+            ->where('customers.total', 12)
             ->has('customers.data', 10)
         );
 
-    $this->actingAs($pic)
+    $this->actingAs($salesUser)
         ->get(route('sales.customers.index', ['search' => 'Unique Foreign']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('customers.total', 0)
-            ->has('customers.data', 0)
+            ->where('customers.total', 1)
+            ->has('customers.data', 1)
         );
 });
 
-test('changing customer assignment immediately changes the authorized pic', function () {
+test('changing customer assignment preserves the data but does not grant non sales access', function () {
     $admin = createScopedSuperAdmin();
-    $oldPic = createScopedCustomerUser('OPS', ['customers.view'], isPic: true);
-    $newPic = createScopedCustomerUser('HRGA', ['customers.view'], isPic: true);
-    $customer = createScopedCustomer('Customer Assignment', $oldPic);
+    $oldResponsible = createScopedCustomerUser('OPS', ['customers.view']);
+    $newResponsible = createScopedCustomerUser('HRGA', ['customers.view']);
+    $customer = createScopedCustomer('Customer Assignment', $oldResponsible);
 
-    $this->actingAs($oldPic)
-        ->get(route('sales.customers.show', $customer))
-        ->assertOk();
-
-    $this->actingAs($admin)
-        ->patch(route('sales.customers.update', $customer), [
-            'responsible_user_id' => $newPic->id,
-        ])
-        ->assertRedirect();
-
-    $this->actingAs($oldPic)
+    $this->actingAs($oldResponsible)
         ->get(route('sales.customers.show', $customer))
         ->assertForbidden();
 
-    $this->actingAs($newPic)
+    $this->actingAs($admin)
+        ->patch(route('sales.customers.update', $customer), [
+            'responsible_user_id' => $newResponsible->id,
+        ])
+        ->assertRedirect();
+
+    expect($customer->refresh()->responsible_user_id)->toBe($newResponsible->id);
+
+    $this->actingAs($oldResponsible)
         ->get(route('sales.customers.show', $customer))
-        ->assertOk();
+        ->assertForbidden();
+
+    $this->actingAs($newResponsible)
+        ->get(route('sales.customers.show', $customer))
+        ->assertForbidden();
 });
 
-test('multi role non sales pic permission does not create global customer access', function () {
-    $pic = createScopedCustomerUser('OPS', ['customers.view'], isPic: true);
+test('multi role legacy viewer does not create non sales Customer access', function () {
+    $legacyViewer = createLegacyPicViewer();
     $extraRole = Role::query()->create([
         'name' => 'Additional Customer Viewer',
         'slug' => 'additional-customer-viewer',
@@ -338,16 +351,16 @@ test('multi role non sales pic permission does not create global customer access
     $extraRole->permissions()->attach(
         Permission::query()->where('slug', 'customers.view')->value('id')
     );
-    $pic->roles()->attach($extraRole->id);
+    $legacyViewer->roles()->attach($extraRole->id);
 
-    $assigned = createScopedCustomer('Assigned Multi Role', $pic);
+    $assigned = createScopedCustomer('Assigned Multi Role', $legacyViewer);
     $unassigned = createScopedCustomer('Unassigned Multi Role');
 
-    $this->actingAs($pic)
+    $this->actingAs($legacyViewer)
         ->get(route('sales.customers.show', $assigned))
-        ->assertOk();
+        ->assertForbidden();
 
-    $this->actingAs($pic)
+    $this->actingAs($legacyViewer)
         ->get(route('sales.customers.show', $unassigned))
         ->assertForbidden();
 });

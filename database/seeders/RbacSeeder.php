@@ -28,6 +28,15 @@ class RbacSeeder extends Seeder
                 'is_system' => true,
             ])->save();
 
+            Permission::firstOrCreate(
+                ['slug' => 'dashboard.view_department'],
+                [
+                    'name' => 'Lihat dashboard departemen',
+                    'module' => 'dashboard',
+                    'description' => 'Melihat pekerjaan dalam departemen sendiri',
+                ]
+            );
+
             $permissions = [
                 [
                     'name' => 'View Users',
