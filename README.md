@@ -105,7 +105,7 @@ Ownership/soft-delete toggle ditujukan untuk database baru setelah migration dan
 
 Gunakan database lokal baru/kosong. Jalankan berurutan: `php artisan migrate`, `php artisan db:seed --class=WorkspaceSeeder`, `php artisan trustindo:bootstrap-superadmin`, lalu `php artisan storage:link`.
 
-`WorkspaceSeeder` menjalankan `RbacSeeder`, menyiapkan role/grant, permission dashboard departemen, role kompatibilitas PIC, dan enam Department. Jabatan dibuat saat anggota tim membuat pengguna; seeder tidak membuat jabatan PIC/Staf bawaan. `DatabaseSeeder` tidak membuat akun demo atau fixture; akun awal dibuat hanya melalui `trustindo:bootstrap-superadmin`.
+`WorkspaceSeeder` menjalankan `RbacSeeder` dan menginisialisasi enam Department. Role, permission, dan grant awal termasuk permission dashboard departemen disiapkan oleh `RbacSeeder`. Jabatan dibuat saat anggota tim membuat pengguna; seeder tidak membuat jabatan PIC/Staf bawaan. `DatabaseSeeder` tidak membuat akun demo atau fixture; akun awal dibuat hanya melalui `trustindo:bootstrap-superadmin`.
 
 Bootstrap hanya berhasil setelah seeder dan sebelum akun pertama dibuat. Masukkan nama, email login, dan password unik minimal 12 karakter dengan huruf besar/kecil, angka, dan simbol; ikuti konfirmasi command. Tidak ada password default. Verifikasi email tidak diperlukan dan jangan mengubah `email_verified_at` secara manual. `storage:link` menyajikan file publik/logo dari storage lokal.
 

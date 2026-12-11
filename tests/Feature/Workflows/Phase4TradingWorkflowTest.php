@@ -37,6 +37,15 @@ function phase4cTradingActor(string $departmentCode, array $permissions): User
     $role = Role::query()->create(['name' => "Phase 4C {$departmentCode} role", 'slug' => 'p4c_'.Str::lower(Str::random(16))]);
     $role->permissions()->sync(Permission::query()->whereIn('slug', $permissions)->pluck('id'));
     $actor->roles()->attach($role->id);
+    $businessRole = Role::query()->where('slug', 'user')->firstOrFail();
+    $actor->roles()->attach($businessRole->id);
+    $actor->configureModuleAccess(match ($departmentCode) {
+        'SALES' => ['sales'],
+        'ACC' => ['accounting'],
+        'PURCHASING' => ['purchasing'],
+        'OPS' => ['operational'],
+        default => [],
+    });
 
     return $actor;
 }

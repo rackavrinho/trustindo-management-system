@@ -4,7 +4,7 @@
 
 `RbacSeeder` creates/updates one system role (`super_admin`), defines 53 permission records, and adds the seeder's declared default grants to that role with `syncWithoutDetaching`. It does not create users, passwords, staff, departments, or company records. It does not detach existing grants. Existing permission rows are updated by slug to match the seeder metadata, so the provisioning script snapshots existing role/permission metadata and pivot grants inside the write transaction and rolls back if an existing value would change.
 
-`DatabaseSeeder` is not safe for this task: it creates `test@example.com` via `UserFactory`, whose default password is the literal `password`. `UserFactory` also uses that password for its generated users. Neither `DatabaseSeeder` nor `WorkspaceSeeder` is invoked by the provisioning script. Before writing, the script scans for the known test account and hashes matching the factory default and stops if found.
+`DatabaseSeeder` creates no accounts or fixtures. `UserFactory` remains available to isolated automated tests and uses the literal `password` only as its factory default. Neither `DatabaseSeeder` nor `WorkspaceSeeder` is invoked by the provisioning script. Before writing, the script scans for the known legacy test account and hashes matching the factory default and stops if found.
 
 The existing `trustindo:bootstrap-superadmin` command is not used: it requires the entire users table to be empty and is not scoped to Neon. The new procedure creates one reserved synthetic email only. A conflicting email causes a no-op/abort; it never resets or updates an existing account.
 

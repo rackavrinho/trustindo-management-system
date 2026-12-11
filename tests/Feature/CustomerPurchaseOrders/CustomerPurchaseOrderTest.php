@@ -28,6 +28,13 @@ function customerPoUser(array $permissions): User
         'is_active' => true,
     ]);
     $user = User::factory()->create(['is_active' => true, 'position_id' => $position->id]);
+    $businessRole = Role::query()->where('slug', 'user')->firstOrFail();
+    $businessRole->permissions()->detach(Permission::query()->whereIn('slug', [
+        'customers.view', 'customer_pos.view', 'customer_pos.create', 'quotations.view', 'quotations.create',
+    ])->pluck('id'));
+    $user->roles()->attach($businessRole->id);
+    $user->configureModuleAccess(['sales']);
+
     $role = Role::query()->create(['name' => 'PO Test Role', 'slug' => 'po_test_'.uniqid()]);
     $role->permissions()->sync(Permission::query()->whereIn('slug', $permissions)->pluck('id'));
     $user->roles()->attach($role->id);

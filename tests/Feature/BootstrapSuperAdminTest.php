@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Permission;
 use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
@@ -18,7 +19,9 @@ it('bootstraps the initial Super Admin after a clean workspace seed without demo
 
     expect(Position::query()->count())->toBe(0)
         ->and(Role::query()->where('slug', 'super_admin')->where('is_system', true)->exists())->toBeTrue()
-        ->and(Role::query()->where('slug', 'user')->exists())->toBeTrue();
+        ->and(Role::query()->where('slug', 'user')->exists())->toBeTrue()
+        ->and(Role::query()->where('slug', 'pic')->exists())->toBeFalse()
+        ->and(Permission::query()->where('slug', 'dashboard.view_department')->exists())->toBeTrue();
 
     $this->artisan('trustindo:bootstrap-superadmin')
         ->expectsQuestion('Full name', 'Bootstrap Test Admin')

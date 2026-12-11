@@ -13,8 +13,7 @@ class CustomerAuthorization
      */
     public function canViewAny(User $user): bool
     {
-        return $this->hasGlobalAccess($user, 'customers.view') ||
-            $this->isAssignedPicViewer($user);
+        return $this->hasGlobalAccess($user, 'customers.view');
     }
 
     /**
@@ -22,12 +21,7 @@ class CustomerAuthorization
      */
     public function canView(User $user, Customer $customer): bool
     {
-        if ($this->hasGlobalAccess($user, 'customers.view')) {
-            return true;
-        }
-
-        return $this->isAssignedPicViewer($user) &&
-            $customer->responsible_user_id === $user->getKey();
+        return $this->hasGlobalAccess($user, 'customers.view');
     }
 
     /**
@@ -53,17 +47,9 @@ class CustomerAuthorization
      */
     public function visibleQuery(User $user): Builder
     {
-        $query = Customer::query();
-
-        if ($this->hasGlobalAccess($user, 'customers.view')) {
-            return $query;
-        }
-
-        if ($this->isAssignedPicViewer($user)) {
-            return $query->where('responsible_user_id', $user->getKey());
-        }
-
-        return $query->whereRaw('1 = 0');
+        return $this->hasGlobalAccess($user, 'customers.view')
+            ? Customer::query()
+            : Customer::query()->whereRaw('1 = 0');
     }
 
     private function hasGlobalAccess(User $user, string $permission): bool
@@ -76,24 +62,11 @@ class CustomerAuthorization
             return true;
         }
 
-        return $this->hasActiveSalesPosition($user);
-    }
-
-    private function isAssignedPicViewer(User $user): bool
-    {
-        if (! $user->is_active ||
-            ! $user->hasRole('pic') ||
-            ! $user->hasPermission('customers.view')) {
+        if (! $user->hasRole('admin') && ! $user->hasRole('user')) {
             return false;
         }
 
-        return $user->position()
-            ->where('is_active', true)
-            ->whereHas('department', function (Builder $query): void {
-                $query->where('is_active', true)
-                    ->where('code', '!=', 'SALES');
-            })
-            ->exists();
+        return $this->hasActiveSalesPosition($user);
     }
 
     private function hasActiveSalesPosition(User $user): bool
