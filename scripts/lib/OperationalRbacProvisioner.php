@@ -79,58 +79,44 @@ final class OperationalRbacProvisioner
     ];
 
     /**
-     * Fail closed if the operational slice no longer matches the reviewed RbacSeeder.
+     * Fail closed if the operational slice no longer matches the reviewed RBAC config.
      */
-    public static function assertSeederMatches(string $path): void
+    public static function assertSeederMatches(string $root): void
     {
-        $source = file_get_contents($path);
-        if ($source === false
-            || ! preg_match('/\$permissions\s*=\s*\[(.*?)\n\s{12}\];/s', $source, $permissionBlock)
-            || ! preg_match('/\$superAdminOperationalPermissionSlugs\s*=\s*\[(.*?)\n\s{12}\];/s', $source, $grantBlock)
-            || ! preg_match('/\$superAdminSalesPermissionSlugs\s*=\s*\[(.*?)\n\s{12}\];/s', $source, $salesGrantBlock)
-            || ! preg_match('/!\s*in_array\(\$data\[\'module\'\],\s*\[(.*?)\],\s*true\)/s', $source, $excludedBlock)) {
-            throw new RuntimeException('Could not parse the audited Operational definitions in RbacSeeder.');
+        $permissions = require $root.'/config/permissions.php';
+        $rbac = require $root.'/config/rbac.php';
+        if (! is_array($permissions) || ! is_array($rbac)) {
+            throw new RuntimeException('Could not load RBAC configuration.');
         }
-
-        preg_match_all("/\[\s*'name'\s*=>\s*'([^']*)',\s*'slug'\s*=>\s*'([^']+)',\s*'module'\s*=>\s*'([^']+)',\s*'description'\s*=>\s*'([^']*)',\s*\]/s", $permissionBlock[1], $matches, PREG_SET_ORDER);
         $operationalRows = [];
-        foreach ($matches as $match) {
-            if (in_array($match[2], ['fleet_units.delete', 'fleet_units.restore'], true)) {
+        foreach ($permissions as $permission) {
+            if (! is_array($permission) || ! is_string($permission['slug'] ?? null) || ! is_string($permission['module'] ?? null)) {
+                continue;
+            }
+            if (in_array($permission['slug'], ['fleet_units.delete', 'fleet_units.restore'], true)) {
                 continue;
             }
 
-            if (in_array($match[3], ['fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations'], true)
-                || $match[2] === 'customer_invoices.operational_reconciliation_reference') {
-                $operationalRows[] = [
-                    'name' => $match[1],
-                    'slug' => $match[2],
-                    'module' => $match[3],
-                    'description' => $match[4],
-                ];
+            if (in_array($permission['module'], ['fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations'], true)
+                || $permission['slug'] === 'customer_invoices.operational_reconciliation_reference') {
+                $operationalRows[] = $permission;
             }
         }
 
-        preg_match_all("/'([^']+)'/", $grantBlock[1], $grantMatches);
-        preg_match_all("/'([^']+)'/", $salesGrantBlock[1], $salesGrantMatches);
-        preg_match_all("/'([^']+)'/", $excludedBlock[1], $excludedMatches);
         $expected = self::PERMISSIONS;
         $actual = $operationalRows;
         usort($expected, fn (array $a, array $b): int => $a['slug'] <=> $b['slug']);
         usort($actual, fn (array $a, array $b): int => $a['slug'] <=> $b['slug']);
         $expectedSlugs = array_column(self::PERMISSIONS, 'slug');
-        $actualGrants = array_merge($grantMatches[1], ['customer_invoices.operational_reconciliation_reference']);
-        if (! in_array('customer_invoices.operational_reconciliation_reference', $salesGrantMatches[1], true)) {
-            $actualGrants = [];
-        }
-        $excludedModules = $excludedMatches[1];
+        $defaultGrants = $rbac['default_role_permissions']['super_admin'] ?? [];
+        $actualGrants = array_values(array_intersect($defaultGrants, $expectedSlugs));
         sort($expectedSlugs, SORT_STRING);
         sort($actualGrants, SORT_STRING);
-        sort($excludedModules, SORT_STRING);
 
         if ($actual !== $expected
             || $actualGrants !== $expectedSlugs
-            || array_diff(['fleet_units', 'operational_schedules', 'operational_monitoring', 'operational_delivery_notes', 'operational_reconciliations'], $excludedModules) !== []) {
-            throw new RuntimeException('Operational permission definitions/grants differ from the reviewed RbacSeeder.');
+        ) {
+            throw new RuntimeException('Operational permission definitions/grants differ from the reviewed RBAC config.');
         }
     }
 
