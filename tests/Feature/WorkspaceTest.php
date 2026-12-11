@@ -20,7 +20,15 @@ beforeEach(function () {
 function workspaceUser(string $role, string $department = 'SALES'): User
 {
     $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
-    $user->forceFill(['position_id' => Position::where('code', $department.'_STAFF')->firstOrFail()->id])->save();
+    $position = Position::query()->firstOrCreate(
+        ['code' => 'WS-'.$department.'-STAFF'],
+        [
+            'department_id' => Department::query()->where('code', $department)->firstOrFail()->id,
+            'name' => 'Workspace Test Staff',
+            'is_active' => true,
+        ]
+    );
+    $user->forceFill(['position_id' => $position->id])->save();
     $user->roles()->attach(Role::where('slug', $role)->firstOrFail());
 
     return $user;
