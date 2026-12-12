@@ -6,6 +6,7 @@ use App\Concerns\PasswordValidationRules;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\ResetsUserPasswords;
 
@@ -16,11 +17,16 @@ class ResetUserPassword implements ResetsUserPasswords
     /**
      * Validate and reset the user's forgotten password.
      *
-     * @param  array<string, string>  $input
+     * @param  array<string, mixed>  $input
      */
     public function reset(User $user, array $input): void
     {
-        DB::transaction(function () use ($user, $input): void {
+        $validated = Validator::make($input, [
+            'password' => $this->passwordRules(),
+            'password_confirmation' => ['required', 'string'],
+        ])->validate();
+
+        DB::transaction(function () use ($user, $validated): void {
             $currentUser = User::query()
                 ->lockForUpdate()
                 ->findOrFail($user->id);
@@ -32,7 +38,7 @@ class ResetUserPassword implements ResetsUserPasswords
             }
 
             $currentUser->forceFill([
-                'password' => Hash::make($input['password']),
+                'password' => Hash::make($validated['password']),
                 'session_version' => (int) $currentUser->session_version + 1,
             ])->save();
         });

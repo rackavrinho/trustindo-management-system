@@ -7,6 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
@@ -49,6 +50,41 @@ it('rejects password reset for inactive employees', function () {
 
     expect($employee->fresh()->password)->toBe($originalPassword);
 });
+
+it('rejects a password that fails the configured password policy without changing the stored hash', function () {
+    PasswordRule::defaults(fn () => PasswordRule::min(12)->mixedCase()->letters()->numbers()->symbols());
+    $employee = User::factory()->create(['is_active' => true]);
+    $originalPassword = $employee->password;
+
+    expect(fn () => app(ResetUserPassword::class)->reset($employee, [
+        'password' => 'short',
+        'password_confirmation' => 'short',
+    ]))->toThrow(ValidationException::class);
+
+    expect($employee->fresh()->password)->toBe($originalPassword);
+});
+
+it('rejects mismatched or missing password confirmation without changing the stored hash', function (array $input) {
+    $employee = User::factory()->create(['is_active' => true]);
+    $originalPassword = $employee->password;
+
+    expect(fn () => app(ResetUserPassword::class)->reset($employee, $input))
+        ->toThrow(ValidationException::class);
+
+    expect($employee->fresh()->password)->toBe($originalPassword);
+})->with([
+    'different confirmation' => [[
+        'password' => 'NewSecurePassword123!',
+        'password_confirmation' => 'DifferentSecurePassword123!',
+    ]],
+    'empty confirmation' => [[
+        'password' => 'NewSecurePassword123!',
+        'password_confirmation' => '',
+    ]],
+    'missing confirmation' => [[
+        'password' => 'NewSecurePassword123!',
+    ]],
+]);
 
 it('increments session version after a successful password reset', function () {
     $employee = User::factory()->create([

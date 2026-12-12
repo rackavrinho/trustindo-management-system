@@ -10,12 +10,8 @@ class EnforcePasswordRecoveryMode
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (config('password_recovery.mode') === 'email') {
-            return $next($request);
-        }
-
-        // Keep the information page reachable while preventing all token-based
-        // reset endpoints from becoming a bypass in assisted mode.
+        // Keep the information page reachable while preventing email and
+        // token-based reset endpoints from becoming an alternate recovery path.
         if ($request->routeIs('password.request')) {
             return $next($request);
         }
