@@ -4,7 +4,7 @@ use App\Http\Middleware\EnforcePasswordRecoveryMode;
 use App\Http\Middleware\RedirectDisabledEmailVerification;
 use Laravel\Fortify\Features;
 
-$emailVerificationEnabled = filter_var(env('EMAIL_VERIFICATION_ENABLED', true), FILTER_VALIDATE_BOOL);
+$emailVerificationEnabled = filter_var(env('EMAIL_VERIFICATION_ENABLED', false), FILTER_VALIDATE_BOOL);
 
 return [
 

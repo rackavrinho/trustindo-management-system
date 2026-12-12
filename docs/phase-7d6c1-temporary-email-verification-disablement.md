@@ -1,5 +1,7 @@
 # TRUSTINDO AI — Phase 7D.6C.1 Temporary Email Verification Disablement
 
+> **Current configuration note:** The verification flag now defaults to `false` in both source configuration and `.env.example`. Set `EMAIL_VERIFICATION_ENABLED=true` explicitly to opt in. Statements below that describe a `true` default or `.env.example` value record the configuration at the time of this phase.
+
 ## Status
 
 Temporary email verification is disabled in the local development environment only. EMAIL_VERIFICATION_ENABLED=false is set in the ignored local .env; APP_ENV=local. Configuration cache was cleared and Laravel runtime confirms the flag is false. Production/default configuration remains enabled: the config defaults to true, and .env.example explicitly uses EMAIL_VERIFICATION_ENABLED=true.
