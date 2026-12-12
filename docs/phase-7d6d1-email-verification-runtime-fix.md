@@ -1,5 +1,7 @@
 # TRUSTINDO AI — Phase 7D.6D.1 Email Verification Runtime Fix
 
+> **Current configuration note:** The verification flag now defaults to `false` in both source configuration and `.env.example`. Set `EMAIL_VERIFICATION_ENABLED=true` explicitly to opt in. References below to the previous `true` default describe the configuration at the time of this phase.
+
 ## Status
 
 **READY for Phase 7D.6E.** The development runtime now loads `EMAIL_VERIFICATION_ENABLED=false` for all roles. The application server and queue worker were restarted; local HTTP health returned 200. Authentication and full PostgreSQL regression passed. No visual browser walkthrough was available, so the user should refresh the current page to confirm the browser session lands on the authorized page.
