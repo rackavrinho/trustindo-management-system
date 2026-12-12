@@ -6,7 +6,6 @@ use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
 use App\Models\Department;
 use App\Models\PaymentRequest;
-use App\Models\Permission;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\Role;
@@ -34,10 +33,12 @@ function phase4cTradingActor(string $departmentCode, array $permissions): User
         'is_active' => true,
     ]);
     $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => $position->id]);
-    $role = Role::query()->create(['name' => "Phase 4C {$departmentCode} role", 'slug' => 'p4c_'.Str::lower(Str::random(16))]);
-    $role->permissions()->sync(Permission::query()->whereIn('slug', $permissions)->pluck('id'));
-    $actor->roles()->attach($role->id);
-    $businessRole = Role::query()->where('slug', 'user')->firstOrFail();
+    $roleSlug = match ($departmentCode) {
+        'SALES' => 'admin',
+        'PURCHASING' => 'super_admin',
+        default => 'user',
+    };
+    $businessRole = Role::query()->where('slug', $roleSlug)->firstOrFail();
     $actor->roles()->attach($businessRole->id);
     $actor->configureModuleAccess(match ($departmentCode) {
         'SALES' => ['sales'],
@@ -46,6 +47,14 @@ function phase4cTradingActor(string $departmentCode, array $permissions): User
         'OPS' => ['operational'],
         default => [],
     });
+    if ($roleSlug === 'admin') {
+        $actor->departmentAccessScopes()->sync([$department->id]);
+    }
+    foreach ($permissions as $permission) {
+        if (! $actor->hasPermission($permission)) {
+            throw new LogicException("Seeded {$roleSlug} role is missing required {$permission} permission for the workflow fixture.");
+        }
+    }
 
     return $actor;
 }
@@ -66,14 +75,17 @@ it('connects Trading Sales, Accounting, and Purchasing documents through authori
     ]);
 
     $customer = Customer::query()->create(['customer_code' => 'P4CT-'.Str::upper(Str::random(6)), 'name' => 'Phase 4C Trading Customer']);
-    $this->actingAs($sales)->post(route('sales.trading.store'), [
+    $ownershipDepartment = config('business_data_lifecycle.quotation_department_ownership_enabled')
+        ? ['department_id' => Department::query()->where('code', 'SALES')->value('id')]
+        : [];
+    $this->actingAs($sales)->post(route('sales.trading.store'), $ownershipDepartment + [
         'customer_id' => $customer->id,
         'transaction_name' => 'Trading document workflow goods',
         'items' => [['name' => 'Goods', 'quantity' => '2.000', 'unit' => 'box', 'capital_price' => '100.00']],
-    ])->assertRedirect();
+    ])->assertRedirect()->assertSessionHasNoErrors();
     $calculation = TradingCalculation::query()->where('created_by', $sales->id)->firstOrFail();
 
-    $this->actingAs($sales)->post(route('sales.quotations.store'), [
+    $this->actingAs($sales)->post(route('sales.quotations.store'), $ownershipDepartment + [
         'source_type' => 'trading', 'source_id' => $calculation->id, 'customer_id' => $customer->id, 'title' => 'Phase 4C Trading Quotation',
     ])->assertRedirect();
     $quotation = Quotation::query()->where('created_by', $sales->id)->firstOrFail();

@@ -12,6 +12,7 @@ use App\Models\OperationalSchedule;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\OperationalReconciliationAuthorization;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Support\Str;
 
@@ -51,6 +52,22 @@ function invoicePo(Customer $customer, User $receiver, string $amount = '1234.56
         'po_snapshot' => ['external_po_number' => 'source'],
     ]);
 }
+
+it('preserves the operational reconciliation invoice reference for Sales scoped Admins', function (): void {
+    $sales = Department::query()->firstOrCreate(['code' => 'SALES'], ['name' => 'Sales & Marketing', 'is_active' => true]);
+    $adminRole = Role::query()->where('slug', 'admin')->firstOrFail();
+    $admin = User::factory()->create(['is_active' => true]);
+    $admin->roles()->attach($adminRole);
+    $admin->configureModuleAccess(['sales']);
+    $admin->departmentAccessScopes()->sync([$sales->id]);
+
+    expect($admin->hasPermission('customer_invoices.operational_reconciliation_reference'))->toBeTrue()
+        ->and(app(OperationalReconciliationAuthorization::class)->canReferenceInInvoice($admin))->toBeTrue();
+
+    $this->actingAs($admin)->get(route('sales.customer-invoices.create'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('operationalReconciliations'));
+});
 
 function invoicePayload(Customer $customer, CustomerPurchaseOrder $po, array $overrides = []): array
 {

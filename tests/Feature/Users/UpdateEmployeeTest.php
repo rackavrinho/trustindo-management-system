@@ -15,6 +15,7 @@ uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
     $this->withoutVite();
+    config()->set('fortify.email_verification_enabled', true);
     $this->department = Department::query()->create(['code' => 'SALES', 'name' => 'Sales', 'is_active' => true]);
     $this->position = Position::query()->create(['department_id' => $this->department->id, 'code' => 'SALES-STAFF', 'name' => 'Sales Staff', 'is_active' => true]);
     $this->adminRole = Role::query()->create(['name' => 'Super Admin', 'slug' => 'super_admin']);

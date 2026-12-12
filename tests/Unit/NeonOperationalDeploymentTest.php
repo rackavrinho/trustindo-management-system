@@ -224,6 +224,9 @@ it('keeps department-assignment permissions mapped but outside automatic grants 
             ->and(in_array($slug, array_column(OperationalRbacProvisioner::PERMISSIONS, 'slug'), true))->toBeFalse();
     }
 
-    expect(array_filter($automaticGrantSlugs, fn (string $slug): bool => preg_match('/^(qms\.|internal_audits\.|problem_records\.|medical_records\.)/', $slug) === 1))
+    expect(array_values(array_intersect($automaticGrantSlugs, ['qms.access', 'internal_audits.view', 'problem_records.view'])))
+        ->toBe(['qms.access', 'internal_audits.view', 'problem_records.view'])
+        ->and(array_filter($automaticGrantSlugs, fn (string $slug): bool => preg_match('/^(internal_audits\.|problem_records\.|medical_records\.)/', $slug) === 1
+            && ! in_array($slug, ['internal_audits.view', 'problem_records.view'], true)))
         ->toBe([]);
 });

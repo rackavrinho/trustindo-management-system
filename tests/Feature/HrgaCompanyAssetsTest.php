@@ -6,6 +6,7 @@ use App\Models\Employee;
 use App\Models\FleetUnit;
 use App\Models\MedicalAdministrationRecord;
 use App\Models\Permission;
+use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
@@ -167,4 +168,31 @@ it('keeps Super Admin Company Asset grants explicit and does not grant Medical p
     $role = Role::query()->where('slug', 'super_admin')->firstOrFail();
     expect($role->permissions()->whereIn('permissions.slug', ['company_assets.view', 'company_assets.create', 'company_assets.update', 'company_assets.assign', 'company_assets.deactivate', 'company_assets.reactivate'])->count())->toBe(6)
         ->and($role->permissions()->whereIn('permissions.slug', ['medical_records.view', 'medical_records.create', 'medical_records.update'])->exists())->toBeFalse();
+});
+
+it('allows a seeded Admin to assign an in-scope asset and denies out-of-scope and User assignments', function (): void {
+    app(RbacSeeder::class)->run();
+    $department = Department::query()->firstOrCreate(['code' => 'HRGA'], ['name' => 'HR & GA', 'is_active' => true]);
+    $otherDepartment = Department::query()->firstOrCreate(['code' => 'OPS'], ['name' => 'Operasional', 'is_active' => true]);
+    $admin = User::factory()->create(['email_verified_at' => now(), 'is_active' => true, 'module_access_configured' => true]);
+    $admin->roles()->attach(Role::query()->where('slug', 'admin')->firstOrFail());
+    $admin->configureModuleAccess(['hr_ga']);
+    $admin->departmentAccessScopes()->attach($department->id);
+    $inScopeAsset = storedCompanyAsset($admin, $department);
+    $outsideAsset = storedCompanyAsset($admin, $otherDepartment);
+    $employee = companyAssetEmployee($admin, $department);
+
+    expect($admin->hasPermission('company_assets.assign'))->toBeTrue();
+    $this->actingAs($admin)->patch(route('hr-ga.company-assets.assign', $inScopeAsset), ['custodian_employee_id' => $employee->id])->assertRedirect();
+    $this->patch(route('hr-ga.company-assets.assign', $outsideAsset), ['custodian_employee_id' => null])->assertForbidden();
+
+    $position = Position::query()->create(['department_id' => $department->id, 'code' => 'ASSET-USER', 'name' => 'Asset User', 'is_active' => true]);
+    $user = User::factory()->create(['email_verified_at' => now(), 'is_active' => true, 'position_id' => $position->id, 'module_access_configured' => true]);
+    $userRole = Role::query()->where('slug', 'user')->firstOrFail();
+    $user->roles()->attach($userRole);
+    $user->configureModuleAccess(['hr_ga']);
+    $userRole->permissions()->syncWithoutDetaching(Permission::query()->where('slug', 'company_assets.assign')->pluck('id'));
+    expect($user->fresh()->hasPermission('company_assets.assign'))->toBeTrue();
+    $this->actingAs($user)->patch(route('hr-ga.company-assets.assign', $inScopeAsset), ['custodian_employee_id' => null])->assertForbidden();
+    expect($inScopeAsset->fresh()->custodian_employee_id)->toBe($employee->id);
 });

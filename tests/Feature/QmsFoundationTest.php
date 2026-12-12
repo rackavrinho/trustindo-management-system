@@ -1,8 +1,10 @@
 <?php
 
 use App\Models\Department;
+use App\Models\InternalAudit;
 use App\Models\Permission;
 use App\Models\Position;
+use App\Models\ProblemRecord;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
@@ -112,12 +114,25 @@ it('shares QMS access with navigation only for users who have the effective perm
         ->assertInertia(fn (Assert $page) => $page->where('auth.canAccessQms', false));
 });
 
-it('defines qms.access without automatically granting it to Super Admin or other existing roles', function (): void {
+it('grants Super Admin read-only QMS access by default without granting QMS changes', function (): void {
     app(RbacSeeder::class)->run();
 
     $permission = Permission::query()->where('slug', 'qms.access')->firstOrFail();
     $superAdmin = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $user = User::factory()->create(['email_verified_at' => now(), 'is_active' => true]);
+    $user->roles()->attach($superAdmin);
+    $slugs = $superAdmin->permissions()->pluck('permissions.slug')->all();
 
     expect($permission->module)->toBe('qms')
-        ->and($superAdmin->permissions()->where('permissions.slug', 'qms.access')->exists())->toBeFalse();
+        ->and($slugs)->toContain('qms.access', 'internal_audits.view', 'problem_records.view')
+        ->and($slugs)->not->toContain('internal_audits.create', 'internal_audits.update', 'internal_audits.change_status', 'problem_records.create', 'problem_records.update', 'problem_records.change_status', 'internal_audits.cross_department', 'problem_records.cross_department', 'medical_records.view')
+        ->and($user->can('viewAny', ProblemRecord::class))->toBeTrue()
+        ->and($user->can('create', ProblemRecord::class))->toBeFalse()
+        ->and($user->can('viewAny', InternalAudit::class))->toBeTrue()
+        ->and($user->can('create', InternalAudit::class))->toBeFalse();
+
+    $this->actingAs($user)->get(route('qms.problem-records.index'))->assertOk();
+    $this->get(route('qms.internal-audits.index'))->assertOk();
+    $this->get(route('qms.problem-records.create'))->assertForbidden();
+    $this->get(route('qms.internal-audits.create'))->assertForbidden();
 });

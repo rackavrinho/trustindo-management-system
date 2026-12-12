@@ -120,9 +120,50 @@ it('requires explicit review and action permission and denies cross-department o
     $this->actingAs($allowlisted)->post(route('accounting.purchase-requests.approve', $request))->assertForbidden();
 });
 
+it('seeds Purchase Request review actions for Admin while retaining Department Scope and self approval controls', function (): void {
+    $accounting = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $owner = approvalActor(['purchase_requests.view', 'purchase_requests.create', 'purchase_requests.submit']);
+    $approvedRequest = approvalPurchaseRequest($owner);
+    $rejectedRequest = approvalPurchaseRequest($owner);
+    submitApprovalRequest($approvedRequest, $owner);
+    submitApprovalRequest($rejectedRequest, $owner);
+
+    $adminRole = Role::query()->where('slug', 'admin')->firstOrFail();
+    $admin = User::factory()->create(['is_active' => true, 'position_id' => null]);
+    $admin->roles()->attach($adminRole);
+    $admin->configureModuleAccess(['accounting']);
+    $admin->departmentAccessScopes()->sync([$accounting->id]);
+
+    expect($admin->hasPermission('purchase_requests.review'))->toBeTrue()
+        ->and($admin->hasPermission('purchase_requests.approve'))->toBeTrue()
+        ->and($admin->hasPermission('purchase_requests.reject'))->toBeTrue();
+
+    $this->actingAs($admin)->get(route('accounting.purchase-requests.review.index'))->assertOk();
+    $this->post(route('accounting.purchase-requests.approve', $approvedRequest))->assertRedirect();
+    $this->post(route('accounting.purchase-requests.reject', $rejectedRequest), ['reason' => 'Dokumen belum lengkap'])->assertRedirect();
+
+    expect($approvedRequest->fresh()->status)->toBe('approved')
+        ->and($rejectedRequest->fresh()->status)->toBe('rejected');
+
+    $this->actingAs($owner)->post(route('accounting.purchase-requests.approve', $approvedRequest))->assertForbidden();
+    $userRole = Role::query()->where('slug', 'user')->firstOrFail();
+    expect($userRole->permissions()->whereIn('slug', ['purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject'])->exists())->toBeFalse();
+});
+
 it('does not submit requests outside the Accounting department approval scope', function (): void {
-    $owner = approvalActor(['purchase_requests.view', 'purchase_requests.create', 'purchase_requests.submit'], 'OPS');
-    $request = approvalPurchaseRequest($owner);
+    $operations = Department::query()->firstOrCreate(['code' => 'OPS'], ['name' => 'Operasional', 'is_active' => true]);
+    $accounting = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $position = $operations->positions()->create(['name' => 'Operations staff', 'code' => 'PRA-OPS-'.Str::random(8), 'is_active' => true]);
+    $owner = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => $position->id, 'module_access_configured' => true]);
+    $role = Role::query()->where('slug', 'user')->firstOrFail();
+    $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', ['purchase_requests.view', 'purchase_requests.create', 'purchase_requests.submit'])->pluck('id'));
+    $owner->roles()->attach($role);
+    $owner->configureModuleAccess(['accounting']);
+    $request = PurchaseRequest::query()->create([
+        'request_uuid' => (string) Str::uuid(), 'requester_id' => $owner->id, 'department_id' => $accounting->id,
+        'requester_name_snapshot' => $owner->name, 'department_name_snapshot' => $accounting->name,
+        'department_code_snapshot' => 'ACC', 'description' => 'Out-of-scope fixture', 'status' => 'draft', 'total_estimated' => '125.00',
+    ]);
 
     $this->actingAs($owner)->post(route('accounting.purchase-requests.submit', $request))->assertForbidden();
 
@@ -193,7 +234,9 @@ it('does not auto-grant workflow permissions and requires QMS-independent Accoun
     $admin = Role::query()->where('slug', 'super_admin')->firstOrFail();
     $workflowSlugs = ['purchase_requests.submit', 'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject'];
     expect($admin->permissions()->whereIn('slug', $workflowSlugs)->exists())->toBeFalse()
-        ->and($admin->permissions()->count())->toBe(85);
+        ->and($admin->permissions()->count())->toBe(count(config('rbac.default_role_permissions.super_admin')))
+        ->and($admin->permissions()->whereIn('slug', ['qms.access', 'internal_audits.view', 'problem_records.view'])->count())->toBe(3)
+        ->and($admin->permissions()->whereIn('slug', ['internal_audits.create', 'internal_audits.update', 'problem_records.create', 'problem_records.update', 'problem_records.change_status', 'medical_records.view'])->exists())->toBeFalse();
 
     foreach ($workflowSlugs as $slug) {
         expect(Permission::query()->where('slug', $slug)->value('module'))->toBe('purchase_requests')

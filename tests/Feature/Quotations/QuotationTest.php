@@ -667,6 +667,38 @@ it('releases a trading quotation once and records actor time and the exact state
         ->and(DB::table('customer_invoices')->count())->toBe($countsBeforeRepeat['customer_invoices']);
 });
 
+it('uses seeded Admin Sales release grants within Department Scope and denies User release even with an accidental grant', function (): void {
+    $customer = quotationCustomer('Default Grant Release Customer');
+    $owner = quotationUser(array_merge(quotationPermissions(), tradingSourcePermissions()), 'SALES');
+    $source = quotationTradingSource($customer, $owner);
+    $this->actingAs($owner)->post(route('sales.quotations.store'), [
+        'source_type' => 'trading', 'source_id' => $source->id, 'customer_id' => $customer->id,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $quotation = Quotation::query()->where('created_by', $owner->id)->firstOrFail();
+    $admin = quotationUserWithRole('admin', [], 'SALES');
+    expect($admin->hasPermission('quotations.release'))->toBeTrue();
+    $this->actingAs($admin)->post(route('sales.quotations.release', $quotation))->assertRedirect();
+    expect($quotation->fresh()->status)->toBe('released')
+        ->and(AuditLog::query()->where('action', 'quotation.released')->where('actor_id', $admin->id)->exists())->toBeTrue();
+
+    $outOfScopeAdmin = quotationUserWithRole('admin', [], 'OPS');
+    $this->actingAs($outOfScopeAdmin)->post(route('sales.quotations.release', $quotation))->assertForbidden();
+
+    $user = quotationUserWithRole('user', [], 'SALES');
+    Role::query()->where('slug', 'user')->firstOrFail()->permissions()->syncWithoutDetaching(
+        Permission::query()->where('slug', 'quotations.release')->pluck('id'),
+    );
+    $userSource = quotationTradingSource($customer, $user);
+    $this->actingAs($user)->post(route('sales.quotations.store'), [
+        'source_type' => 'trading', 'source_id' => $userSource->id, 'customer_id' => $customer->id,
+    ])->assertRedirect();
+    $userQuotation = Quotation::query()->where('created_by', $user->id)->firstOrFail();
+    expect($user->fresh()->hasPermission('quotations.release'))->toBeTrue();
+    $this->actingAs($user)->post(route('sales.quotations.release', $userQuotation))->assertForbidden();
+    expect($userQuotation->fresh()->status)->toBe('draft')
+        ->and(AuditLog::query()->where('action', 'quotation.released')->where('subject_id', $userQuotation->id)->exists())->toBeFalse();
+});
+
 it('releases a trucking quotation without changing its snapshot or creating a Customer PO', function () {
     $actor = quotationUser(array_merge(quotationPermissions(), truckingSourcePermissions(), ['quotations.release']), 'SALES');
     $customer = quotationCustomer('Release Trucking Customer');

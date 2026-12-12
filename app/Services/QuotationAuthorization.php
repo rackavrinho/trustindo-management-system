@@ -24,7 +24,7 @@ class QuotationAuthorization
     public function canRelease(User $user, Quotation $quotation): bool
     {
         return $this->canView($user, $quotation)
-            && ($user->hasRole('super_admin') || $user->hasRole('admin') || $quotation->created_by === $user->getKey())
+            && ($user->hasRole('super_admin') || $user->hasRole('admin') || (! $user->hasRole('user') && $quotation->created_by === $user->getKey()))
             && $this->hasPermissionAndRole($user, 'quotations.release');
     }
 

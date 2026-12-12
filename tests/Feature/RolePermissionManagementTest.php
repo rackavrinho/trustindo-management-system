@@ -108,6 +108,28 @@ it('seeds a limited operational User baseline only when the business role is fir
     expect($userRole->fresh()->permissions()->where('permissions.slug', 'quotations.release')->exists())->toBeTrue();
 });
 
+it('maps only the confirmed Admin workflow grants in the fresh baseline', function (): void {
+    app(RbacSeeder::class)->run();
+    $superAdmin = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $admin = Role::query()->where('slug', 'admin')->firstOrFail();
+    $user = Role::query()->where('slug', 'user')->firstOrFail();
+
+    expect($superAdmin->permissions()->whereIn('slug', ['qms.access', 'internal_audits.view', 'problem_records.view'])->count())->toBe(3)
+        ->and($superAdmin->permissions()->whereIn('slug', ['internal_audits.create', 'internal_audits.update', 'internal_audits.change_status', 'problem_records.create', 'problem_records.update', 'problem_records.change_status', 'problem_records.cross_department', 'medical_records.view'])->exists())->toBeFalse()
+        ->and($admin->permissions()->whereIn('slug', [
+            'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject',
+            'problem_records.change_status', 'customer_invoices.accounting_view',
+            'customer_invoices.operational_reconciliation_reference',
+        ])->count())->toBe(6)
+        ->and($admin->permissions()->whereIn('slug', ['purchase_requests.assign_department', 'problem_records.cross_department', 'medical_records.view'])->exists())->toBeFalse()
+        ->and($user->permissions()->whereIn('slug', [
+            'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject',
+            'problem_records.change_status',
+        ])->exists())->toBeFalse();
+    expect($user->permissions()->whereIn('slug', ['hr_ga.access', 'employees.view'])->count())->toBe(2)
+        ->and($user->permissions()->whereIn('slug', ['employees.create', 'employees.update', 'attendance.view', 'leave.view', 'employee_trainings.view', 'company_assets.view', 'medical_records.view'])->exists())->toBeFalse();
+});
+
 it('maps every operational permission to a module and leaves only administrative permissions unmapped', function (): void {
     app(RbacSeeder::class)->run();
     $permissionModules = config('module_access.permission_modules', []);
