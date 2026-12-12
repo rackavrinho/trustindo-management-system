@@ -36,7 +36,8 @@ class ProblemRecordAuthorization
 
     public function canViewRecord(User $user, ProblemRecord $record): bool
     {
-        return $this->can($user, 'view') && $this->canAccessDepartment($user, $record->department_id);
+        return $this->can($user, 'view')
+            && ($user->hasRole('super_admin') || $this->canAccessDepartment($user, $record->department_id));
     }
 
     /** @return Builder<ProblemRecord> */
