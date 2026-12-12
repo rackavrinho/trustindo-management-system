@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    config()->set('fortify.email_verification_enabled', true);
     $this->employee = User::factory()->create([
         'is_active' => true,
         'email_verified_at' => null,
