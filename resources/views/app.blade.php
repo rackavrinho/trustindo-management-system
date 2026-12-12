@@ -43,7 +43,6 @@
 
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])
-        <script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>
         <x-inertia::head>
             <title>{{ config('branding.application') }} | {{ config('branding.company') }}</title>
         </x-inertia::head>

@@ -92,7 +92,6 @@ QUEUE_CONNECTION=database
 FILESYSTEM_DISK=local
 MAIL_MAILER=log
 EMAIL_VERIFICATION_ENABLED=false
-PASSWORD_RECOVERY_MODE=admin_assisted
 BUSINESS_DATA_LIFECYCLE_ENABLED=true
 QUOTATION_DEPARTMENT_OWNERSHIP_ENABLED=true
 ```
@@ -158,17 +157,17 @@ GitHub Actions menjalankan migration PostgreSQL, build frontend, pemeriksaan npm
 
 ## 9. Troubleshooting umum
 
-| Masalah                              | Periksa                                                                                                                                             |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PHP/Composer tidak cocok             | PHP CLI 8.3+, Composer 2; jalankan `php -v` dan `composer --version`.                                                                               |
-| `could not find driver`              | Aktifkan `pdo_pgsql` untuk PHP CLI dan cek `php -m`.                                                                                                |
-| PostgreSQL gagal autentikasi/koneksi | Pastikan service aktif, host `127.0.0.1`, port 5432, role/password benar, dan `DB_URL` kosong.                                                      |
-| Database tidak ditemukan             | Cek `DB_DATABASE` dan pembuatan database/owner lokal.                                                                                               |
-| `APP_KEY` kosong                     | Jalankan `php artisan key:generate` hanya untuk instalasi baru.                                                                                     |
-| Migration/seeder gagal               | Jalankan `php artisan config:clear`, cek koneksi, lalu `php artisan migrate:status`; jangan reset database berisi data.                             |
-| Super Admin belum ada                | Jalankan `WorkspaceSeeder`, lalu bootstrap sebelum membuat akun lain.                                                                               |
-| Login sukses tetapi modul 403/hilang | Periksa role, Department/Position, Module Access, permission, dan Department Scope Admin.                                                           |
-| Login/email/reset bermasalah         | Pastikan `EMAIL_VERIFICATION_ENABLED=false`, `PASSWORD_RECOVERY_MODE=admin_assisted`, lalu `php artisan config:clear`. Reset dilakukan Super Admin. |
-| Logo tidak tampil                    | Jalankan `php artisan storage:link`.                                                                                                                |
-| Vite gagal                           | Pastikan Node 22+, `npm ci` berhasil, dan `npm run dev` berjalan.                                                                                   |
-| Git/CI gagal                         | Periksa `git status`, selesaikan conflict tanpa membuang perubahan; baca log job GitHub Actions.                                                    |
+| Masalah                              | Periksa                                                                                                                                         |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| PHP/Composer tidak cocok             | PHP CLI 8.3+, Composer 2; jalankan `php -v` dan `composer --version`.                                                                           |
+| `could not find driver`              | Aktifkan `pdo_pgsql` untuk PHP CLI dan cek `php -m`.                                                                                            |
+| PostgreSQL gagal autentikasi/koneksi | Pastikan service aktif, host `127.0.0.1`, port 5432, role/password benar, dan `DB_URL` kosong.                                                  |
+| Database tidak ditemukan             | Cek `DB_DATABASE` dan pembuatan database/owner lokal.                                                                                           |
+| `APP_KEY` kosong                     | Jalankan `php artisan key:generate` hanya untuk instalasi baru.                                                                                 |
+| Migration/seeder gagal               | Jalankan `php artisan config:clear`, cek koneksi, lalu `php artisan migrate:status`; jangan reset database berisi data.                         |
+| Super Admin belum ada                | Jalankan `WorkspaceSeeder`, lalu bootstrap sebelum membuat akun lain.                                                                           |
+| Login sukses tetapi modul 403/hilang | Periksa role, Department/Position, Module Access, permission, dan Department Scope Admin.                                                       |
+| Login/email/reset bermasalah         | Hapus konfigurasi lama `PASSWORD_RECOVERY_MODE` bila masih ada, lalu jalankan `php artisan config:clear`. Reset password dilakukan Super Admin. |
+| Logo tidak tampil                    | Jalankan `php artisan storage:link`.                                                                                                            |
+| Vite gagal                           | Pastikan Node 22+, `npm ci` berhasil, dan `npm run dev` berjalan.                                                                               |
+| Git/CI gagal                         | Periksa `git status`, selesaikan conflict tanpa membuang perubahan; baca log job GitHub Actions.                                                |
