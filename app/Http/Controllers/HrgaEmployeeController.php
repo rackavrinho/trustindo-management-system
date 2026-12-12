@@ -57,6 +57,7 @@ class HrgaEmployeeController extends Controller
             'position' => $employee->position?->name,
             'employment_status' => $employee->employment_status,
             'created_at' => $employee->created_at,
+            'canUpdate' => $actor->can('update', $employee),
         ]);
 
         return Inertia::render('hrga/employees/index', [

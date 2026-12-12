@@ -8,7 +8,6 @@ import {
     Power,
     RotateCcw,
     Search,
-    Trash2,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { Employee } from '@/components/employee-form';
@@ -68,50 +67,12 @@ export default function Users({
     const [filterOpen, setFilterOpen] = useState(false);
     const [resetTarget, setResetTarget] = useState<Employee | null>(null);
     const [resetError, setResetError] = useState('');
-    const [accountTarget, setAccountTarget] = useState<Employee | null>(null);
-    const [accountAction, setAccountAction] = useState<'delete' | 'restore'>(
-        'delete',
-    );
-    const [accountError, setAccountError] = useState('');
     const page = usePage<{ flash?: { status?: string } }>();
     const resetForm = useForm({
         password: '',
         password_confirmation: '',
         current_password: '',
     });
-    const accountForm = useForm({ current_password: '' });
-    const closeAccountDialog = (open: boolean) => {
-        if (open || accountForm.processing) return;
-        setAccountTarget(null);
-        accountForm.reset();
-        accountForm.clearErrors();
-        setAccountError('');
-    };
-    const submitAccountAction = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        if (!accountTarget) return;
-        setAccountError('');
-        const options = {
-            preserveScroll: true,
-            onSuccess: () => {
-                accountForm.reset();
-                accountForm.clearErrors();
-                setAccountTarget(null);
-            },
-            onError: () =>
-                setAccountError(
-                    'Tindakan gagal. Pastikan password Super Admin benar dan akun masih memenuhi syarat.',
-                ),
-        };
-        if (accountAction === 'delete') {
-            accountForm.delete(`/settings/users/${accountTarget.id}`, options);
-        } else {
-            accountForm.post(
-                `/settings/users/${accountTarget.id}/restore`,
-                options,
-            );
-        }
-    };
     const closeResetDialog = (open: boolean) => {
         if (open || resetForm.processing) return;
         setResetTarget(null);
@@ -176,43 +137,6 @@ export default function Users({
                     </p>
                 )}
                 <div className="flex flex-wrap justify-end gap-2 border-b border-divider p-4">
-                    <div
-                        className="mr-auto flex gap-2"
-                        role="tablist"
-                        aria-label="Status akun"
-                    >
-                        {(
-                            [
-                                ['active', 'Daftar Pengguna'],
-                                ['deleted', 'Terhapus'],
-                            ] as const
-                        ).map(([value, label]) => (
-                            <Button
-                                key={value}
-                                type="button"
-                                variant={
-                                    filters.view === value
-                                        ? 'default'
-                                        : 'outline'
-                                }
-                                onClick={() =>
-                                    router.get(
-                                        '/settings/users',
-                                        {
-                                            search,
-                                            department,
-                                            role,
-                                            status,
-                                            view: value,
-                                        },
-                                        { preserveScroll: true },
-                                    )
-                                }
-                            >
-                                {label}
-                            </Button>
-                        ))}
-                    </div>
                     <Sheet open={filterOpen} onOpenChange={setFilterOpen}>
                         <SheetTrigger asChild>
                             <Button type="button" variant="outline">
@@ -405,7 +329,7 @@ export default function Users({
                                 {['Nama', 'Jabatan', 'Role', 'Aksi'].map(
                                     (label) => (
                                         <th
-                                            className="px-4 py-3 font-medium whitespace-nowrap"
+                                            className={`px-4 py-3 font-medium whitespace-nowrap ${label === 'Aksi' ? 'text-right' : ''}`}
                                             key={label}
                                         >
                                             {label}
@@ -421,27 +345,16 @@ export default function Users({
                                     key={user.id}
                                 >
                                     <td className="px-4 py-3">
-                                        {filters.view === 'active' ? (
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/settings/users/${user.id}`}
-                                            >
-                                                {user.name}
-                                            </Link>
-                                        ) : (
-                                            <span className="font-semibold">
-                                                {user.name}
-                                            </span>
-                                        )}
+                                        <span className="font-semibold">
+                                            {user.name}
+                                        </span>
                                         <p className="text-xs text-muted-foreground">
                                             {user.department ??
                                                 'Belum memiliki Department'}{' '}
                                             ·{' '}
-                                            {filters.view === 'deleted'
-                                                ? 'Terhapus'
-                                                : user.is_active
-                                                  ? 'Aktif'
-                                                  : 'Nonaktif'}
+                                            {user.is_active
+                                                ? 'Aktif'
+                                                : 'Nonaktif'}
                                         </p>
                                         {user.restoration_review_required && (
                                             <div className="mt-1 space-y-1 text-xs text-amber-700">
@@ -489,12 +402,14 @@ export default function Users({
                                         )}
                                     </td>
                                     <td className="px-4 py-3">
-                                        <div className="flex items-center gap-1">
+                                        <div className="flex items-center justify-end gap-1">
                                             {filters.view === 'active' && (
                                                 <Button
                                                     asChild
                                                     variant="ghost"
                                                     size="icon"
+                                                    className="size-9 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                                                    title={`Lihat ${user.name}`}
                                                     aria-label={`Lihat ${user.name}`}
                                                 >
                                                     <Link
@@ -510,6 +425,8 @@ export default function Users({
                                                         asChild
                                                         variant="ghost"
                                                         size="icon"
+                                                        className="size-9 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                                                        title={`Ubah ${user.name}`}
                                                         aria-label={`Ubah ${user.name}`}
                                                     >
                                                         <Link
@@ -526,6 +443,7 @@ export default function Users({
                                                         type="button"
                                                         variant="ghost"
                                                         size="icon"
+                                                        className="size-9 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                                                         title="Reset Password"
                                                         aria-label={`Reset Password untuk ${user.name}`}
                                                         onClick={() =>
@@ -543,6 +461,8 @@ export default function Users({
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
+                                                        className="size-9 transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                                                        title={`${user.is_active ? 'Nonaktifkan' : 'Aktifkan'} ${user.name}`}
                                                         aria-label={`${user.is_active ? 'Nonaktifkan' : 'Aktifkan'} ${user.name}`}
                                                         onClick={() => {
                                                             const verb =
@@ -564,46 +484,6 @@ export default function Users({
                                                         }}
                                                     >
                                                         <Power className="size-4" />
-                                                    </Button>
-                                                )}
-                                            {filters.view === 'active' &&
-                                                user.can_delete_account && (
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        aria-label={`Hapus akun ${user.name}`}
-                                                        title="Hapus Akun"
-                                                        onClick={() => {
-                                                            setAccountAction(
-                                                                'delete',
-                                                            );
-                                                            setAccountTarget(
-                                                                user,
-                                                            );
-                                                        }}
-                                                    >
-                                                        <Trash2 className="size-4 text-destructive" />
-                                                    </Button>
-                                                )}
-                                            {filters.view === 'deleted' &&
-                                                user.can_restore_account && (
-                                                    <Button
-                                                        type="button"
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        aria-label={`Pulihkan akun ${user.name}`}
-                                                        title="Pulihkan Akun"
-                                                        onClick={() => {
-                                                            setAccountAction(
-                                                                'restore',
-                                                            );
-                                                            setAccountTarget(
-                                                                user,
-                                                            );
-                                                        }}
-                                                    >
-                                                        <RotateCcw className="size-4" />
                                                     </Button>
                                                 )}
                                         </div>
@@ -731,94 +611,6 @@ export default function Users({
                                 {resetForm.processing
                                     ? 'Mereset…'
                                     : 'Reset Password'}
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
-            <Dialog
-                open={accountTarget !== null}
-                onOpenChange={closeAccountDialog}
-            >
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>
-                            {accountAction === 'delete'
-                                ? 'Hapus Akun'
-                                : 'Pulihkan Akun'}
-                        </DialogTitle>
-                        <DialogDescription>
-                            {accountTarget && (
-                                <span className="mb-3 block text-foreground">
-                                    {accountTarget.name} · {accountTarget.email}{' '}
-                                    ·{' '}
-                                    {accountTarget.roles
-                                        .map((item) => item.name)
-                                        .join(', ')}
-                                </span>
-                            )}
-                            {accountAction === 'delete'
-                                ? 'Akun pengguna akan dihapus dari daftar pengguna aktif. Pengguna tidak dapat login kembali, tetapi riwayat dokumen dan aktivitas tetap tersimpan.'
-                                : 'Akun akan dipulihkan dengan role dan cakupan yang sama dalam keadaan nonaktif. Periksa akses sebelum mengaktifkannya kembali.'}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <form onSubmit={submitAccountAction} className="space-y-4">
-                        {accountError && (
-                            <p
-                                role="alert"
-                                className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
-                            >
-                                {accountError}
-                            </p>
-                        )}
-                        <div className="grid gap-2">
-                            <Label htmlFor="account-current-password">
-                                Password Super Admin saat ini
-                            </Label>
-                            <PasswordInput
-                                id="account-current-password"
-                                name="current_password"
-                                autoComplete="current-password"
-                                value={accountForm.data.current_password}
-                                onChange={(event) =>
-                                    accountForm.setData(
-                                        'current_password',
-                                        event.target.value,
-                                    )
-                                }
-                                aria-invalid={Boolean(
-                                    accountForm.errors.current_password,
-                                )}
-                            />
-                            <InputError
-                                message={accountForm.errors.current_password}
-                            />
-                        </div>
-                        <DialogFooter>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={accountForm.processing}
-                                onClick={() => closeAccountDialog(false)}
-                            >
-                                Batal
-                            </Button>
-                            <Button
-                                type="submit"
-                                variant={
-                                    accountAction === 'delete'
-                                        ? 'destructive'
-                                        : 'default'
-                                }
-                                disabled={
-                                    accountForm.processing || !accountTarget
-                                }
-                            >
-                                {accountForm.processing
-                                    ? 'Memproses…'
-                                    : accountAction === 'delete'
-                                      ? 'Hapus Akun'
-                                      : 'Pulihkan Akun'}
                             </Button>
                         </DialogFooter>
                     </form>

@@ -1,9 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Pencil, Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
 import { RecordEmpty, StatusBadge } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
@@ -17,6 +18,7 @@ type Employee = {
     position: string | null;
     employment_status: string;
     created_at: string;
+    canUpdate: boolean;
 };
 type Props = {
     employees: Paginated<Employee>;
@@ -160,7 +162,7 @@ export default function EmployeesIndex({
                                     <th className="p-3">Penanggung jawab</th>
                                     <th className="p-3">Tanggal dibuat</th>
                                     <th className="p-3">Status</th>
-                                    <th className="p-3">Aksi</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -173,12 +175,9 @@ export default function EmployeesIndex({
                                             {employee.employee_number ?? '—'}
                                         </td>
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/hr-ga/employees/${employee.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {employee.name}
-                                            </Link>
+                                            </span>
                                             <span className="block text-xs text-muted-foreground">
                                                 {employee.department}
                                                 {employee.position
@@ -199,11 +198,20 @@ export default function EmployeesIndex({
                                             />
                                         </td>
                                         <td className="p-3">
-                                            <Link
-                                                href={`/hr-ga/employees/${employee.id}`}
-                                            >
-                                                Detail
-                                            </Link>
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/hr-ga/employees/${employee.id}`}
+                                                    label={`Lihat ${employee.name}`}
+                                                    icon={Eye}
+                                                />
+                                                {employee.canUpdate && (
+                                                    <TableRowAction
+                                                        href={`/hr-ga/employees/${employee.id}/edit`}
+                                                        label={`Edit ${employee.name}`}
+                                                        icon={Pencil}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

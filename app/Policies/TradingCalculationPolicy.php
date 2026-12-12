@@ -34,11 +34,6 @@ class TradingCalculationPolicy
         return false;
     }
 
-    public function restore(User $user, TradingCalculation $calculation): bool
-    {
-        return $this->lifecycle->canRestore($user, $calculation);
-    }
-
     public function delete(User $user, TradingCalculation $calculation): bool
     {
         return $this->lifecycle->canDelete($user, $calculation);

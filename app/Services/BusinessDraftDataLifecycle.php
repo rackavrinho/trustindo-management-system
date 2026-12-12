@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Contracts\BusinessSoftDeletable;
 use App\Models\AuditLog;
 use App\Models\Customer;
-use App\Models\Department;
 use App\Models\FleetUnit;
 use App\Models\OperationalSchedule;
 use App\Models\PurchaseRequest;
@@ -42,19 +41,19 @@ class BusinessDraftDataLifecycle
         return $this->enabled() && $table !== null && Schema::hasColumn($table, 'deleted_at');
     }
 
-    public function find(string $type, int $id, bool $withTrashed = false): Model&BusinessSoftDeletable
+    public function find(string $type, int $id): Model&BusinessSoftDeletable
     {
         $record = match ($type) {
-            'quotation' => $withTrashed ? Quotation::withTrashed()->findOrFail($id) : Quotation::query()->findOrFail($id),
-            'purchase-request' => $withTrashed ? PurchaseRequest::withTrashed()->findOrFail($id) : PurchaseRequest::query()->findOrFail($id),
-            'schedule' => $withTrashed ? OperationalSchedule::withTrashed()->findOrFail($id) : OperationalSchedule::query()->findOrFail($id),
-            'vendor-quotation' => $withTrashed ? VendorQuotation::withTrashed()->findOrFail($id) : VendorQuotation::query()->findOrFail($id),
-            'vendor-po' => $withTrashed ? VendorPurchaseOrder::withTrashed()->findOrFail($id) : VendorPurchaseOrder::query()->findOrFail($id),
-            'customer' => $withTrashed ? Customer::withTrashed()->findOrFail($id) : Customer::query()->findOrFail($id),
-            'supplier' => $withTrashed ? Supplier::withTrashed()->findOrFail($id) : Supplier::query()->findOrFail($id),
-            'fleet-unit' => $withTrashed ? FleetUnit::withTrashed()->findOrFail($id) : FleetUnit::query()->findOrFail($id),
-            'trucking-calculation' => $withTrashed ? TruckingCalculation::withTrashed()->findOrFail($id) : TruckingCalculation::query()->findOrFail($id),
-            'trading-calculation' => $withTrashed ? TradingCalculation::withTrashed()->findOrFail($id) : TradingCalculation::query()->findOrFail($id),
+            'quotation' => Quotation::query()->findOrFail($id),
+            'purchase-request' => PurchaseRequest::query()->findOrFail($id),
+            'schedule' => OperationalSchedule::query()->findOrFail($id),
+            'vendor-quotation' => VendorQuotation::query()->findOrFail($id),
+            'vendor-po' => VendorPurchaseOrder::query()->findOrFail($id),
+            'customer' => Customer::query()->findOrFail($id),
+            'supplier' => Supplier::query()->findOrFail($id),
+            'fleet-unit' => FleetUnit::query()->findOrFail($id),
+            'trucking-calculation' => TruckingCalculation::query()->findOrFail($id),
+            'trading-calculation' => TradingCalculation::query()->findOrFail($id),
             default => abort(404),
         };
 
@@ -70,14 +69,6 @@ class BusinessDraftDataLifecycle
             && $this->hasNoBusinessReferences($record);
     }
 
-    public function canRestore(User $actor, Model&BusinessSoftDeletable $record): bool
-    {
-        return $this->enabledForType($this->type($record))
-            && $record->trashed()
-            && $this->canAccess($actor, $record, 'restore')
-            && $this->hasValidParents($record);
-    }
-
     public function delete(User $actor, Model&BusinessSoftDeletable $record, ?string $ip, ?string $userAgent): void
     {
         DB::transaction(function () use ($actor, $record, $ip, $userAgent): void {
@@ -89,38 +80,10 @@ class BusinessDraftDataLifecycle
         });
     }
 
-    public function restore(User $actor, Model&BusinessSoftDeletable $record, ?string $ip, ?string $userAgent): void
-    {
-        DB::transaction(function () use ($actor, $record, $ip, $userAgent): void {
-            $locked = $this->lock($record);
-            abort_unless($this->canRestore($actor, $locked), 403);
-
-            $locked->restore();
-            $this->audit($actor, $locked, 'business_data.restored', $ip, $userAgent);
-        });
-    }
-
     /** @return list<string> */
     public function supportedTypes(): array
     {
         return ['quotation', 'purchase-request', 'schedule', 'vendor-quotation', 'vendor-po', 'customer', 'supplier', 'fleet-unit', 'trucking-calculation', 'trading-calculation'];
-    }
-
-    public function canViewDeleted(User $actor, string $type): bool
-    {
-        if (! $this->enabledForType($type) || ! $this->isAdministrator($actor)
-            || ! $actor->hasPermission($this->permissionForType($type, 'restore'))) {
-            return false;
-        }
-
-        return match ($type) {
-            'customer' => app(CustomerAuthorization::class)->canViewAny($actor),
-            'supplier' => app(SupplierAuthorization::class)->canViewAny($actor),
-            'fleet-unit' => app(FleetUnitAuthorization::class)->canViewAny($actor),
-            'trucking-calculation' => app(TruckingCalculationAuthorization::class)->canViewAny($actor),
-            'trading-calculation' => app(TradingCalculationAuthorization::class)->canViewAny($actor),
-            default => false,
-        };
     }
 
     private function canAccess(User $actor, Model&BusinessSoftDeletable $record, string $action): bool
@@ -191,18 +154,6 @@ class BusinessDraftDataLifecycle
             $record instanceof FleetUnit => 'fleet_units.'.$action,
             $record instanceof TruckingCalculation => 'trucking_calculations.'.$action,
             $record instanceof TradingCalculation => 'trading_calculations.'.$action,
-            default => 'unsupported.'.$action,
-        };
-    }
-
-    private function permissionForType(string $type, string $action): string
-    {
-        return match ($type) {
-            'customer' => 'customers.'.$action,
-            'supplier' => 'suppliers.'.$action,
-            'fleet-unit' => 'fleet_units.'.$action,
-            'trucking-calculation' => 'trucking_calculations.'.$action,
-            'trading-calculation' => 'trading_calculations.'.$action,
             default => 'unsupported.'.$action,
         };
     }
@@ -327,88 +278,6 @@ class BusinessDraftDataLifecycle
         }
 
         return $this->isTargetEntity($record);
-    }
-
-    private function hasValidParents(Model&BusinessSoftDeletable $record): bool
-    {
-        if ($record instanceof Quotation) {
-            return $record->customer()->exists()
-                && ($record->truckingCalculation()->exists() xor $record->tradingCalculation()->exists())
-                && ! $record->customerPurchaseOrders()->exists()
-                && ! $record->operationalSchedules()->exists();
-        }
-
-        if ($record instanceof PurchaseRequest) {
-            return $record->requester()->exists()
-                && $record->department()
-                    ->where('is_active', true)
-                    ->where('code', 'ACC')
-                    ->where('code', $record->department_code_snapshot)
-                    ->exists()
-                && ! $record->customerPurchaseOrders()->exists()
-                && ! $record->paymentRequests()->exists()
-                && $record->status === 'draft';
-        }
-
-        if ($record instanceof OperationalSchedule) {
-            return $record->customer()->exists()
-                && $record->fleetUnit()->exists()
-                && ! $record->deliveryNotes()->exists()
-                && $record->status === 'draft';
-        }
-
-        if ($record instanceof VendorQuotation) {
-            return $record->status === 'draft'
-                && $record->supplier()->exists()
-                && $record->department()
-                    ->where('is_active', true)
-                    ->where('code', 'PURCHASING')
-                    ->where('code', $record->department_code_snapshot)
-                    ->exists()
-                && ! $record->vendorPurchaseOrders()->withTrashed()->exists();
-        }
-
-        if ($record instanceof VendorPurchaseOrder) {
-            return $record->status === 'draft'
-                && $record->released_at === null
-                && $record->supplier()->exists()
-                && $record->department()
-                    ->where('is_active', true)
-                    ->where('code', 'PURCHASING')
-                    ->where('code', $record->department_code_snapshot)
-                    ->exists()
-                && ($record->vendorQuotation()->exists() || $record->vendor_quotation_id === null)
-                && ! $record->goodsReceipts()->exists()
-                && ! DB::table('vendor_invoice_vendor_purchase_order')->where('vendor_purchase_order_id', $record->getKey())->exists()
-                && ! DB::table('customer_purchase_order_vendor_purchase_order')->where('vendor_purchase_order_id', $record->getKey())->exists();
-        }
-
-        if ($record instanceof Customer) {
-            return $record->responsible_user_id === null
-                || User::query()->whereKey($record->responsible_user_id)->where('is_active', true)->exists();
-        }
-
-        if ($record instanceof Supplier || $record instanceof FleetUnit) {
-            return true;
-        }
-
-        if ($record instanceof TruckingCalculation) {
-            $departmentId = $record->getAttribute('department_id');
-
-            return ($record->customer_id === null || Customer::query()->whereKey($record->customer_id)->exists())
-                && ($departmentId === null || Department::query()->whereKey($departmentId)->where('is_active', true)->exists())
-                && ($record->recalculated_from_id === null || TruckingCalculation::query()->whereKey($record->recalculated_from_id)->exists());
-        }
-
-        if ($record instanceof TradingCalculation) {
-            $departmentId = $record->getAttribute('department_id');
-
-            return ($record->customer_id === null || Customer::query()->whereKey($record->customer_id)->exists())
-                && ($departmentId === null || Department::query()->whereKey($departmentId)->where('is_active', true)->exists())
-                && ($record->recalculated_from_id === null || TradingCalculation::query()->whereKey($record->recalculated_from_id)->exists());
-        }
-
-        return false;
     }
 
     private function audit(User $actor, Model $record, string $action, ?string $ip, ?string $userAgent): void

@@ -198,7 +198,7 @@ it('validates supplier date currency positive amount precision and field lengths
     expect(VendorQuotation::query()->count())->toBe(0);
 });
 
-it('keeps supplier snapshot stable and restricts supplier deletion while allowing repeated vendor reference numbers', function () {
+it('keeps supplier snapshots stable and rejects supplier deletion while allowing repeated vendor reference numbers', function () {
     $actor = vendorQuotationActor(['suppliers.view', 'vendor_quotations.view', 'vendor_quotations.create']);
     $supplier = vendorQuotationSupplier('Nama Awal');
     $this->actingAs($actor)->post(route('purchasing.vendor-quotations.store'), vendorQuotationPayload($supplier))->assertRedirect();
@@ -207,8 +207,8 @@ it('keeps supplier snapshot stable and restricts supplier deletion while allowin
     expect(VendorQuotation::query()->where('supplier_id', $supplier->id)->where('supplier_name_snapshot', 'Nama Awal')->count())->toBe(2);
     $administrator = vendorQuotationActor(['suppliers.view', 'suppliers.delete'], superAdmin: true);
     $this->actingAs($administrator)
-        ->delete(route('business-data.destroy', ['type' => 'supplier', 'record' => $supplier->id]))
-        ->assertForbidden();
+        ->delete("/business-data/supplier/{$supplier->id}")
+        ->assertNotFound();
     expect(Supplier::query()->find($supplier->id))->not->toBeNull();
 });
 

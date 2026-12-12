@@ -249,7 +249,8 @@ it('supports scoped search, status and date filters with scope-consistent summar
         ->where('summary.completed', 1)
         ->where('summary.open_findings', null)
         ->where('records.total', 1)
-        ->where('records.data.0.title', 'Needle complete'));
+        ->where('records.data.0.title', 'Needle complete')
+        ->where('records.data.0.canUpdate', true));
 });
 
 it('restricts list, detail, and mutation to the user department unless cross-department permission is granted', function (): void {
@@ -263,7 +264,8 @@ it('restricts list, detail, and mutation to the user department unless cross-dep
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('records.total', 1)
-            ->where('records.data.0.id', $own->getKey()));
+            ->where('records.data.0.id', $own->getKey())
+            ->where('records.data.0.canUpdate', true));
     $this->get(route('qms.internal-audits.show', $outside))->assertForbidden();
     $this->put(route('qms.internal-audits.update', $outside), [])->assertForbidden();
 
@@ -272,7 +274,7 @@ it('restricts list, detail, and mutation to the user department unless cross-dep
     ]);
     $this->actingAs($crossActor)->get(route('qms.internal-audits.index'))
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('records.total', 2));
+        ->assertInertia(fn (Assert $page) => $page->where('records.total', 2)->where('records.data.0.canUpdate', false));
 });
 
 it('allows manual status changes, audits old and new status once, and treats repeats as no-op', function (): void {

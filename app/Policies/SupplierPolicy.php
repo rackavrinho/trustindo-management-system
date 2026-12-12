@@ -33,9 +33,4 @@ class SupplierPolicy
     {
         return $this->lifecycle->canDelete($user, $supplier);
     }
-
-    public function restore(User $user, Supplier $supplier): bool
-    {
-        return $this->lifecycle->canRestore($user, $supplier);
-    }
 }

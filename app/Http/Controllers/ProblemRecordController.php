@@ -48,7 +48,9 @@ class ProblemRecordController extends Controller
             ->when(isset($filters['to']), fn ($q) => $q->whereDate('reported_date', '<=', $filters['to']))
             ->when(filter_var($filters['overdue'] ?? false, FILTER_VALIDATE_BOOL), fn ($q) => $q->whereNotNull('due_date')->whereDate('due_date', '<', $today)->where('status', '!=', 'completed'));
         $records = $query->orderByDesc('reported_date')->orderByDesc('id')->paginate(10)->withQueryString()
-            ->through(fn (ProblemRecord $record) => $this->listRow($record, $today));
+            ->through(fn (ProblemRecord $record) => $this->listRow($record, $today) + [
+                'canUpdate' => $actor->can('update', $record),
+            ]);
 
         return Inertia::render('qms/problem-records/index', [
             'records' => $records,

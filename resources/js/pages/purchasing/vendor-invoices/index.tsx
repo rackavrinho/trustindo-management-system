@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { FileText, Search } from 'lucide-react';
+import { Eye, FileText, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
+import { TableRowAction } from '@/components/table-row-action';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate, formatMoney } from '@/lib/sales-format';
 
@@ -113,6 +114,7 @@ export default function PurchasingVendorInvoicesIndex({
                                     <th className="p-3">Tanggal</th>
                                     <th className="p-3">Nominal</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -122,12 +124,9 @@ export default function PurchasingVendorInvoicesIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/purchasing/vendor-invoices/${invoice.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {invoice.vendor_name}
-                                            </Link>
+                                            </span>
                                             <div className="text-xs text-muted-foreground">
                                                 {invoice.invoice_uuid}
                                             </div>
@@ -148,6 +147,15 @@ export default function PurchasingVendorInvoicesIndex({
                                             <span className="rounded-full border border-divider px-2.5 py-1 text-xs">
                                                 Draft
                                             </span>
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/purchasing/vendor-invoices/${invoice.id}`}
+                                                    label="Lihat Invoice Vendor"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { ClipboardList, Plus } from 'lucide-react';
+import { ClipboardList, Eye, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
@@ -97,6 +98,7 @@ export default function GoodsReceiptsIndex({
                                     <th className="p-3">Supplier</th>
                                     <th className="p-3">Tanggal Catatan</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -106,12 +108,9 @@ export default function GoodsReceiptsIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-mono text-xs text-primary hover:underline"
-                                                href={`/purchasing/goods-receipts/${receipt.id}`}
-                                            >
+                                            <span className="font-mono text-xs">
                                                 {receipt.receipt_uuid}
-                                            </Link>
+                                            </span>
                                         </td>
                                         <td className="p-3 font-mono text-xs">
                                             {
@@ -128,6 +127,15 @@ export default function GoodsReceiptsIndex({
                                             <span className="rounded-full border border-divider px-2.5 py-1 text-xs">
                                                 Draft · sementara
                                             </span>
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/purchasing/goods-receipts/${receipt.id}`}
+                                                    label="Lihat Goods Receipt"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

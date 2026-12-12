@@ -43,7 +43,12 @@ function accountLifecyclePayload(string $password = 'super-secret'): array
     return ['current_password' => $password];
 }
 
-it('soft-deletes business accounts while preserving role links, history, and authentication invalidation markers', function (): void {
+function userDeleteUrl(User $user): string
+{
+    return "/settings/users/{$user->id}";
+}
+
+it('rejects account Delete requests and leaves account credentials, roles, and audit history unchanged', function (): void {
     DB::table('audit_logs')->insert([
         'actor_id' => $this->target->id,
         'subject_type' => User::class,
@@ -58,61 +63,57 @@ it('soft-deletes business accounts while preserving role links, history, and aut
     $resetToken = Password::broker()->createToken($this->target);
 
     $this->actingAs($this->actor)
-        ->delete(route('settings.users.delete', $this->target), accountLifecyclePayload())
-        ->assertRedirect(route('settings.users.index', ['view' => 'active']))
-        ->assertSessionHasNoErrors();
+        ->delete(userDeleteUrl($this->target), accountLifecyclePayload())
+        ->assertMethodNotAllowed();
 
-    $trashed = User::withTrashed()->findOrFail($this->target->id);
-    expect($trashed->trashed())->toBeTrue()
-        ->and($trashed->is_active)->toBeFalse()
-        ->and($trashed->session_version)->toBe($oldVersion + 1)
-        ->and($trashed->remember_token)->not->toBe($oldRememberToken)
-        ->and(Password::broker()->tokenExists($trashed, $resetToken))->toBeFalse()
-        ->and($trashed->roles()->whereKey($this->adminRole->id)->exists())->toBeTrue();
-    expect(User::query()->whereKey($this->target->id)->exists())->toBeFalse();
+    $target = User::withTrashed()->findOrFail($this->target->id);
+    expect($target->trashed())->toBeFalse()
+        ->and($target->is_active)->toBeTrue()
+        ->and((int) $target->session_version)->toBe((int) $oldVersion)
+        ->and($target->remember_token)->toBe($oldRememberToken)
+        ->and(Password::broker()->tokenExists($target, $resetToken))->toBeTrue()
+        ->and($target->roles()->whereKey($this->adminRole->id)->exists())->toBeTrue();
     $this->assertDatabaseHas('audit_logs', ['subject_id' => $this->target->id, 'action' => 'user.updated']);
-    $this->assertDatabaseHas('audit_logs', ['subject_id' => $this->target->id, 'action' => 'user.soft_deleted']);
+    $this->assertDatabaseMissing('audit_logs', ['subject_id' => $this->target->id, 'action' => 'user.soft_deleted']);
     expect(AuditLog::query()->where('action', 'user.updated')->firstOrFail()->actor->id)->toBe($this->target->id);
-    $this->actingAs($trashed)->get(route('dashboard'))->assertRedirect(route('login'));
-    $this->assertGuest();
 
     $userAccount = User::factory()->create(['is_active' => true]);
     $userAccount->roles()->attach($this->userRole = Role::create(['name' => 'User', 'slug' => 'user'])->id);
-    $this->actingAs($this->actor)->delete(route('settings.users.delete', $userAccount), accountLifecyclePayload())->assertRedirect();
-    expect(User::withTrashed()->findOrFail($userAccount->id)->trashed())->toBeTrue();
+    $this->actingAs($this->actor)->delete(userDeleteUrl($userAccount), accountLifecyclePayload())->assertMethodNotAllowed();
+    expect(User::withTrashed()->findOrFail($userAccount->id)->trashed())->toBeFalse();
 });
 
-it('only deletes or restores an Admin or User through the Super Admin lifecycle permissions', function (): void {
+it('rejects account Delete requests for any role or permission grant', function (): void {
     $role = Role::create(['name' => 'Finance Legacy', 'slug' => 'finance_legacy']);
     $legacy = User::factory()->create();
     $legacy->roles()->attach($role->id);
 
-    $this->actingAs($this->actor)->delete(route('settings.users.delete', $legacy), accountLifecyclePayload())->assertForbidden();
+    $this->actingAs($this->actor)->delete(userDeleteUrl($legacy), accountLifecyclePayload())->assertMethodNotAllowed();
     $this->assertDatabaseHas('users', ['id' => $legacy->id, 'deleted_at' => null]);
 
     $this->deletePermission->delete();
-    $this->actingAs($this->actor)->delete(route('settings.users.delete', $this->target), accountLifecyclePayload())->assertForbidden();
+    $this->actingAs($this->actor)->delete(userDeleteUrl($this->target), accountLifecyclePayload())->assertMethodNotAllowed();
     $this->assertDatabaseHas('users', ['id' => $this->target->id, 'deleted_at' => null]);
 });
 
-it('rejects guests, non-Super Admins, self deletion, Super Admin targets, and missing or incorrect confirmation passwords', function (): void {
-    $this->delete(route('settings.users.delete', $this->target), accountLifecyclePayload())->assertRedirect(route('login'));
-    $this->actingAs($this->actor)->delete(route('settings.users.delete', $this->target))->assertSessionHasErrors('current_password');
-    $this->actingAs($this->actor)->delete(route('settings.users.delete', $this->target), accountLifecyclePayload('wrong-password'))->assertSessionHasErrors('current_password');
-    $this->actingAs($this->actor)->delete(route('settings.users.delete', $this->actor), accountLifecyclePayload())->assertForbidden();
+it('rejects direct account Delete requests for guests, Super Admins, and other roles', function (): void {
+    $this->delete(userDeleteUrl($this->target), accountLifecyclePayload())->assertMethodNotAllowed();
+    $this->actingAs($this->actor)->delete(userDeleteUrl($this->target))->assertMethodNotAllowed();
+    $this->actingAs($this->actor)->delete(userDeleteUrl($this->target), accountLifecyclePayload('wrong-password'))->assertMethodNotAllowed();
+    $this->actingAs($this->actor)->delete(userDeleteUrl($this->actor), accountLifecyclePayload())->assertMethodNotAllowed();
 
     $protected = User::factory()->create(['is_active' => true]);
     $protected->roles()->attach($this->superRole->id);
-    $this->actingAs($this->actor)->delete(route('settings.users.delete', $protected), accountLifecyclePayload())->assertForbidden();
+    $this->actingAs($this->actor)->delete(userDeleteUrl($protected), accountLifecyclePayload())->assertMethodNotAllowed();
 
     $ordinaryRole = Role::create(['name' => 'User', 'slug' => 'user']);
     $ordinaryRole->permissions()->attach($this->deletePermission->id);
     $ordinary = User::factory()->create(['is_active' => true]);
     $ordinary->roles()->attach($ordinaryRole->id);
-    $this->actingAs($ordinary)->delete(route('settings.users.delete', $this->target), accountLifecyclePayload())->assertForbidden();
+    $this->actingAs($ordinary)->delete(userDeleteUrl($this->target), accountLifecyclePayload())->assertMethodNotAllowed();
 });
 
-it('separates active and deleted user lists and restores accounts as inactive without changing access assignments', function (): void {
+it('hides soft-deleted accounts and keeps their data while preserving separate reactivation', function (): void {
     $department = Department::create(['code' => 'SALES', 'name' => 'Sales']);
     $this->target->forceFill(['position_title' => 'Direksi'])->save();
     $this->target->configureModuleAccess(['sales']);
@@ -127,54 +128,48 @@ it('separates active and deleted user lists and restores accounts as inactive wi
     $scopes = DB::table('user_department_access')->where('user_id', $this->target->id)->pluck('department_id')->all();
     $twoFactorSecret = $this->target->two_factor_secret;
     $passwordHash = $this->target->password;
-    $this->actingAs($this->actor)->delete(route('settings.users.delete', $this->target), accountLifecyclePayload())->assertRedirect();
+    $this->target->forceFill(['is_active' => false])->save();
+    $this->target->delete();
     $this->actingAs($this->actor)->get(route('settings.users.index'))->assertOk()->assertInertia(fn ($page) => $page
         ->where('filters.view', 'active')
         ->where('users.data', fn ($users) => collect($users)->doesntContain(fn ($user) => $user['id'] === $this->target->id)));
-    $this->actingAs($this->actor)->get(route('settings.users.index', ['view' => 'deleted']))->assertOk()->assertInertia(fn ($page) => $page
-        ->where('filters.view', 'deleted')
-        ->where('users.data.0.id', $this->target->id));
+    $this->actingAs($this->actor)->get(route('settings.users.index', ['view' => 'deleted']))->assertNotFound();
+    $this->actingAs($this->actor)->post("/settings/users/{$this->target->id}/restore", accountLifecyclePayload())->assertNotFound();
 
-    $this->actingAs($this->actor)
-        ->post(route('settings.users.restore', $this->target->id), accountLifecyclePayload())
-        ->assertRedirect(route('settings.users.index', ['view' => 'deleted']))
-        ->assertSessionHasNoErrors();
-
-    $restored = User::findOrFail($this->target->id);
-    expect($restored->trashed())->toBeFalse()
-        ->and($restored->is_active)->toBeFalse()
-        ->and($restored->roles()->whereKey($this->adminRole->id)->exists())->toBeTrue()
+    $deleted = User::withTrashed()->findOrFail($this->target->id);
+    expect($deleted->trashed())->toBeTrue()
+        ->and($deleted->is_active)->toBeFalse()
+        ->and($deleted->roles()->whereKey($this->adminRole->id)->exists())->toBeTrue()
         ->and(DB::table('user_module_access')->where('user_id', $this->target->id)->pluck('module')->all())->toBe($modules)
         ->and(DB::table('user_department_access')->where('user_id', $this->target->id)->pluck('department_id')->all())->toBe($scopes)
-        ->and($restored->email_verified_at)->toBeNull()
-        ->and($restored->password)->toBe($passwordHash)
-        ->and($restored->two_factor_secret)->toBe($twoFactorSecret)
-        ->and($restored->two_factor_confirmed_at)->not->toBeNull();
-    $this->assertDatabaseHas('audit_logs', ['subject_id' => $this->target->id, 'action' => 'user.restored']);
+        ->and($deleted->email_verified_at)->toBeNull()
+        ->and($deleted->password)->toBe($passwordHash)
+        ->and($deleted->two_factor_secret)->toBe($twoFactorSecret)
+        ->and($deleted->two_factor_confirmed_at)->not->toBeNull();
+    $this->assertDatabaseMissing('audit_logs', ['subject_id' => $this->target->id, 'action' => 'user.restored']);
 
-    $this->actingAs($this->actor)->patch(route('settings.users.reactivate', $restored->fresh()))->assertRedirect();
-    expect($restored->fresh()->is_active)->toBeTrue()
-        ->and($restored->fresh()->restoration_review_required)->toBeFalse();
+    $inactive = User::factory()->create(['is_active' => false, 'position_title' => 'Direksi']);
+    $inactive->roles()->attach($this->adminRole->id);
+    $inactive->configureModuleAccess(['sales']);
+    $this->actingAs($this->actor)->patch(route('settings.users.reactivate', $inactive))->assertRedirect();
+    expect($inactive->fresh()->is_active)->toBeTrue()
+        ->and($inactive->fresh()->trashed())->toBeFalse();
 });
 
-it('requires authorization and the current Super Admin password to restore accounts', function (): void {
+it('keeps the account Restore endpoint unavailable regardless of existing grants', function (): void {
     $this->target->delete();
-    $this->actingAs($this->actor)->post(route('settings.users.restore', $this->target->id))->assertSessionHasErrors('current_password');
-    $this->actingAs($this->actor)->post(route('settings.users.restore', $this->target->id), accountLifecyclePayload('wrong-password'))->assertSessionHasErrors('current_password');
+    $restorePath = "/settings/users/{$this->target->id}/restore";
+    $this->actingAs($this->actor)->post($restorePath, accountLifecyclePayload())->assertNotFound();
 
     $restoreRole = Role::create(['name' => 'User', 'slug' => 'user']);
     $restoreRole->permissions()->attach($this->restorePermission->id);
     $ordinary = User::factory()->create(['is_active' => true]);
     $ordinary->roles()->attach($restoreRole->id);
-    $this->actingAs($ordinary)->post(route('settings.users.restore', $this->target->id), accountLifecyclePayload())->assertForbidden();
-    expect(User::onlyTrashed()->whereKey($this->target->id)->exists())->toBeTrue();
-
-    $this->restorePermission->delete();
-    $this->actingAs($this->actor)->post(route('settings.users.restore', $this->target->id), accountLifecyclePayload())->assertForbidden();
+    $this->actingAs($ordinary)->post($restorePath, accountLifecyclePayload())->assertNotFound();
     expect(User::onlyTrashed()->whereKey($this->target->id)->exists())->toBeTrue();
 });
 
-it('prevents reactivation until restored account access configuration is valid', function (): void {
+it('prevents reactivation until a flagged inactive account passes access review', function (): void {
     $this->target->forceFill(['is_active' => false, 'restoration_review_required' => true])->save();
 
     $this->actingAs($this->actor)->get(route('settings.users.show', $this->target))
@@ -302,24 +297,22 @@ it('rejects access review when a User module allowlist does not cover its Depart
         ->and($this->target->fresh()->restoration_review_required)->toBeTrue();
 });
 
-it('handles repeated delete and restore requests without duplicating lifecycle audit events', function (): void {
+it('rejects repeated account Delete requests and keeps Restore unavailable', function (): void {
     $this->actingAs($this->actor)
-        ->delete(route('settings.users.delete', $this->target), accountLifecyclePayload())
-        ->assertRedirect();
+        ->delete(userDeleteUrl($this->target), accountLifecyclePayload())
+        ->assertMethodNotAllowed();
     $this->actingAs($this->actor)
-        ->delete(route('settings.users.delete', $this->target), accountLifecyclePayload())
-        ->assertNotFound();
-    $this->assertDatabaseCount('audit_logs', 1);
+        ->delete(userDeleteUrl($this->target), accountLifecyclePayload())
+        ->assertMethodNotAllowed();
+    $this->assertDatabaseMissing('audit_logs', ['subject_id' => $this->target->id, 'action' => 'user.soft_deleted']);
 
-    $this->actingAs($this->actor)
-        ->post(route('settings.users.restore', $this->target->id), accountLifecyclePayload())
-        ->assertRedirect();
-    $this->actingAs($this->actor)
-        ->post(route('settings.users.restore', $this->target->id), accountLifecyclePayload())
-        ->assertForbidden();
+    $restorePath = "/settings/users/{$this->target->id}/restore";
+    $this->actingAs($this->actor)->post($restorePath, accountLifecyclePayload())->assertNotFound();
+    $this->actingAs($this->actor)->post($restorePath, accountLifecyclePayload())->assertNotFound();
 
-    expect(DB::table('audit_logs')->where('action', 'user.soft_deleted')->count())->toBe(1)
-        ->and(DB::table('audit_logs')->where('action', 'user.restored')->count())->toBe(1);
+    expect(DB::table('audit_logs')->where('action', 'user.soft_deleted')->count())->toBe(0)
+        ->and(DB::table('audit_logs')->where('action', 'user.restored')->count())->toBe(0)
+        ->and(User::onlyTrashed()->whereKey($this->target->id)->exists())->toBeFalse();
 });
 
 it('blocks authentication and password recovery for soft-deleted accounts', function (): void {
@@ -333,9 +326,9 @@ it('does not release a soft-deleted email for a second identity', function (): v
     $validator = Validator::make(
         ['email' => $this->target->email],
         ['email' => ['required', 'email', Rule::unique('users', 'email')]],
-        ['email.unique' => 'Email ini pernah digunakan. Pulihkan akun tersebut dari tab Terhapus.'],
+        ['email.unique' => 'Email ini pernah digunakan. Gunakan email lain.'],
     );
     expect($validator->fails())->toBeTrue()
-        ->and($validator->errors()->first('email'))->toContain('Pulihkan akun tersebut');
+        ->and($validator->errors()->first('email'))->toContain('Gunakan email lain');
     expect(User::withTrashed()->where('email', $this->target->email)->count())->toBe(1);
 });

@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { RecordEmpty, StatusBadge } from '@/components/sales-records';
@@ -112,6 +113,7 @@ export default function CustomerPosIndex({
                                     <th className="p-3">Nominal</th>
                                     <th className="p-3">Quotation</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -121,12 +123,9 @@ export default function CustomerPosIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/sales/customer-pos/${row.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {row.external_po_number}
-                                            </Link>
+                                            </span>
                                         </td>
                                         <td className="p-3">{row.customer}</td>
                                         <td className="p-3">
@@ -143,6 +142,15 @@ export default function CustomerPosIndex({
                                         </td>
                                         <td className="p-3">
                                             <StatusBadge status={row.status} />
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/sales/customer-pos/${row.id}`}
+                                                    label="Lihat Customer PO"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

@@ -187,7 +187,7 @@ it('filters search, status, report dates and overdue while summaries remain auth
     problemRecord($actor, $department, ['title' => 'Needle underway', 'status' => 'in_progress', 'reported_date' => '2026-12-02']);
     problemRecord($actor, $department, ['title' => 'Other done', 'status' => 'completed', 'reported_date' => '2026-12-03']);
     $this->actingAs($actor)->get(route('qms.problem-records.index', ['search' => 'Needle', 'status' => 'in_progress', 'from' => '2026-12-02', 'to' => '2026-12-02']))
-        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('summary.total', 3)->where('summary.open', 1)->where('summary.in_progress', 1)->where('summary.completed', 1)->where('records.total', 1)->where('records.data.0.title', 'Needle underway'));
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('summary.total', 3)->where('summary.open', 1)->where('summary.in_progress', 1)->where('summary.completed', 1)->where('records.total', 1)->where('records.data.0.title', 'Needle underway')->where('records.data.0.canUpdate', true));
 });
 
 it('calculates overdue using Jakarta date boundaries and excludes completed or missing due dates', function (): void {
@@ -199,7 +199,7 @@ it('calculates overdue using Jakarta date boundaries and excludes completed or m
     problemRecord($actor, $department, ['due_date' => null]);
     Carbon::setTestNow(Carbon::parse('2026-12-05 00:01:00', 'Asia/Jakarta'));
     try {
-        $this->actingAs($actor)->get(route('qms.problem-records.index', ['overdue' => 1]))->assertOk()->assertInertia(fn (Assert $page) => $page->where('summary.overdue', 1)->where('records.total', 1)->where('records.data.0.id', $late->id)->where('records.data.0.overdue', true));
+        $this->actingAs($actor)->get(route('qms.problem-records.index', ['overdue' => 1]))->assertOk()->assertInertia(fn (Assert $page) => $page->where('summary.overdue', 1)->where('records.total', 1)->where('records.data.0.id', $late->id)->where('records.data.0.overdue', true)->where('records.data.0.canUpdate', true));
     } finally {
         Carbon::setTestNow();
     }
@@ -265,13 +265,14 @@ it('enforces department scope on listing, summary, detail and mutations unless e
     $actor = problemActor($department);
     $own = problemRecord($actor, $department);
     $outside = problemRecord($actor, $other);
-    $this->actingAs($actor)->get(route('qms.problem-records.index'))->assertInertia(fn (Assert $page) => $page->where('summary.total', 1)->where('records.total', 1)->where('records.data.0.id', $own->id));
+    $this->actingAs($actor)->get(route('qms.problem-records.index'))->assertInertia(fn (Assert $page) => $page->where('summary.total', 1)->where('records.total', 1)->where('records.data.0.id', $own->id)->where('records.data.0.canUpdate', true));
     $this->get(route('qms.problem-records.show', $outside))->assertForbidden();
     $payload = problemPayload($other, ['problem_number' => $outside->problem_number]);
     unset($payload['submission_token']);
     $this->put(route('qms.problem-records.update', $outside), $payload)->assertForbidden();
     $cross = problemActor($department, ['qms.access', 'problem_records.view', 'problem_records.update', 'problem_records.cross_department']);
-    $this->actingAs($cross)->get(route('qms.problem-records.show', $outside))->assertOk();
+    $this->actingAs($cross)->get(route('qms.problem-records.index'))->assertInertia(fn (Assert $page) => $page->where('records.data.0.canUpdate', true));
+    $this->get(route('qms.problem-records.show', $outside))->assertOk();
 });
 
 it('requires QMS in configured module allowlists and does not infer QMS access from HRGA', function (): void {

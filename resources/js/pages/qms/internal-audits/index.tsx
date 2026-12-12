@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Eye, Pencil, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
+import { TableRowAction } from '@/components/table-row-action';
 import { InternalAuditStatus } from '@/components/qms/internal-audit-status';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ type AuditRow = {
     scheduled_date: string;
     status: string;
     created_at: string | null;
+    canUpdate: boolean;
 };
 type Filters = {
     search: string;
@@ -260,12 +262,7 @@ export default function InternalAuditsIndex({
                                             {record.audit_number}
                                         </td>
                                         <td className="px-3 py-3">
-                                            <Link
-                                                className="text-primary hover:underline"
-                                                href={`/qms/internal-audits/${record.id}`}
-                                            >
-                                                {record.title}
-                                            </Link>
+                                            <span>{record.title}</span>
                                             <p className="mt-1 text-xs text-muted-foreground">
                                                 {record.department}
                                             </p>
@@ -286,12 +283,20 @@ export default function InternalAuditsIndex({
                                             />
                                         </td>
                                         <td className="px-3 py-3 text-right">
-                                            <Link
-                                                className="text-primary hover:underline"
-                                                href={`/qms/internal-audits/${record.id}`}
-                                            >
-                                                Detail
-                                            </Link>
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/qms/internal-audits/${record.id}`}
+                                                    label={`Lihat audit ${record.audit_number}`}
+                                                    icon={Eye}
+                                                />
+                                                {record.canUpdate && (
+                                                    <TableRowAction
+                                                        href={`/qms/internal-audits/${record.id}/edit`}
+                                                        label={`Edit audit ${record.audit_number}`}
+                                                        icon={Pencil}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

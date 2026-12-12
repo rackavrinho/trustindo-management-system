@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Plus } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RecordEmpty, StatusBadge } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
@@ -116,6 +117,7 @@ export default function VendorInvoicesIndex({
                                     <th className="p-3">Nominal</th>
                                     <th className="p-3">Departemen</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -125,12 +127,9 @@ export default function VendorInvoicesIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/accounting/vendor-invoices/${row.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {row.vendor_name}
-                                            </Link>
+                                            </span>
                                         </td>
                                         <td className="p-3">
                                             {row.vendor_invoice_number}
@@ -146,6 +145,15 @@ export default function VendorInvoicesIndex({
                                         </td>
                                         <td className="p-3">
                                             <StatusBadge status={row.status} />
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/accounting/vendor-invoices/${row.id}`}
+                                                    label="Lihat Invoice Vendor"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

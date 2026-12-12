@@ -5,8 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Employees\StoreEmployeeRequest;
 use App\Http\Requests\Employees\UpdateEmployeeRequest;
 use App\Http\Requests\Settings\AdministrativePasswordResetRequest;
-use App\Http\Requests\Settings\DeleteUserAccountRequest;
-use App\Http\Requests\Settings\RestoreUserAccountRequest;
 use App\Models\Department;
 use App\Models\Position;
 use App\Models\Role;
@@ -19,7 +17,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordFacade;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
@@ -57,9 +54,9 @@ class UserManagementController extends Controller
         $roleId = $validated['role'] ?? null;
         $status = $validated['status'] ?? '';
         $view = $validated['view'] ?? 'active';
+        abort_if($view === 'deleted', 404);
 
-        $userQuery = $view === 'deleted' ? User::onlyTrashed() : User::query();
-        $users = $userQuery
+        $users = User::query()
             ->with([
                 'position:id,name,department_id,is_active',
                 'position.department:id,name',
@@ -100,8 +97,6 @@ class UserManagementController extends Controller
                     'last_active_at' => null,
                     'can_update' => Gate::allows('update', $user) && Gate::allows('assignRoles', $user),
                     'can_reset_password' => Gate::allows('resetPassword', $user),
-                    'can_delete_account' => ! $user->trashed() && Gate::allows('delete', $user),
-                    'can_restore_account' => $user->trashed() && Gate::allows('restore', $user),
                     'can_deactivate' => $user->is_active && Gate::allows('deactivate', $user),
                     'can_reactivate' => ! $user->is_active && Gate::allows('reactivate', $user),
                     'restoration_access_issues' => $user->restoration_review_required
@@ -132,80 +127,6 @@ class UserManagementController extends Controller
                 'view' => $view,
             ],
         ]);
-    }
-
-    /** Soft-delete an Admin/User account while preserving all historical references. */
-    public function deleteAccount(DeleteUserAccountRequest $request, User $user, AuditLogService $auditLogService): RedirectResponse
-    {
-        $actorId = (int) $request->user()->getAuthIdentifier();
-        DB::transaction(function () use ($request, $user, $actorId, $auditLogService): void {
-            $actor = User::query()->lockForUpdate()->findOrFail($actorId);
-            $target = User::query()->lockForUpdate()->findOrFail($user->id);
-            Gate::forUser($actor)->authorize('delete', $target);
-            abort_unless(Hash::check((string) $request->input('current_password'), $actor->password), 422);
-
-            $oldActive = (bool) $target->is_active;
-            $target->forceFill([
-                'is_active' => false,
-                'session_version' => (int) $target->session_version + 1,
-                'remember_token' => Str::random(60),
-            ])->save();
-
-            $broker = PasswordFacade::broker(config('fortify.passwords'));
-            if (! $broker instanceof PasswordBroker) {
-                throw new \LogicException('Password broker does not support token revocation.');
-            }
-            $broker->deleteToken($target);
-            $target->delete();
-
-            $auditLogService->recordUserAction(
-                subject: $target,
-                actor: $actor,
-                action: 'user.soft_deleted',
-                oldValues: ['is_active' => $oldActive],
-                newValues: ['is_active' => false, 'sessions_invalidated' => true, 'password_reset_tokens_invalidated' => true],
-                request: $request,
-            );
-        });
-
-        return to_route('settings.users.index', ['view' => 'active'])->with('status', 'Akun dihapus dari daftar aktif. Riwayat dan data terkait tetap tersimpan.');
-    }
-
-    /** Restore the same account as inactive; an administrator must reactivate it separately. */
-    public function restoreAccount(RestoreUserAccountRequest $request, int $user, AuditLogService $auditLogService): RedirectResponse
-    {
-        $actorId = (int) $request->user()->getAuthIdentifier();
-        DB::transaction(function () use ($request, $user, $actorId, $auditLogService): void {
-            $actor = User::query()->lockForUpdate()->findOrFail($actorId);
-            $target = User::onlyTrashed()->lockForUpdate()->findOrFail($user);
-            Gate::forUser($actor)->authorize('restore', $target);
-            abort_unless(Hash::check((string) $request->input('current_password'), $actor->password), 422);
-
-            $target->restore();
-            $target->forceFill([
-                'is_active' => false,
-                'restoration_review_required' => true,
-                'session_version' => (int) $target->session_version + 1,
-                'remember_token' => Str::random(60),
-            ])->save();
-
-            $broker = PasswordFacade::broker(config('fortify.passwords'));
-            if (! $broker instanceof PasswordBroker) {
-                throw new \LogicException('Password broker does not support token revocation.');
-            }
-            $broker->deleteToken($target);
-
-            $auditLogService->recordUserAction(
-                subject: $target,
-                actor: $actor,
-                action: 'user.restored',
-                oldValues: ['is_active' => false],
-                newValues: ['is_active' => false, 'sessions_invalidated' => true, 'password_reset_tokens_invalidated' => true],
-                request: $request,
-            );
-        });
-
-        return to_route('settings.users.index', ['view' => 'deleted'])->with('status', 'Akun dipulihkan dalam keadaan nonaktif. Periksa role, Department, jabatan, dan cakupan akses sebelum mengaktifkannya.');
     }
 
     /** Set a temporary password for an eligible employee account. */

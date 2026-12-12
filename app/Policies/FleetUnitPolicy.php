@@ -34,11 +34,6 @@ class FleetUnitPolicy
         return false;
     }
 
-    public function restore(User $user, FleetUnit $unit): bool
-    {
-        return $this->lifecycle->canRestore($user, $unit);
-    }
-
     public function delete(User $user, FleetUnit $unit): bool
     {
         return $this->lifecycle->canDelete($user, $unit);

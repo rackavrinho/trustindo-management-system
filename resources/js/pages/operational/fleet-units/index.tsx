@@ -1,9 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Eye, Plus, Search } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
-import { BusinessDataLifecycleAction } from '@/components/business-data-lifecycle-action';
+import { TableRowAction } from '@/components/table-row-action';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 
@@ -13,22 +13,14 @@ type FleetUnit = {
     license_plate: string;
     unit_name: string | null;
     created_at: string;
-    canDelete: boolean;
-    canRestore: boolean;
 };
 type Props = {
     units: Paginated<FleetUnit>;
     filters: { search: string; view: 'active' | 'deleted' };
     canCreate: boolean;
-    canManageDeleted: boolean;
 };
 
-export default function FleetUnitsIndex({
-    units,
-    filters,
-    canCreate,
-    canManageDeleted,
-}: Props) {
+export default function FleetUnitsIndex({ units, filters, canCreate }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -50,30 +42,6 @@ export default function FleetUnitsIndex({
                 title="Unit"
                 description="Master Unit Armada — functional draft; struktur field menunggu validasi mockup dan mitra."
             />
-            {canManageDeleted && (
-                <div className="flex gap-2">
-                    <Button
-                        asChild
-                        variant={
-                            filters.view === 'active' ? 'default' : 'outline'
-                        }
-                    >
-                        <Link href="/operational/fleet-units?view=active">
-                            Aktif
-                        </Link>
-                    </Button>
-                    <Button
-                        asChild
-                        variant={
-                            filters.view === 'deleted' ? 'default' : 'outline'
-                        }
-                    >
-                        <Link href="/operational/fleet-units?view=deleted">
-                            Terhapus
-                        </Link>
-                    </Button>
-                </div>
-            )}
             <section className="panel space-y-4 p-4 sm:p-5">
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <form onSubmit={submit} className="flex min-w-0 gap-2">
@@ -124,7 +92,7 @@ export default function FleetUnitsIndex({
                                     <th className="p-3">Kode Unit</th>
                                     <th className="p-3">Nomor Polisi</th>
                                     <th className="p-3">Nama Unit</th>
-                                    <th className="p-3">Aksi</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -134,16 +102,7 @@ export default function FleetUnitsIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            {filters.view === 'active' ? (
-                                                <Link
-                                                    className="font-semibold text-primary hover:underline"
-                                                    href={`/operational/fleet-units/${unit.id}`}
-                                                >
-                                                    {unit.unit_code}
-                                                </Link>
-                                            ) : (
-                                                unit.unit_code
-                                            )}
+                                            {unit.unit_code}
                                         </td>
                                         <td className="p-3">
                                             {unit.license_plate}
@@ -152,18 +111,15 @@ export default function FleetUnitsIndex({
                                             {unit.unit_name || '—'}
                                         </td>
                                         <td className="p-3">
-                                            {(unit.canDelete ||
-                                                unit.canRestore) && (
-                                                <BusinessDataLifecycleAction
-                                                    type="fleet-unit"
-                                                    id={unit.id}
-                                                    identifier={unit.unit_code}
-                                                    deleted={
-                                                        filters.view ===
-                                                        'deleted'
-                                                    }
-                                                />
-                                            )}
+                                            <div className="flex items-center justify-end gap-1">
+                                                {filters.view === 'active' && (
+                                                    <TableRowAction
+                                                        href={`/operational/fleet-units/${unit.id}`}
+                                                        label={`Lihat unit ${unit.unit_code}`}
+                                                        icon={Eye}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

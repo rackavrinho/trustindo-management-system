@@ -68,9 +68,4 @@ class PurchaseRequestPolicy
     {
         return $this->lifecycle->canDelete($user, $purchaseRequest);
     }
-
-    public function restore(User $user, PurchaseRequest $purchaseRequest): bool
-    {
-        return $this->lifecycle->canRestore($user, $purchaseRequest);
-    }
 }

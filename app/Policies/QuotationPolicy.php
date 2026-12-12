@@ -44,11 +44,6 @@ class QuotationPolicy
         return $this->lifecycle->canDelete($user, $quotation);
     }
 
-    public function restore(User $user, Quotation $quotation): bool
-    {
-        return $this->lifecycle->canRestore($user, $quotation);
-    }
-
     public function assignHistoricalDepartment(User $user, Quotation $quotation): bool
     {
         return $this->authorization->canAssignHistoricalDepartment($user, $quotation);

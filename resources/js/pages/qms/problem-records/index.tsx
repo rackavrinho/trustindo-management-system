@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Eye, Pencil, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
+import { TableRowAction } from '@/components/table-row-action';
 import { ProblemRecordStatus } from '@/components/qms/problem-record-status';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,7 @@ type Row = {
     due_date: string | null;
     status: string;
     overdue: boolean;
+    canUpdate: boolean;
 };
 type Props = {
     records: Paginated<Row>;
@@ -257,12 +259,7 @@ export default function ProblemRecordsIndex({
                                             {record.problem_number}
                                         </td>
                                         <td className="px-3 py-3">
-                                            <Link
-                                                className="text-primary hover:underline"
-                                                href={`/qms/problem-records/${record.id}`}
-                                            >
-                                                {record.title}
-                                            </Link>
+                                            <span>{record.title}</span>
                                             <p className="mt-1 text-xs text-muted-foreground">
                                                 {record.department}
                                             </p>
@@ -291,12 +288,20 @@ export default function ProblemRecordsIndex({
                                             />
                                         </td>
                                         <td className="px-3 py-3 text-right">
-                                            <Link
-                                                className="text-primary hover:underline"
-                                                href={`/qms/problem-records/${record.id}`}
-                                            >
-                                                Detail
-                                            </Link>
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/qms/problem-records/${record.id}`}
+                                                    label={`Lihat masalah ${record.problem_number}`}
+                                                    icon={Eye}
+                                                />
+                                                {record.canUpdate && (
+                                                    <TableRowAction
+                                                        href={`/qms/problem-records/${record.id}/edit`}
+                                                        label={`Edit masalah ${record.problem_number}`}
+                                                        icon={Pencil}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

@@ -31,10 +31,9 @@ class QuotationController extends Controller
         abort_unless($actor instanceof User, 401);
         $validated = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'view' => ['nullable', 'in:active,deleted']]);
         $view = $validated['view'] ?? 'active';
-        abort_if($view === 'deleted' && ! $lifecycle->enabled(), 404);
+        abort_if($view === 'deleted', 404);
         $search = trim((string) ($validated['search'] ?? ''));
         $query = $authorization->visibleQuery($actor);
-        $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
         $quotations = $query
             ->with(['customer:id,name', 'creator:id,name'])
             ->when($ownership->enabled(), fn ($query) => $query->with('department:id,name,code'))
@@ -51,16 +50,14 @@ class QuotationController extends Controller
             })
             ->latest('id')->paginate(15)->withQueryString()
             ->through(fn (Quotation $quotation) => $this->summary($quotation, $authorization->canViewSensitiveDetails($actor, $quotation), $ownership->enabled()) + [
-                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $quotation),
-                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $quotation),
+                'canDelete' => $lifecycle->canDelete($actor, $quotation),
             ]);
 
         return Inertia::render('sales/quotations/index', [
             'quotations' => $quotations,
             'canCreate' => $actor->can('create', Quotation::class),
             'departmentOwnershipEnabled' => $ownership->enabled(),
-            'canManageDeleted' => $lifecycle->enabled(),
-            'filters' => ['search' => $search, 'view' => $view],
+            'filters' => ['search' => $search, 'view' => 'active'],
             'status' => ['draft' => 'Draft'],
             'quotation_contract' => [
                 'quotation_uuid' => 'stable quotation identifier',
