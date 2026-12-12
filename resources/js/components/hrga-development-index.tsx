@@ -5,7 +5,6 @@ import { FilterSheet } from '@/components/filter-sheet';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
 import { TableRowAction } from '@/components/table-row-action';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 
@@ -26,7 +25,6 @@ type RecordRow = {
 type Props = {
     kind: 'training' | 'medical';
     records: Paginated<RecordRow>;
-    summary: { total: number };
     filters: {
         search: string;
         employee_id: number | '';
@@ -48,7 +46,6 @@ type Props = {
 export function HrgaDevelopmentIndex({
     kind,
     records,
-    summary,
     filters,
     employees,
     departments,
@@ -58,9 +55,6 @@ export function HrgaDevelopmentIndex({
     const training = kind === 'training';
     const base = training ? '/hr-ga/training' : '/hr-ga/medical';
     const title = training ? 'Training Karyawan' : 'Medical';
-    const categories = training
-        ? ['Terjadwal', 'Berjalan', 'Lulus', 'Perlu pelatihan']
-        : ['Terjadwal', 'Pemeriksaan', 'Selesai', 'Tindak lanjut'];
     const [search, setSearch] = useState(filters.search);
     const [employeeId, setEmployeeId] = useState(String(filters.employee_id));
     const [departmentId, setDepartmentId] = useState(
@@ -102,12 +96,6 @@ export function HrgaDevelopmentIndex({
                         : 'Metadata jadwal pemeriksaan administratif saja; bukan diagnosis atau penilaian kelayakan kerja.'
                 }
             />
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <Summary title={`Total ${title}`} value={summary.total} />
-                {categories.map((category) => (
-                    <Summary key={category} title={category} value={null} />
-                ))}
-            </div>
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex flex-col justify-end gap-2 border-b border-divider pb-4 sm:flex-row">
                     <FilterSheet
@@ -293,26 +281,5 @@ export function HrgaDevelopmentIndex({
                 <Pagination page={records} />
             </section>
         </div>
-    );
-}
-
-function Summary({ title, value }: { title: string; value: number | null }) {
-    return (
-        <Card className="gap-2 py-4">
-            <CardHeader className="px-4 pb-0">
-                <CardTitle className="text-sm font-normal text-muted-foreground">
-                    {title}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="px-4 text-lg font-semibold">
-                {value === null ? (
-                    <span className="text-sm font-normal text-muted-foreground">
-                        Belum ditentukan
-                    </span>
-                ) : (
-                    value
-                )}
-            </CardContent>
-        </Card>
     );
 }

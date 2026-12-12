@@ -7,7 +7,6 @@ import { TableRowAction } from '@/components/table-row-action';
 import { ProblemRecordStatus } from '@/components/qms/problem-record-status';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
@@ -27,13 +26,6 @@ type Row = {
 };
 type Props = {
     records: Paginated<Row>;
-    summary: {
-        total: number;
-        open: number;
-        in_progress: number;
-        completed: number;
-        overdue: number;
-    };
     filters: {
         search: string;
         department_id: number | '';
@@ -53,7 +45,6 @@ const statuses = [
 
 export default function ProblemRecordsIndex({
     records,
-    summary,
     filters,
     departments,
     canCreate,
@@ -110,13 +101,6 @@ export default function ProblemRecordsIndex({
                         </Link>
                     </Button>
                 )}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <Summary title="Total Problem Record" value={summary.total} />
-                <Summary title="Terbuka" value={summary.open} />
-                <Summary title="Ditangani" value={summary.in_progress} />
-                <Summary title="Selesai" value={summary.completed} />
-                <Summary title="Terlambat" value={summary.overdue} />
             </div>
             <section className="panel min-w-0 p-4 sm:p-5">
                 <div className="mb-4 flex flex-col gap-3 border-b border-divider pb-4 sm:flex-row sm:items-center">
@@ -312,20 +296,5 @@ export default function ProblemRecordsIndex({
                 <Pagination page={records} />
             </section>
         </div>
-    );
-}
-
-function Summary({ title, value }: { title: string; value: number }) {
-    return (
-        <Card className="gap-2 py-4">
-            <CardHeader className="px-4">
-                <CardTitle className="text-sm font-normal text-muted-foreground">
-                    {title}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="px-4 text-lg font-semibold">
-                {value}
-            </CardContent>
-        </Card>
     );
 }

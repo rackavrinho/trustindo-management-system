@@ -5,7 +5,6 @@ import { FilterSheet } from '@/components/filter-sheet';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
 import { TableRowAction } from '@/components/table-row-action';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 
@@ -22,7 +21,6 @@ type AssetRow = {
 };
 type Props = {
     records: Paginated<AssetRow>;
-    summary: { total: number; active: number; inactive: number };
     filters: {
         search: string;
         department_id: number | '';
@@ -37,7 +35,6 @@ type Props = {
 
 export function HrgaCompanyAssetIndex({
     records,
-    summary,
     filters,
     departments,
     assetTypes,
@@ -81,16 +78,6 @@ export function HrgaCompanyAssetIndex({
                 title="Barang Perusahaan"
                 description="Inventaris administratif non-armada. Status active/inactive tidak menyatakan kondisi akuntansi atau pelepasan aset."
             />
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <Summary
-                    title="Total Barang Perusahaan"
-                    value={summary.total}
-                />
-                <Summary title="Aktif" value={summary.active} />
-                <Summary title="Perlu dilengkapi" value={null} />
-                <Summary title="Baru" value={null} />
-                <Summary title="Tidak aktif" value={summary.inactive} />
-            </div>
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex flex-col justify-end gap-2 border-b border-divider pb-4 sm:flex-row">
                     <FilterSheet
@@ -267,25 +254,5 @@ export function HrgaCompanyAssetIndex({
                 <Pagination page={records} />
             </section>
         </div>
-    );
-}
-function Summary({ title, value }: { title: string; value: number | null }) {
-    return (
-        <Card className="gap-2 py-4">
-            <CardHeader className="px-4 pb-0">
-                <CardTitle className="text-sm font-normal text-muted-foreground">
-                    {title}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="px-4 text-lg font-semibold">
-                {value === null ? (
-                    <span className="text-sm font-normal text-muted-foreground">
-                        Belum ditentukan
-                    </span>
-                ) : (
-                    value
-                )}
-            </CardContent>
-        </Card>
     );
 }

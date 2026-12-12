@@ -7,7 +7,6 @@ import { TableRowAction } from '@/components/table-row-action';
 import { InternalAuditStatus } from '@/components/qms/internal-audit-status';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
@@ -33,13 +32,6 @@ type Filters = {
 };
 type Props = {
     records: Paginated<AuditRow>;
-    summary: {
-        total: number;
-        scheduled: number;
-        in_progress: number;
-        completed: number;
-        open_findings: null;
-    };
     filters: Filters;
     departments: { id: number; name: string }[];
     canCreate: boolean;
@@ -53,7 +45,6 @@ const statuses = [
 
 export default function InternalAuditsIndex({
     records,
-    summary,
     filters,
     departments,
     canCreate,
@@ -110,14 +101,6 @@ export default function InternalAuditsIndex({
                         </Link>
                     </Button>
                 )}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <Summary title="Total Internal Audit" value={summary.total} />
-                <Summary title="Terjadwal" value={summary.scheduled} />
-                <Summary title="Berjalan" value={summary.in_progress} />
-                <Summary title="Selesai" value={summary.completed} />
-                <Summary title="Temuan terbuka" value={summary.open_findings} />
             </div>
 
             <section className="panel min-w-0 p-4 sm:p-5">
@@ -307,26 +290,5 @@ export default function InternalAuditsIndex({
                 <Pagination page={records} />
             </section>
         </div>
-    );
-}
-
-function Summary({ title, value }: { title: string; value: number | null }) {
-    return (
-        <Card className="gap-2 py-4">
-            <CardHeader className="px-4">
-                <CardTitle className="text-sm font-normal text-muted-foreground">
-                    {title}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="px-4 text-lg font-semibold">
-                {value === null ? (
-                    <span className="text-sm font-normal text-muted-foreground">
-                        Belum ditentukan
-                    </span>
-                ) : (
-                    value
-                )}
-            </CardContent>
-        </Card>
     );
 }
