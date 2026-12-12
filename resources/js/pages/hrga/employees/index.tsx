@@ -5,7 +5,6 @@ import { FilterSheet } from '@/components/filter-sheet';
 import { RecordEmpty, StatusBadge } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
 import { TableRowAction } from '@/components/table-row-action';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
@@ -22,7 +21,6 @@ type Employee = {
 };
 type Props = {
     employees: Paginated<Employee>;
-    summary: { total: number; active: number; inactive: number };
     filters: { search: string; department_id: number | ''; status: string };
     departments: { id: number; name: string }[];
     canCreate: boolean;
@@ -30,7 +28,6 @@ type Props = {
 
 export default function EmployeesIndex({
     employees,
-    summary,
     filters,
     departments,
     canCreate,
@@ -70,13 +67,6 @@ export default function EmployeesIndex({
                 title="Karyawan"
                 description="Employee Record terpisah dari User Account. Akses mengikuti permission Employee yang diberikan secara eksplisit."
             />
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <Summary title="Total Karyawan" value={summary.total} />
-                <Summary title="Aktif" value={summary.active} />
-                <Summary title="Perlu dilengkapi" value={null} />
-                <Summary title="Baru" value={null} />
-                <Summary title="Tidak aktif" value={summary.inactive} />
-            </div>
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex flex-col justify-end gap-2 border-b border-divider pb-4 sm:flex-row">
                     <FilterSheet
@@ -231,26 +221,5 @@ export default function EmployeesIndex({
                 <Pagination page={employees} />
             </section>
         </div>
-    );
-}
-
-function Summary({ title, value }: { title: string; value: number | null }) {
-    return (
-        <Card className="gap-2 py-4">
-            <CardHeader className="px-4">
-                <CardTitle className="text-sm font-normal text-muted-foreground">
-                    {title}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="px-4 text-xl font-semibold">
-                {value === null ? (
-                    <span className="text-sm font-normal text-muted-foreground">
-                        Belum ditentukan
-                    </span>
-                ) : (
-                    value
-                )}
-            </CardContent>
-        </Card>
     );
 }

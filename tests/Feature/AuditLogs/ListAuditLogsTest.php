@@ -60,6 +60,7 @@ it('allows super admin to view audit log history', function () {
             ->has('logs.data', 1)
             ->where('logs.data.0.action', 'user.deactivated')
             ->where('logs.data.0.actor.name', 'Admin Trustindo')
+            ->where('logs.data.0.subject.label', $this->employee->name.' · #'.$this->employee->id)
             ->where('logs.data.0.old_values.is_active', true)
             ->where('logs.data.0.new_values.is_active', false)
             ->etc()

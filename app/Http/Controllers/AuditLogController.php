@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\Customer;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -53,24 +56,45 @@ class AuditLogController extends Controller
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate(10)
-            ->withQueryString()
-            ->through(function (AuditLog $log) {
-                return [
-                    'id' => $log->id,
-                    'actor' => $log->actor ? [
-                        'id' => $log->actor->id,
-                        'name' => $log->actor->name,
-                        'email' => $log->actor->email,
-                    ] : null,
-                    'action' => $log->action,
-                    'subject_type' => $log->subject_type,
-                    'subject_id' => $log->subject_id,
-                    'old_values' => $this->visibleAuditValues($log, 'old_values'),
-                    'new_values' => $this->visibleAuditValues($log, 'new_values'),
-                    'ip_address' => $log->ip_address,
-                    'created_at' => $log->created_at->toIso8601String(),
-                ];
-            });
+            ->withQueryString();
+
+        $pageLogs = $logs->getCollection();
+        $userIds = $pageLogs->where('subject_type', (new User)->getMorphClass())->pluck('subject_id')->unique()->all();
+        $customerIds = $pageLogs->where('subject_type', (new Customer)->getMorphClass())->pluck('subject_id')->unique()->all();
+        $userNames = $userIds === [] ? collect() : User::withTrashed()->whereIn('id', $userIds)->pluck('name', 'id');
+        $customerNames = $customerIds === [] ? collect() : Customer::withTrashed()
+            ->whereIn('id', $customerIds)
+            ->get(['id', 'name', 'customer_code'])
+            ->mapWithKeys(fn (Customer $customer): array => [$customer->id => $customer->name ?: $customer->customer_code]);
+
+        $logs->setCollection($pageLogs->map(function (AuditLog $log) use ($userNames, $customerNames) {
+            $targetName = match ($log->subject_type) {
+                (new User)->getMorphClass() => $userNames->get($log->subject_id),
+                (new Customer)->getMorphClass() => $customerNames->get($log->subject_id),
+                default => null,
+            };
+
+            return [
+                'id' => $log->id,
+                'actor' => $log->actor ? [
+                    'id' => $log->actor->id,
+                    'name' => $log->actor->name,
+                    'email' => $log->actor->email,
+                ] : null,
+                'action' => $log->action,
+                'subject_type' => $log->subject_type,
+                'subject_id' => $log->subject_id,
+                'subject' => [
+                    'type' => class_basename($log->subject_type),
+                    'id' => $log->subject_id,
+                    'label' => $this->historicalSubjectLabel($log, is_string($targetName) ? $targetName : null),
+                ],
+                'old_values' => $this->visibleAuditValues($log, 'old_values'),
+                'new_values' => $this->visibleAuditValues($log, 'new_values'),
+                'ip_address' => $log->ip_address,
+                'created_at' => $log->created_at->toIso8601String(),
+            ];
+        }));
 
         return Inertia::render('settings/audit-logs/index', [
             'logs' => $logs,
@@ -206,11 +230,12 @@ class AuditLogController extends Controller
                 ] : null,
                 'action' => $auditLog->action,
                 'subject' => [
-                    'type' => $auditLog->subject_type,
+                    'type' => class_basename($auditLog->subject_type),
                     'id' => $auditLog->subject_id,
+                    'label' => $this->subjectLabel($auditLog),
                 ],
-                'old_values' => $this->visibleAuditValues($auditLog, 'old_values'),
-                'new_values' => $this->visibleAuditValues($auditLog, 'new_values'),
+                'old_values' => $this->displayAuditValues($auditLog, 'old_values'),
+                'new_values' => $this->displayAuditValues($auditLog, 'new_values'),
                 'ip_address' => $auditLog->ip_address,
                 'user_agent' => $auditLog->user_agent,
                 'created_at' => $auditLog->created_at->toIso8601String(),
@@ -298,6 +323,10 @@ class AuditLogController extends Controller
             ]);
         }
 
+        if (str_starts_with($log->action, 'customer.')) {
+            return Arr::only($values, ['customer_code', 'name', 'responsible_user_id', 'notes']);
+        }
+
         if (in_array($log->action, ['user.soft_deleted', 'user.restored'], true)) {
             return Arr::only($values, ['is_active', 'sessions_invalidated', 'password_reset_tokens_invalidated']);
         }
@@ -340,5 +369,53 @@ class AuditLogController extends Controller
                 ? (is_string($value) || $value === null ? $value : '[REDACTED]')
                 : ($value === null ? null : '[REDACTED]'),
         ];
+    }
+
+    /** @return array<string, mixed> */
+    private function displayAuditValues(AuditLog $log, string $attribute): array
+    {
+        $values = $this->visibleAuditValues($log, $attribute);
+
+        if (array_key_exists('role_ids', $values) && is_array($values['role_ids'])) {
+            $ids = array_values(array_filter($values['role_ids'], fn ($id): bool => is_int($id) || (is_string($id) && ctype_digit($id))));
+            $roles = Role::query()->whereIn('id', $ids)->pluck('name', 'id');
+            $values['role_ids'] = array_map(
+                fn ($id): string => (string) ($roles[(int) $id] ?? "ID {$id}"),
+                $values['role_ids'],
+            );
+        }
+
+        if (array_key_exists('responsible_user_id', $values)
+            && (is_int($values['responsible_user_id']) || (is_string($values['responsible_user_id']) && ctype_digit($values['responsible_user_id'])))) {
+            $id = (int) $values['responsible_user_id'];
+            $name = User::withTrashed()->whereKey($id)->value('name');
+            $values['responsible_user_id'] = is_string($name) ? $name : "ID {$values['responsible_user_id']}";
+        }
+
+        return $values;
+    }
+
+    private function historicalSubjectLabel(AuditLog $log, ?string $fallbackName = null): string
+    {
+        $old = $this->visibleAuditValues($log, 'old_values');
+        $new = $this->visibleAuditValues($log, 'new_values');
+        $name = $new['name'] ?? $old['name'] ?? $new['customer_code'] ?? $old['customer_code'] ?? $fallbackName;
+
+        return (is_string($name) && $name !== '' ? $name.' · ' : '').'#'.$log->subject_id;
+    }
+
+    private function subjectLabel(AuditLog $log): string
+    {
+        $subject = match ($log->subject_type) {
+            (new User)->getMorphClass() => User::withTrashed()->select(['id', 'name'])->find($log->subject_id),
+            (new Customer)->getMorphClass() => Customer::withTrashed()->select(['id', 'name', 'customer_code'])->find($log->subject_id),
+            default => null,
+        };
+
+        $name = $subject instanceof User
+            ? $subject->name
+            : ($subject instanceof Customer ? ($subject->name ?: $subject->customer_code) : null);
+
+        return $this->historicalSubjectLabel($log, is_string($name) ? $name : null);
     }
 }

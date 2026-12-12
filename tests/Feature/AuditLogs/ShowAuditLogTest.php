@@ -2,6 +2,7 @@
 <?php
 
 use App\Models\AuditLog;
+use App\Models\Customer;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
@@ -68,11 +69,66 @@ it('allows super admin to view audit log details', function () {
             ->where('log.action', 'user.updated')
             ->where('log.actor.id', $this->admin->id)
             ->where('log.subject.id', $this->employee->id)
+            ->where('log.subject.label', 'New Name · #'.$this->employee->id)
             ->where('log.old_values.name', 'Old Name')
             ->where('log.new_values.name', 'New Name')
             ->where('log.ip_address', '192.0.2.10')
             ->missing('log.old_values.password')
             ->missing('log.new_values.password')
+            ->etc()
+        );
+});
+
+it('shows customer changes and resolves the responsible user while preserving empty values', function () {
+    $responsible = User::factory()->create(['name' => 'Customer Owner']);
+    $customer = Customer::query()->create([
+        'customer_code' => 'CUST-KAN86',
+        'name' => 'PT KAN86 Updated',
+        'responsible_user_id' => $responsible->id,
+        'notes' => '',
+    ]);
+    $log = AuditLog::create([
+        'actor_id' => $this->admin->id,
+        'subject_type' => $customer->getMorphClass(),
+        'subject_id' => $customer->id,
+        'action' => 'customer.updated',
+        'old_values' => ['name' => 'PT KAN86 Old', 'notes' => null, 'responsible_user_id' => null],
+        'new_values' => ['name' => 'PT KAN86 Updated', 'notes' => '', 'responsible_user_id' => $responsible->id],
+        'ip_address' => '192.0.2.86',
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get(route('settings.audit-logs.show', $log))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('log.subject.label', 'PT KAN86 Updated · #'.$customer->id)
+            ->where('log.old_values.notes', null)
+            ->where('log.new_values.notes', '')
+            ->where('log.old_values.responsible_user_id', null)
+            ->where('log.new_values.responsible_user_id', 'Customer Owner')
+            ->where('log.ip_address', '192.0.2.86')
+            ->etc()
+        );
+});
+
+it('maps recorded role ids to role names and falls back to the original id', function () {
+    $role = Role::query()->create(['name' => 'Accounting User', 'slug' => 'accounting_user']);
+    $log = AuditLog::create([
+        'actor_id' => $this->admin->id,
+        'subject_type' => $this->employee->getMorphClass(),
+        'subject_id' => $this->employee->id,
+        'action' => 'user.updated',
+        'old_values' => ['role_ids' => [$role->id, 987654]],
+        'new_values' => ['role_ids' => []],
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get(route('settings.audit-logs.show', $log))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('log.old_values.role_ids.0', 'Accounting User')
+            ->where('log.old_values.role_ids.1', 'ID 987654')
+            ->where('log.new_values.role_ids', [])
             ->etc()
         );
 });
