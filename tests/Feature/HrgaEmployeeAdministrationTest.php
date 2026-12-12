@@ -83,6 +83,7 @@ it('searches filters paginates and calculates summary from the same authorized c
         ->component('hrga/employees/index')
         ->where('employees.total', 1)
         ->where('employees.data.0.name', 'Beta')
+        ->where('employees.data.0.canUpdate', true)
         ->where('summary.total', 2)
         ->where('summary.active', 1)
         ->where('summary.inactive', 1)

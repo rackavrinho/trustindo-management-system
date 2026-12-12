@@ -37,11 +37,9 @@ class CustomerController extends Controller
 
         $search = trim((string) ($validated['search'] ?? ''));
         $view = $validated['view'] ?? 'active';
-        $canManageDeleted = $lifecycle->canViewDeleted($actor, 'customer');
-        abort_if($view === 'deleted' && ! $canManageDeleted, 403);
+        abort_if($view === 'deleted', 404);
 
         $query = $authorization->visibleQuery($actor)
-            ->when($view === 'deleted', fn ($query) => $query->withTrashed()->onlyTrashed())
             ->select([
                 'id',
                 'customer_code',
@@ -73,8 +71,8 @@ class CustomerController extends Controller
                     ]
                     : null,
                 'created_at' => $customer->created_at,
-                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $customer),
-                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $customer),
+                'canUpdate' => $actor->can('update', $customer),
+                'canDelete' => $lifecycle->canDelete($actor, $customer),
             ]);
 
         $canCreate = $request->user()?->can('create', Customer::class) ?? false;
@@ -94,10 +92,9 @@ class CustomerController extends Controller
             'customers' => $customers,
             'filters' => [
                 'search' => $search,
-                'view' => $view,
+                'view' => 'active',
             ],
             'canCreate' => $canCreate,
-            'canManageDeleted' => $canManageDeleted,
             'responsibleUsers' => $responsibleUsers,
         ]);
     }
@@ -160,6 +157,7 @@ class CustomerController extends Controller
                 'updated_at' => $customer->updated_at,
             ],
             'canUpdate' => $canUpdate,
+            'openEdit' => $canUpdate && $request->query('action') === 'edit',
             'responsibleUsers' => $responsibleUsers,
         ]);
     }

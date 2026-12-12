@@ -1,7 +1,8 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { ClipboardList } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
+import { ClipboardList, Eye } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
+import { TableRowAction } from '@/components/table-row-action';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
 
@@ -131,7 +132,7 @@ export default function ApprovedPurchaseRequests({
                                     <th className="p-3">Estimasi</th>
                                     <th className="p-3">Tanggal persetujuan</th>
                                     <th className="p-3">Status</th>
-                                    <th className="p-3">Aksi</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -172,12 +173,13 @@ export default function ApprovedPurchaseRequests({
                                             </span>
                                         </td>
                                         <td className="p-3">
-                                            <Link
-                                                className="text-primary hover:underline"
-                                                href={`/purchasing/approved-purchase-requests/${request.id}`}
-                                            >
-                                                Detail
-                                            </Link>
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/purchasing/approved-purchase-requests/${request.id}`}
+                                                    label="Lihat Purchase Request disetujui"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

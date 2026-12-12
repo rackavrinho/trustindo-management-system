@@ -25,10 +25,9 @@ class PurchaseRequestController extends Controller
         abort_unless($actor instanceof User, 401);
         $validated = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'view' => ['nullable', 'in:active,deleted']]);
         $view = $validated['view'] ?? 'active';
-        abort_if($view === 'deleted' && ! $lifecycle->enabled(), 404);
+        abort_if($view === 'deleted', 404);
         $search = trim((string) ($validated['search'] ?? ''));
         $query = $authorization->visibleQuery($actor);
-        $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
         $purchaseRequests = $query
             ->where('status', 'draft')
             ->with(['requester:id,name', 'department:id,name,code', 'items'])
@@ -42,16 +41,14 @@ class PurchaseRequestController extends Controller
             })
             ->latest('id')->paginate(15)->withQueryString()
             ->through(fn (PurchaseRequest $purchaseRequest) => $this->summary($purchaseRequest) + [
-                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $purchaseRequest),
-                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $purchaseRequest),
+                'canDelete' => $lifecycle->canDelete($actor, $purchaseRequest),
             ]);
 
         return Inertia::render('accounting/purchase-requests/index', [
             'purchaseRequests' => $purchaseRequests,
             'canCreate' => $actor->can('create', PurchaseRequest::class),
             'canReview' => $actor->can('reviewAny', PurchaseRequest::class),
-            'canManageDeleted' => $lifecycle->enabled(),
-            'filters' => ['search' => $search, 'view' => $view],
+            'filters' => ['search' => $search, 'view' => 'active'],
         ]);
     }
 

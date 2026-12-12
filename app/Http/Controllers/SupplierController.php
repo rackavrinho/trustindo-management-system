@@ -32,12 +32,8 @@ class SupplierController extends Controller
         $search = trim((string) ($validated['search'] ?? ''));
         $contact = $validated['contact'] ?? 'any';
         $view = $validated['view'] ?? 'active';
-        $canManageDeleted = $lifecycle->canViewDeleted($actor, 'supplier');
-        abort_if($view === 'deleted' && ! $canManageDeleted, 403);
+        abort_if($view === 'deleted', 404);
         $query = $authorization->visibleQuery($actor);
-        if ($view === 'deleted') {
-            $query->withTrashed()->onlyTrashed();
-        }
         if ($search !== '') {
             $query->where(function ($query) use ($search): void {
                 $query->whereLike('name', "%{$search}%")
@@ -63,12 +59,10 @@ class SupplierController extends Controller
                     'email' => $supplier->email,
                     'phone' => $supplier->phone,
                     'created_at' => $supplier->created_at,
-                    'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $supplier),
-                    'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $supplier),
+                    'canDelete' => $lifecycle->canDelete($actor, $supplier),
                 ]),
-            'filters' => ['search' => $search, 'contact' => $contact, 'view' => $view],
+            'filters' => ['search' => $search, 'contact' => $contact, 'view' => 'active'],
             'canCreate' => $actor->can('create', Supplier::class),
-            'canManageDeleted' => $canManageDeleted,
         ]);
     }
 

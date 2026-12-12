@@ -25,6 +25,7 @@ type Customer = {
 type Props = {
     customer: Customer;
     canUpdate: boolean;
+    openEdit: boolean;
     responsibleUsers: CustomerUserOption[];
 };
 
@@ -56,9 +57,10 @@ function DetailItem({ label, value }: { label: string; value: string }) {
 export default function CustomerShow({
     customer,
     canUpdate,
+    openEdit,
     responsibleUsers,
 }: Props) {
-    const [isEditOpen, setIsEditOpen] = useState(false);
+    const [isEditOpen, setIsEditOpen] = useState(openEdit);
 
     return (
         <div className="min-w-0 space-y-6">

@@ -40,8 +40,6 @@ export type Employee = {
     can_reset_password?: boolean;
     can_deactivate?: boolean;
     can_reactivate?: boolean;
-    can_delete_account?: boolean;
-    can_restore_account?: boolean;
     restoration_review_required?: boolean;
     restoration_access_issues?: string[];
     module_access_configured: boolean;

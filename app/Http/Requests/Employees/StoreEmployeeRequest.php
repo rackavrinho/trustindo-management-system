@@ -16,7 +16,7 @@ class StoreEmployeeRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'email.unique' => 'Email ini pernah digunakan akun yang sudah dihapus. Pulihkan akun tersebut dari tab Terhapus sebelum digunakan kembali.',
+            'email.unique' => 'Email ini pernah digunakan oleh akun yang sudah dihapus. Gunakan email lain.',
         ];
     }
 

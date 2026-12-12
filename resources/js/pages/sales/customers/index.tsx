@@ -1,11 +1,11 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { Plus, UsersRound } from 'lucide-react';
+import { Head, router } from '@inertiajs/react';
+import { Eye, Pencil, Plus, UsersRound } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { CustomerForm } from '@/components/customer-form';
 import type { CustomerUserOption } from '@/components/customer-form';
 import { Button } from '@/components/ui/button';
-import { BusinessDataLifecycleAction } from '@/components/business-data-lifecycle-action';
+import { TableRowAction } from '@/components/table-row-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination } from '@/components/workspace';
 import type { Paginated } from '@/components/workspace';
@@ -17,15 +17,13 @@ type CustomerRow = {
     name: string;
     responsible_user: { id: number; name: string } | null;
     created_at: string | null;
-    canDelete: boolean;
-    canRestore: boolean;
+    canUpdate: boolean;
 };
 
 type Props = {
     customers: Paginated<CustomerRow>;
     filters: { search: string; view: 'active' | 'deleted' };
     canCreate: boolean;
-    canManageDeleted: boolean;
     responsibleUsers: CustomerUserOption[];
 };
 
@@ -48,7 +46,6 @@ export default function CustomerIndex({
     filters,
     canCreate,
     responsibleUsers,
-    canManageDeleted,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -82,29 +79,6 @@ export default function CustomerIndex({
                 title="Manajemen Customer"
                 description="Kelola dan temukan perusahaan pelanggan TRUSTINDO AI."
             />
-
-            {canManageDeleted && (
-                <div className="flex gap-2">
-                    <Button
-                        asChild
-                        variant={
-                            filters.view === 'active' ? 'default' : 'outline'
-                        }
-                    >
-                        <Link href="/sales/customers?view=active">Aktif</Link>
-                    </Button>
-                    <Button
-                        asChild
-                        variant={
-                            filters.view === 'deleted' ? 'default' : 'outline'
-                        }
-                    >
-                        <Link href="/sales/customers?view=deleted">
-                            Terhapus
-                        </Link>
-                    </Button>
-                </div>
-            )}
 
             {canCreate && (
                 <CustomerForm
@@ -171,7 +145,7 @@ export default function CustomerIndex({
                                         <th className="px-3 py-3 font-medium">
                                             Tanggal Dibuat
                                         </th>
-                                        <th className="px-3 py-3 font-medium">
+                                        <th className="px-3 py-3 text-right font-medium">
                                             Aksi
                                         </th>
                                     </tr>
@@ -186,20 +160,8 @@ export default function CustomerIndex({
                                                 {customer.customer_code ||
                                                     'Belum tersedia'}
                                             </td>
-                                            <td className="px-3 py-3">
-                                                {filters.view === 'active' ? (
-                                                    <Link
-                                                        className="font-semibold text-primary hover:underline"
-                                                        href={customersRoutes.show.url(
-                                                            customer.id,
-                                                        )}
-                                                        prefetch="hover"
-                                                    >
-                                                        {customer.name}
-                                                    </Link>
-                                                ) : (
-                                                    customer.name
-                                                )}
+                                            <td className="px-3 py-3 font-medium">
+                                                {customer.name}
                                             </td>
                                             <td className="px-3 py-3 text-muted-foreground">
                                                 {customer.responsible_user
@@ -212,21 +174,22 @@ export default function CustomerIndex({
                                                 )}
                                             </td>
                                             <td className="px-3 py-3">
-                                                {(customer.canDelete ||
-                                                    customer.canRestore) && (
-                                                    <BusinessDataLifecycleAction
-                                                        type="customer"
-                                                        id={customer.id}
-                                                        identifier={
-                                                            customer.customer_code ||
-                                                            customer.name
-                                                        }
-                                                        deleted={
-                                                            filters.view ===
-                                                            'deleted'
-                                                        }
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <TableRowAction
+                                                        href={customersRoutes.show.url(
+                                                            customer.id,
+                                                        )}
+                                                        label={`Lihat Customer ${customer.name}`}
+                                                        icon={Eye}
                                                     />
-                                                )}
+                                                    {customer.canUpdate && (
+                                                        <TableRowAction
+                                                            href={`${customersRoutes.show.url(customer.id)}?action=edit`}
+                                                            label={`Edit Customer ${customer.name}`}
+                                                            icon={Pencil}
+                                                        />
+                                                    )}
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}
@@ -246,21 +209,9 @@ export default function CustomerIndex({
                                                 {customer.customer_code ||
                                                     'Belum tersedia'}
                                             </p>
-                                            {filters.view === 'active' ? (
-                                                <Link
-                                                    className="mt-1 block font-semibold text-primary hover:underline"
-                                                    href={customersRoutes.show.url(
-                                                        customer.id,
-                                                    )}
-                                                    prefetch="hover"
-                                                >
-                                                    {customer.name}
-                                                </Link>
-                                            ) : (
-                                                <span className="mt-1 block font-semibold">
-                                                    {customer.name}
-                                                </span>
-                                            )}
+                                            <span className="mt-1 block font-semibold">
+                                                {customer.name}
+                                            </span>
                                         </div>
                                         <UsersRound
                                             aria-hidden="true"
@@ -289,22 +240,22 @@ export default function CustomerIndex({
                                             </dd>
                                         </div>
                                     </dl>
-                                    {(customer.canDelete ||
-                                        customer.canRestore) && (
-                                        <div className="mt-3 border-t border-divider pt-2">
-                                            <BusinessDataLifecycleAction
-                                                type="customer"
-                                                id={customer.id}
-                                                identifier={
-                                                    customer.customer_code ||
-                                                    customer.name
-                                                }
-                                                deleted={
-                                                    filters.view === 'deleted'
-                                                }
+                                    <div className="mt-3 flex justify-end gap-1 border-t border-divider pt-2">
+                                        <TableRowAction
+                                            href={customersRoutes.show.url(
+                                                customer.id,
+                                            )}
+                                            label={`Lihat Customer ${customer.name}`}
+                                            icon={Eye}
+                                        />
+                                        {customer.canUpdate && (
+                                            <TableRowAction
+                                                href={`${customersRoutes.show.url(customer.id)}?action=edit`}
+                                                label={`Edit Customer ${customer.name}`}
+                                                icon={Pencil}
                                             />
-                                        </div>
-                                    )}
+                                        )}
+                                    </div>
                                 </li>
                             ))}
                         </ul>

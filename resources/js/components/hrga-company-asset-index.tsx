@@ -1,9 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Pencil, Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
@@ -194,7 +195,7 @@ export function HrgaCompanyAssetIndex({
                                     <th className="p-3">Penanggung jawab</th>
                                     <th className="p-3">Lokasi</th>
                                     <th className="p-3">Status</th>
-                                    <th className="p-3">Aksi</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -207,12 +208,7 @@ export function HrgaCompanyAssetIndex({
                                             {asset.asset_number}
                                         </td>
                                         <td className="p-3 font-medium">
-                                            <Link
-                                                href={`/hr-ga/company-assets/${asset.id}`}
-                                                className="text-primary hover:underline"
-                                            >
-                                                {asset.name}
-                                            </Link>
+                                            <span>{asset.name}</span>
                                         </td>
                                         <td className="p-3">
                                             {asset.asset_type}
@@ -236,22 +232,20 @@ export function HrgaCompanyAssetIndex({
                                             </span>
                                         </td>
                                         <td className="p-3">
-                                            <Link
-                                                href={`/hr-ga/company-assets/${asset.id}`}
-                                            >
-                                                Detail
-                                            </Link>
-                                            {canUpdate && (
-                                                <>
-                                                    {' '}
-                                                    ·{' '}
-                                                    <Link
+                                            <div className="flex items-center justify-end gap-1">
+                                                <TableRowAction
+                                                    href={`/hr-ga/company-assets/${asset.id}`}
+                                                    label={`Lihat ${asset.name}`}
+                                                    icon={Eye}
+                                                />
+                                                {canUpdate && (
+                                                    <TableRowAction
                                                         href={`/hr-ga/company-assets/${asset.id}/edit`}
-                                                    >
-                                                        Edit
-                                                    </Link>
-                                                </>
-                                            )}
+                                                        label={`Edit ${asset.name}`}
+                                                        icon={Pencil}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

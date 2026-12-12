@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Plus } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
 import { FilterSheet } from '@/components/filter-sheet';
@@ -194,6 +195,7 @@ export default function ReconciliationIndex({
                                     <th className="p-3">Nominal</th>
                                     <th className="p-3">Verifikasi</th>
                                     <th className="p-3">Pencocokan</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -203,14 +205,11 @@ export default function ReconciliationIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/accounting/reconciliation/${row.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {formatDate(
                                                     row.transaction_date,
                                                 )}
-                                            </Link>
+                                            </span>
                                         </td>
                                         <td className="p-3">
                                             {row.bank_name} ·{' '}
@@ -235,6 +234,15 @@ export default function ReconciliationIndex({
                                             <span className="rounded-full border border-divider px-2.5 py-1 text-xs">
                                                 Belum dicocokkan
                                             </span>
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/accounting/reconciliation/${row.id}`}
+                                                    label="Lihat Mutasi"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

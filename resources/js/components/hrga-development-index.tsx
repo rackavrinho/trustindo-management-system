@@ -1,9 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Pencil, Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
@@ -223,7 +224,7 @@ export function HrgaDevelopmentIndex({
                                     <th className="p-3">Penanggung jawab</th>
                                     <th className="p-3">Tanggal dibuat</th>
                                     <th className="p-3">Status</th>
-                                    <th className="p-3">Aksi</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -234,12 +235,9 @@ export function HrgaDevelopmentIndex({
                                     >
                                         <td className="p-3">{record.id}</td>
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`${base}/${record.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {record.employee}
-                                            </Link>
+                                            </span>
                                             <span className="block text-xs text-muted-foreground">
                                                 {record.employee_number ?? '—'}{' '}
                                                 · {record.department}
@@ -260,20 +258,20 @@ export function HrgaDevelopmentIndex({
                                             Belum ditentukan
                                         </td>
                                         <td className="p-3">
-                                            <Link href={`${base}/${record.id}`}>
-                                                Detail
-                                            </Link>
-                                            {canUpdate && (
-                                                <>
-                                                    {' '}
-                                                    ·{' '}
-                                                    <Link
+                                            <div className="flex items-center justify-end gap-1">
+                                                <TableRowAction
+                                                    href={`${base}/${record.id}`}
+                                                    label={`Lihat data ${record.id}`}
+                                                    icon={Eye}
+                                                />
+                                                {canUpdate && (
+                                                    <TableRowAction
                                                         href={`${base}/${record.id}/edit`}
-                                                    >
-                                                        Koreksi
-                                                    </Link>
-                                                </>
-                                            )}
+                                                        label={`Edit data ${record.id}`}
+                                                        icon={Pencil}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

@@ -34,11 +34,6 @@ class TruckingCalculationPolicy
         return false;
     }
 
-    public function restore(User $user, TruckingCalculation $calculation): bool
-    {
-        return $this->lifecycle->canRestore($user, $calculation);
-    }
-
     public function delete(User $user, TruckingCalculation $calculation): bool
     {
         return $this->lifecycle->canDelete($user, $calculation);

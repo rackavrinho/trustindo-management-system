@@ -28,10 +28,9 @@ class OperationalScheduleController extends Controller
 
         $validated = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'view' => ['nullable', 'in:active,deleted']]);
         $view = $validated['view'] ?? 'active';
-        abort_if($view === 'deleted' && ! $lifecycle->enabled(), 404);
+        abort_if($view === 'deleted', 404);
         $search = trim((string) ($validated['search'] ?? ''));
         $query = $authorization->visibleQuery($actor);
-        $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
         $schedules = $query
             ->with([
                 'customer:id,customer_code,name',
@@ -53,12 +52,10 @@ class OperationalScheduleController extends Controller
 
         return Inertia::render('operational/schedules/index', [
             'schedules' => $schedules->through(fn (OperationalSchedule $schedule) => $this->summary($schedule) + [
-                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $schedule),
-                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $schedule),
+                'canDelete' => $lifecycle->canDelete($actor, $schedule),
             ]),
-            'filters' => ['search' => $search, 'view' => $view],
+            'filters' => ['search' => $search, 'view' => 'active'],
             'canCreate' => $actor->can('create', OperationalSchedule::class),
-            'canManageDeleted' => $lifecycle->enabled(),
         ]);
     }
 
