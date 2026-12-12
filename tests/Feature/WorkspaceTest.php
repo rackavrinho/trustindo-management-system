@@ -314,11 +314,12 @@ test('template versions remain intact and stale or unauthorized writes fail', fu
     $staff = workspaceUser('user');
     $id = DB::table('document_templates')->value('id');
     $this->actingAs($staff)->put('/dokumen/template/'.$id, ['heading' => 'No', 'version' => 0])->assertForbidden();
+    $this->get('/dokumen/template/'.$id)->assertForbidden();
     $this->actingAs($admin)->put('/dokumen/template/'.$id, ['heading' => 'First', 'version' => 0])->assertRedirect();
     $this->put('/dokumen/template/'.$id, ['heading' => 'Second', 'version' => 1])->assertRedirect();
     $this->put('/dokumen/template/'.$id, ['heading' => 'Stale', 'version' => 1])->assertSessionHasErrors('version');
     expect(DB::table('document_template_versions')->where('document_template_id', $id)->count())->toBe(2);
-    $this->actingAs($staff)->get('/dokumen/template/'.$id)->assertInertia(fn (Assert $page) => $page->component('templates/show')->where('canEdit', false)->where('versions.1.content.heading', 'First'));
+    $this->actingAs($admin)->get('/dokumen/template/'.$id)->assertInertia(fn (Assert $page) => $page->component('templates/show')->where('canEdit', true)->where('versions.1.content.heading', 'First'));
 });
 
 test('all administrative Inertia components exist and unauthorized reads fail', function () {
@@ -328,8 +329,11 @@ test('all administrative Inertia components exist and unauthorized reads fail', 
         $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->component($component));
         $this->actingAs($staff)->get($url)->assertForbidden();
     }
+    $this->actingAs($admin)->get('/perusahaan/profil')->assertOk()->assertInertia(fn (Assert $page) => $page->component('company'));
+    $this->actingAs($admin)->get('/dokumen/template')->assertOk()->assertInertia(fn (Assert $page) => $page->component('templates/index'));
+    $this->actingAs($staff)->get('/perusahaan/profil')->assertForbidden();
+    $this->actingAs($staff)->get('/dokumen/template')->assertForbidden();
     $this->actingAs($staff)->get('/ai')->assertNotFound();
-    $this->get('/perusahaan/profil')->assertInertia(fn (Assert $page) => $page->component('company')->where('canEdit', false));
 });
 
 test('company update rolls back when audit cannot be written', function () {

@@ -357,11 +357,33 @@ it('exposes Problem Record navigation only with its independent effective view p
     $this->actingAs($auditViewer)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('auth.canViewProblemRecords', false)->where('auth.canViewInternalAudits', true));
 });
 
+it('allows a scoped QMS Admin to change Problem Record status and keeps other departments forbidden', function (): void {
+    app(RbacSeeder::class)->run();
+    $qms = Department::query()->create(['code' => 'QMS', 'name' => 'QMS', 'is_active' => true]);
+    $other = problemDepartment('Outside QMS');
+    $creator = problemActor($qms);
+    $record = problemRecord($creator, $qms);
+
+    $adminRole = Role::query()->where('slug', 'admin')->firstOrFail();
+    $admin = User::factory()->create(['is_active' => true]);
+    $admin->roles()->attach($adminRole);
+    $admin->configureModuleAccess(['qms']);
+    $admin->departmentAccessScopes()->sync([$qms->id]);
+
+    expect($admin->hasPermission('problem_records.change_status'))->toBeTrue();
+    $this->actingAs($admin)->patch(route('qms.problem-records.change-status', $record), ['status' => 'in_progress'])->assertRedirect();
+    expect($record->fresh()->status)->toBe('in_progress');
+
+    $outsideRecord = problemRecord($creator, $other);
+    $this->patch(route('qms.problem-records.change-status', $outsideRecord), ['status' => 'completed'])->assertForbidden();
+    expect($outsideRecord->fresh()->status)->toBe('open');
+});
+
 it('registers Problem Record permissions in the QMS module without automatic role grants', function (): void {
     app(RbacSeeder::class)->run();
     foreach (['problem_records.view', 'problem_records.create', 'problem_records.update', 'problem_records.change_status', 'problem_records.cross_department'] as $slug) {
         expect(Permission::query()->where('slug', $slug)->value('module'))->toBe('qms');
     }
     $superAdmin = Role::query()->where('slug', 'super_admin')->firstOrFail();
-    expect($superAdmin->permissions()->whereIn('slug', ['problem_records.view', 'problem_records.create', 'problem_records.update', 'problem_records.change_status', 'problem_records.cross_department'])->count())->toBe(0);
+    expect($superAdmin->permissions()->whereIn('slug', ['problem_records.view', 'problem_records.create', 'problem_records.update', 'problem_records.change_status', 'problem_records.cross_department'])->pluck('permissions.slug')->all())->toBe(['problem_records.view']);
 });

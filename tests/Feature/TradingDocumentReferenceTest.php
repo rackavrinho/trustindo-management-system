@@ -202,5 +202,5 @@ it('provides only minimal Trading PO choices to the explicitly authorized depart
         'purchase_requests.view', 'purchase_requests.create', 'purchase_requests.customer_po_reference',
     ], 'OPS');
     $this->actingAs($wrongDepartment)->post(route('accounting.purchase-requests.store'), tradingDocumentReferencePurchaseRequestPayload([$customerPo->id]))
-        ->assertSessionHasErrors('customer_purchase_order_ids');
+        ->assertForbidden();
 });

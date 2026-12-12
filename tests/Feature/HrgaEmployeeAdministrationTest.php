@@ -124,3 +124,36 @@ it('requires HRGA module access for configured users and exposes employee naviga
     $actor->configureModuleAccess(['hr_ga', 'dashboard']);
     $this->actingAs($actor)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.canAccessHrga', true)->where('auth.canViewEmployees', true));
 });
+
+it('limits a User HR employee read grant to the active Position department for lists and direct record requests', function (): void {
+    $department = Department::query()->firstOrCreate(['code' => 'HRGA'], ['name' => 'HR & GA', 'is_active' => true]);
+    $otherDepartment = Department::query()->firstOrCreate(['code' => 'OPS'], ['name' => 'Operasional', 'is_active' => true]);
+    $position = Position::query()->create(['department_id' => $department->id, 'code' => 'HRGA-USER', 'name' => 'HR Staff', 'is_active' => true]);
+    $role = Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $permissionIds = collect(['hr_ga.access', 'employees.view'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug], ['name' => $slug, 'module' => 'hr_ga'],
+    )->getKey());
+    $role->permissions()->sync($permissionIds);
+    $actor = User::factory()->create([
+        'email_verified_at' => now(), 'is_active' => true, 'position_id' => $position->id,
+        'module_access_configured' => true,
+    ]);
+    $actor->roles()->attach($role);
+    $actor->configureModuleAccess(['hr_ga', 'dashboard']);
+    $ownRecord = Employee::query()->create(['name' => 'In-scope employee', 'department_id' => $department->id, 'employment_status' => 'active', 'created_by' => $actor->id]);
+    $otherRecord = Employee::query()->create(['name' => 'Out-of-scope employee', 'department_id' => $otherDepartment->id, 'employment_status' => 'active', 'created_by' => $actor->id]);
+
+    $this->actingAs($actor)->get(route('hr-ga.employees.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('employees.total', 1)
+            ->where('employees.data.0.name', 'In-scope employee')
+            ->where('summary.total', 1)
+            ->where('departments.0.id', $department->id));
+    $this->get(route('hr-ga.employees.show', $ownRecord))->assertOk();
+    $this->get(route('hr-ga.employees.show', $otherRecord))->assertForbidden();
+    $this->get(route('hr-ga.employees.index', ['department_id' => $otherDepartment->id]))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('employees.total', 0)->where('summary.total', 1));
+    $this->get(route('hr-ga.employees.create'))->assertForbidden();
+    $this->put(route('hr-ga.employees.update', $ownRecord), ['name' => 'Changed'])->assertForbidden();
+});

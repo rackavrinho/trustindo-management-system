@@ -89,7 +89,21 @@ it('requires explicit Accounting department assignment for an unassigned account
         ->assertSessionHasErrors('department_id');
     $wrongScopeActor = purchaseRequestActor(['purchase_requests.view', 'purchase_requests.create', 'purchase_requests.assign_department'], 'OPS');
     $this->actingAs($wrongScopeActor)->get(route('accounting.purchase-requests.create'))
-        ->assertOk()->assertInertia(fn ($page) => $page->where('departmentAssignmentRequired', false));
+        ->assertForbidden();
+});
+
+it('keeps seeded Super Admin Purchase Requests in Accounting and does not add a manual Department grant', function (): void {
+    $sales = Department::query()->firstOrCreate(['code' => 'SALES'], ['name' => 'Sales & Marketing', 'is_active' => true]);
+    $position = $sales->positions()->create(['name' => 'Sales Position', 'code' => 'PR-SA-'.Str::random(8), 'is_active' => true]);
+    $superAdmin = User::factory()->create(['is_active' => true, 'position_id' => $position->id]);
+    $role = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $superAdmin->roles()->attach($role);
+
+    expect($superAdmin->hasPermission('purchase_requests.create'))->toBeTrue()
+        ->and($superAdmin->hasPermission('purchase_requests.assign_department'))->toBeFalse();
+    $this->actingAs($superAdmin)->get(route('accounting.purchase-requests.create'))->assertForbidden();
+    $this->post(route('accounting.purchase-requests.store'), purchaseRequestPayload())->assertForbidden();
+    expect(PurchaseRequest::query()->count())->toBe(0);
 });
 
 it('requires a departmentless Admin to assign documents only to an explicitly scoped Department', function (): void {
@@ -117,15 +131,19 @@ it('requires a departmentless Admin to assign documents only to an explicitly sc
     expect(PurchaseRequest::query()->count())->toBe(1);
 });
 
-it('does not treat department assignment as create permission or auto-grant it to Super Admin', function () {
+it('does not treat department assignment as create permission or grant unscoped Super Admin creation', function () {
     $assignmentOnly = unassignedPurchaseRequestActor(['purchase_requests.view', 'purchase_requests.assign_department']);
     $this->actingAs($assignmentOnly)->get(route('accounting.purchase-requests.create'))->assertForbidden();
     $this->actingAs($assignmentOnly)->post(route('accounting.purchase-requests.store'), purchaseRequestPayload() + ['department_id' => 1])->assertForbidden();
 
-    $superAdmin = Role::query()->where('slug', 'super_admin')->firstOrFail();
-    expect($superAdmin->permissions()->where('slug', 'purchase_requests.assign_department')->exists())->toBeFalse()
-        ->and($superAdmin->permissions()->count())->toBe(85)
+    $accounting = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    expect($superAdminRole->permissions()->where('slug', 'purchase_requests.assign_department')->exists())->toBeFalse()
         ->and(config('module_access.permission_modules')['purchase_requests.assign_department'])->toBe('accounting');
+
+    $superAdmin = User::factory()->create(['is_active' => true, 'position_id' => null]);
+    $superAdmin->roles()->attach($superAdminRole);
+    $this->actingAs($superAdmin)->get(route('accounting.purchase-requests.create'))->assertForbidden();
 });
 
 it('validates server input and does not create partial records', function () {

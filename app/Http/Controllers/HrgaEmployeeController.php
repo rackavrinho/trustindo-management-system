@@ -64,11 +64,13 @@ class HrgaEmployeeController extends Controller
             'employees' => $employees,
             'summary' => $summary,
             'filters' => ['search' => $search, 'department_id' => $filters['department_id'] ?? '', 'status' => $filters['status'] ?? ''],
-            'departments' => Department::query()->when($actor->hasRole('admin'), fn ($query) => $query->whereIn('id', $actor->departmentAccessIds() ?: [-1]))->orderBy('name')->get(['id', 'name']),
+            'departments' => Department::query()
+                ->when($actor->hasRole('admin') || $actor->hasRole('user'), fn ($query) => $query->whereIn('id', $actor->departmentAccessIds() ?: [-1]))
+                ->orderBy('name')->get(['id', 'name']),
             'canCreate' => $actor->can('create', Employee::class),
-            'canUpdate' => $actor->hasPermission('hr_ga.access') && $actor->hasPermission('employees.update'),
-            'canDeactivate' => $actor->hasPermission('hr_ga.access') && $actor->hasPermission('employees.deactivate'),
-            'canReactivate' => $actor->hasPermission('hr_ga.access') && $actor->hasPermission('employees.reactivate'),
+            'canUpdate' => ! $actor->hasRole('user') && $actor->hasPermission('hr_ga.access') && $actor->hasPermission('employees.update'),
+            'canDeactivate' => ! $actor->hasRole('user') && $actor->hasPermission('hr_ga.access') && $actor->hasPermission('employees.deactivate'),
+            'canReactivate' => ! $actor->hasRole('user') && $actor->hasPermission('hr_ga.access') && $actor->hasPermission('employees.reactivate'),
         ]);
     }
 

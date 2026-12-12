@@ -363,5 +363,5 @@ it('registers Internal Audit permissions without granting them automatically', f
     ];
 
     expect(Permission::query()->whereIn('slug', $slugs)->count())->toBe(5)
-        ->and($role->permissions()->whereIn('permissions.slug', $slugs)->exists())->toBeFalse();
+        ->and($role->permissions()->whereIn('permissions.slug', $slugs)->pluck('permissions.slug')->all())->toBe(['internal_audits.view']);
 });

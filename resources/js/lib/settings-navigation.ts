@@ -24,6 +24,7 @@ const settingsCategories = [
         description: 'Nama, alamat, logo, dan identitas perusahaan.',
         icon: Building2,
         href: '/perusahaan/profil',
+        permission: 'canViewSettings',
     },
     {
         id: 'integrations',
@@ -39,6 +40,7 @@ const settingsCategories = [
         description: 'Quotation, PO, invoice, BAST, dan dokumen QMS.',
         icon: FileText,
         href: '/dokumen/template',
+        permission: 'canViewSettings',
     },
     {
         id: 'security-audit',

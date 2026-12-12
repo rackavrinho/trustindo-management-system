@@ -39,7 +39,7 @@ class PurchaseRequestAuthorization
             );
         }
 
-        return $this->activeDepartment($user) !== null
+        return $this->activeDepartment($user)?->code === 'ACC'
             || $this->departmentResolver()->canCreateInPurchasing(
                 $user,
                 'purchase_requests.create',
@@ -77,7 +77,6 @@ class PurchaseRequestAuthorization
             'purchase_requests.create',
             'purchase_requests.assign_department',
             'ACC',
-            true,
         );
     }
 

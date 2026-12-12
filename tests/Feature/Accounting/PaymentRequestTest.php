@@ -116,7 +116,22 @@ it('requires explicit Accounting department assignment without broadening Paymen
         ->assertSessionHasErrors('department_id');
     $wrongScopeActor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'payment_requests.assign_department'], 'OPS');
     $this->actingAs($wrongScopeActor)->get(route('accounting.payment-requests.create'))
-        ->assertOk()->assertInertia(fn ($page) => $page->where('departmentAssignmentRequired', false));
+        ->assertForbidden();
+    $this->post(route('accounting.payment-requests.store'), paymentRequestPayload())->assertForbidden();
+});
+
+it('does not let Super Admin create a Payment Request in a non-Accounting Position department', function (): void {
+    $sales = Department::query()->firstOrCreate(['code' => 'SALES'], ['name' => 'Sales & Marketing', 'is_active' => true]);
+    $position = $sales->positions()->create(['name' => 'Sales Position', 'code' => 'PAY-SA-'.Str::random(8), 'is_active' => true]);
+    $superAdmin = User::factory()->create(['is_active' => true, 'position_id' => $position->id]);
+    $role = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $superAdmin->roles()->attach($role);
+
+    expect($superAdmin->hasPermission('payment_requests.create'))->toBeTrue()
+        ->and($superAdmin->hasPermission('payment_requests.assign_department'))->toBeFalse();
+    $this->actingAs($superAdmin)->get(route('accounting.payment-requests.create'))->assertForbidden();
+    $this->post(route('accounting.payment-requests.store'), paymentRequestPayload())->assertForbidden();
+    expect(PaymentRequest::query()->count())->toBe(0);
 });
 
 it('keeps Payment Request department assignment out of default grants', function () {
@@ -149,6 +164,32 @@ it('references an authorized Purchasing invoice without changing either document
         ->and($invoice->fresh()->amount)->toBe('80.00')
         ->and($request->fresh()->amount)->toBe('123456789012345.67')
         ->and(AuditLog::query()->where('action', 'payment_request.vendor_invoices_referenced')->firstOrFail()->new_values)->toBe(['vendor_invoice_ids' => [$invoice->id]]);
+});
+
+it('lets an Accounting Admin select eligible Purchasing invoices through the seeded reference grant', function (): void {
+    $accounting = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $purchasing = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $position = $accounting->positions()->create(['name' => 'Accounting Admin', 'code' => 'PAY-ADMIN-'.Str::random(8), 'is_active' => true]);
+    $admin = User::factory()->create(['is_active' => true, 'position_id' => $position->id, 'module_access_configured' => true]);
+    $admin->roles()->attach(Role::query()->where('slug', 'admin')->firstOrFail());
+    $admin->configureModuleAccess(['accounting']);
+    $admin->departmentAccessScopes()->attach($accounting->id);
+    $invoiceOwner = User::factory()->create(['is_active' => true]);
+    $invoice = VendorInvoice::query()->create([
+        'invoice_uuid' => (string) Str::uuid(), 'vendor_name' => 'Admin Reference Vendor', 'vendor_name_normalized' => 'ADMIN REFERENCE VENDOR',
+        'vendor_invoice_number' => 'INV-ADMIN-REF', 'vendor_invoice_number_normalized' => 'INV-ADMIN-REF',
+        'duplicate_fingerprint' => hash('sha256', 'admin-invoice-reference'), 'invoice_date' => '2026-11-24', 'amount' => '80.00',
+        'currency' => 'IDR', 'requester_id' => $invoiceOwner->id, 'department_id' => $purchasing->id,
+        'requester_name_snapshot' => $invoiceOwner->name, 'department_name_snapshot' => $purchasing->name,
+        'department_code_snapshot' => 'PURCHASING', 'status' => 'draft',
+    ]);
+
+    expect($admin->hasPermission('payment_requests.create'))->toBeTrue()
+        ->and($admin->hasPermission('vendor_invoices.payment_request_reference'))->toBeTrue();
+    $this->actingAs($admin)->get(route('accounting.payment-requests.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('vendorInvoices.0.id', $invoice->id)
+        ->where('departmentAssignmentRequired', false));
 });
 
 it('optionally references one or multiple owned draft Purchase Requests and records actor audit', function () {
