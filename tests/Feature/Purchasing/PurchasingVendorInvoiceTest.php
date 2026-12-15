@@ -113,3 +113,30 @@ it('grants the Purchasing integration permission explicitly to Super Admin witho
         ->and($staffRole->permissions()->whereIn('slug', $purchasingPermissionSlugs)->count())->toBe(0)
         ->and(AuditLog::query()->count())->toBe(0);
 });
+
+it('requires the Purchasing Vendor Invoice create permission for the seeded Admin workflow', function () {
+    $department = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $position = $department->positions()->create(['name' => 'Purchasing Admin', 'code' => 'PVA-'.Str::upper(Str::random(8)), 'is_active' => true]);
+    $admin = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'position_id' => $position->id,
+        'module_access_configured' => true,
+    ]);
+    $adminRole = Role::query()->where('slug', 'admin')->firstOrFail();
+    $admin->roles()->attach($adminRole);
+    $admin->departmentAccessScopes()->attach($department->id);
+    $admin->configureModuleAccess(['purchasing']);
+
+    expect($admin->hasPermission('purchasing.vendor_invoices.create'))->toBeTrue();
+    $this->actingAs($admin)->get(route('purchasing.vendor-invoices.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('canCreate', true));
+    $this->get(route('purchasing.vendor-invoices.create'))->assertOk();
+
+    $adminRole->permissions()->detach(Permission::query()->where('slug', 'purchasing.vendor_invoices.create')->value('id'));
+    $this->get(route('purchasing.vendor-invoices.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('canCreate', false));
+    $this->get(route('purchasing.vendor-invoices.create'))->assertForbidden();
+});

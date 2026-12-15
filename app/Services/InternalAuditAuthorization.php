@@ -37,7 +37,8 @@ class InternalAuditAuthorization
 
     public function canViewAudit(User $user, InternalAudit $audit): bool
     {
-        return $this->can($user, 'view') && $this->canAccessDepartment($user, $audit->department_id);
+        return $this->can($user, 'view')
+            && ($user->hasRole('super_admin') || $this->canAccessDepartment($user, $audit->department_id));
     }
 
     /** @return Builder<InternalAudit> */
