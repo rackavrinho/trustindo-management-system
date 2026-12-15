@@ -17,7 +17,12 @@ class VendorInvoiceAuthorization
 
     public function canCreate(User $user): bool
     {
-        return $this->hasAccess($user, 'vendor_invoices.create');
+        if (! $this->hasAccess($user, 'vendor_invoices.create')) {
+            return false;
+        }
+
+        return ! $user->hasRole('super_admin')
+            || $this->departmentAuthorization->activeDepartment($user)?->code === 'ACC';
     }
 
     public function canView(User $user, VendorInvoice $invoice): bool

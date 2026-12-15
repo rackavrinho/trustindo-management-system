@@ -4,6 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { RecordEmpty, StatusBadge } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
 import { TableRowAction } from '@/components/table-row-action';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
@@ -24,6 +25,7 @@ type Props = {
     vendorInvoices: Paginated<VendorInvoice>;
     filters: { search: string };
     canCreate: boolean;
+    positionAssignmentRequired: boolean;
 };
 function amount(value: string): string {
     const [integer, fraction] = value.split('.');
@@ -34,6 +36,7 @@ export default function VendorInvoicesIndex({
     vendorInvoices,
     filters,
     canCreate,
+    positionAssignmentRequired,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
@@ -51,6 +54,16 @@ export default function VendorInvoicesIndex({
                 title="Invoice Vendor"
                 description="Pencatatan draft invoice yang diterima dari Vendor. Draft ini belum diverifikasi, disetujui, atau dibayar."
             />
+            {positionAssignmentRequired && (
+                <Alert>
+                    <AlertDescription>
+                        Super Admin memerlukan jabatan aktif pada Department
+                        Accounting untuk membuat Invoice Vendor di modul ini.
+                        Hubungi Super Admin pengelola akun untuk memperbarui
+                        penempatan.
+                    </AlertDescription>
+                </Alert>
+            )}
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
                     <FilterSheet

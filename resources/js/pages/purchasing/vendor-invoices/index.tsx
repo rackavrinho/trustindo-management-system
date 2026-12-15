@@ -3,6 +3,7 @@ import { Eye, FileText, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { TableRowAction } from '@/components/table-row-action';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate, formatMoney } from '@/lib/sales-format';
@@ -22,6 +23,7 @@ type Props = {
     filters: { search: string };
     sharingPolicyAvailable: boolean;
     canCreate: boolean;
+    positionAssignmentRequired: boolean;
 };
 
 export default function PurchasingVendorInvoicesIndex({
@@ -29,6 +31,7 @@ export default function PurchasingVendorInvoicesIndex({
     filters,
     sharingPolicyAvailable,
     canCreate,
+    positionAssignmentRequired,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
@@ -47,6 +50,16 @@ export default function PurchasingVendorInvoicesIndex({
                 title="Invoice Vendor"
                 description="Tampilan read-only atas draft Invoice Vendor yang tersedia dalam scope Accounting."
             />
+            {positionAssignmentRequired && (
+                <Alert>
+                    <AlertDescription>
+                        Super Admin memerlukan jabatan aktif pada Department
+                        Purchasing untuk mencatat Invoice Vendor di modul ini.
+                        Hubungi Super Admin pengelola akun untuk memperbarui
+                        penempatan.
+                    </AlertDescription>
+                </Alert>
+            )}
             {canCreate && (
                 <div className="flex justify-end">
                     <Link

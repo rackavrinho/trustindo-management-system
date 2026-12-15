@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\VendorInvoices\StoreVendorInvoiceRequest;
 use App\Models\User;
 use App\Models\VendorInvoice;
+use App\Services\PurchaseRequestAuthorization;
 use App\Services\PurchasingVendorInvoiceAuthorization;
 use App\Services\SupplierAuthorization;
 use App\Services\VendorGoodsReceiptAuthorization;
@@ -18,7 +19,7 @@ use Inertia\Response;
 
 class PurchasingVendorInvoiceController extends Controller
 {
-    public function index(Request $request, PurchasingVendorInvoiceAuthorization $authorization): Response
+    public function index(Request $request, PurchasingVendorInvoiceAuthorization $authorization, PurchaseRequestAuthorization $departmentAuthorization): Response
     {
         Gate::authorize('viewAnyPurchasing', VendorInvoice::class);
 
@@ -44,6 +45,8 @@ class PurchasingVendorInvoiceController extends Controller
             'filters' => ['search' => $search],
             'sharingPolicyAvailable' => $hasAccountingDataScope,
             'canCreate' => $actor?->can('createPurchasingVendorInvoice') ?? false,
+            'positionAssignmentRequired' => $actor?->hasRole('super_admin')
+                && $departmentAuthorization->activeDepartment($actor)?->code !== 'PURCHASING',
         ]);
     }
 
