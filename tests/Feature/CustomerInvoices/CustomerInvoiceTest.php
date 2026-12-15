@@ -10,10 +10,13 @@ use App\Models\FleetUnit;
 use App\Models\OperationalReconciliation;
 use App\Models\OperationalSchedule;
 use App\Models\Permission;
+use App\Models\Quotation;
 use App\Models\Role;
+use App\Models\TradingCalculation;
 use App\Models\User;
 use App\Services\OperationalReconciliationAuthorization;
 use Database\Seeders\RbacSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -37,9 +40,9 @@ function invoiceCustomer(string $name): Customer
     return Customer::query()->create(['name' => $name]);
 }
 
-function invoicePo(Customer $customer, User $receiver, string $amount = '1234.56', string $currency = 'IDR'): CustomerPurchaseOrder
+function invoicePo(Customer $customer, User $receiver, string $amount = '1234.56', string $currency = 'IDR', bool $withDeliveryEvidence = true): CustomerPurchaseOrder
 {
-    return CustomerPurchaseOrder::query()->create([
+    $po = CustomerPurchaseOrder::query()->create([
         'customer_id' => $customer->id,
         'external_po_number' => 'EXT-'.Str::upper(Str::random(8)),
         'po_date' => '2026-10-20',
@@ -51,6 +54,31 @@ function invoicePo(Customer $customer, User $receiver, string $amount = '1234.56
         'customer_snapshot' => ['customer_id' => $customer->id, 'name' => $customer->name],
         'po_snapshot' => ['external_po_number' => 'source'],
     ]);
+
+    if ($withDeliveryEvidence) {
+        $calculation = TradingCalculation::query()->create([
+            'calculation_uuid' => (string) Str::uuid(), 'customer_id' => $customer->id, 'created_by' => $receiver->id,
+            'transaction_name' => 'Invoice Trading Source', 'status' => 'draft', 'currency' => $currency,
+            'input_snapshot' => [], 'items_snapshot' => ['items' => []], 'costs_snapshot' => ['additional_costs' => []],
+            'result_snapshot' => ['selling_price' => $amount], 'total_capital' => '1000.00', 'markup_percent' => '20.0000',
+            'markup_amount' => '200.00', 'selling_price' => $amount,
+        ]);
+        $quotation = Quotation::query()->create([
+            'quotation_uuid' => (string) Str::uuid(), 'customer_id' => $customer->id, 'trading_calculation_id' => $calculation->id,
+            'created_by' => $receiver->id, 'status' => 'released', 'currency' => $currency, 'title' => 'Invoice Trading Source',
+            'customer_snapshot' => ['name' => $customer->name], 'source_snapshot' => ['type' => 'trading'],
+            'price_snapshot' => ['currency' => $currency, 'total' => $amount], 'total_amount' => $amount,
+        ]);
+        $po->quotations()->attach($quotation->id, ['quotation_snapshot' => ['quotation_uuid' => $quotation->quotation_uuid]]);
+        DeliveryNote::query()->create([
+            'delivery_uuid' => (string) Str::uuid(), 'customer_purchase_order_id' => $po->id, 'customer_id' => $customer->id,
+            'delivery_date' => '2026-11-09', 'origin_address' => 'Origin', 'destination_address' => 'Destination',
+            'status' => 'recorded', 'created_by' => $receiver->id, 'customer_snapshot' => ['name' => $customer->name],
+            'po_snapshot' => ['external_po_number' => $po->external_po_number], 'delivery_snapshot' => ['status' => 'recorded'],
+        ]);
+    }
+
+    return $po;
 }
 
 it('preserves the operational reconciliation invoice reference for Sales scoped Admins', function (): void {
@@ -90,12 +118,21 @@ function invoiceOperationalReconciliation(Customer $customer, User $actor): Oper
     return $reconciliation;
 }
 
-it('creates independent draft snapshots from PO amount and records audit without billability claims', function () {
+it('creates a draft only when Trading has recorded delivery evidence and records audit without billability claims', function () {
     $actor = invoiceActor(['customer_invoices.view', 'customer_invoices.create', 'customer_pos.view']);
     $customer = invoiceCustomer('Snapshot customer');
-    $po = invoicePo($customer, $actor);
+    $po = invoicePo($customer, $actor, withDeliveryEvidence: false);
 
-    $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $po, ['total_amount' => '0.01']))
+    $this->actingAs($actor)->get(route('sales.customer-invoices.create'))
+        ->assertInertia(fn ($page) => $page->where('purchaseOrders', []));
+    $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $po))
+        ->assertSessionHasErrors('customer_purchase_order_id');
+    expect(CustomerInvoice::query()->count())->toBe(0);
+
+    // A separate PO with recorded evidence linked directly to it is eligible.
+    $poWithEvidence = invoicePo($customer, $actor);
+
+    $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $poWithEvidence, ['total_amount' => '0.01']))
         ->assertRedirect();
 
     $invoice = CustomerInvoice::query()->with('purchaseOrders')->firstOrFail();
@@ -170,22 +207,45 @@ it('enforces PO scope and granular invoice permissions', function () {
     $this->actingAs($accounting)->get(route('sales.customer-invoices.index'))->assertForbidden();
 });
 
-it('allows repeat drafts for one PO while preserving each historical snapshot', function () {
+it('rejects a second draft for one PO and keeps the first historical snapshot immutable', function () {
     $actor = invoiceActor(['customer_invoices.view', 'customer_invoices.create', 'customer_pos.view']);
     $customer = invoiceCustomer('Immutable billing customer');
     $po = invoicePo($customer, $actor);
 
+    DB::connection()->enableQueryLog();
     $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $po))->assertRedirect();
+    expect(collect(DB::connection()->getQueryLog())->pluck('query')
+        ->contains(fn (string $query): bool => str_contains(strtolower($query), 'customer_purchase_orders') && str_contains(strtolower($query), 'for update')))->toBeTrue();
+    DB::connection()->disableQueryLog();
+    $invoice = CustomerInvoice::query()->with('purchaseOrders')->firstOrFail();
     $customer->update(['name' => 'Changed live customer']);
     $po->update(['external_po_number' => 'CHANGED-PO', 'order_amount' => '9876.54']);
     $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $po))->assertRedirect();
+    $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $po))->assertSessionHasErrors('customer_purchase_order_id');
 
     $invoices = CustomerInvoice::query()->with('purchaseOrders')->orderBy('id')->get();
-    expect($invoices)->toHaveCount(2)
+    expect($invoices)->toHaveCount(1)
+        ->and($invoices[0]->id)->toBe($invoice->id)
         ->and($invoices[0]->total_amount)->toBe('1234.56')
         ->and($invoices[0]->customer_snapshot['name'])->toBe('Immutable billing customer')
-        ->and($invoices[0]->purchaseOrders->first()->pivot->purchase_order_snapshot['external_po_number'])->not->toBe('CHANGED-PO')
-        ->and($invoices[1]->total_amount)->toBe('9876.54');
+        ->and($invoices[0]->purchaseOrders->first()->pivot->purchase_order_snapshot['external_po_number'])->not->toBe('CHANGED-PO');
+});
+
+it('does not accept delivery evidence linked to another PO and excludes an already invoiced PO from choices', function (): void {
+    $actor = invoiceActor(['customer_invoices.view', 'customer_invoices.create', 'customer_pos.view']);
+    $customer = invoiceCustomer('Evidence link customer');
+    $targetPo = invoicePo($customer, $actor, withDeliveryEvidence: false);
+    $otherPo = invoicePo($customer, $actor);
+
+    $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $targetPo))
+        ->assertSessionHasErrors('customer_purchase_order_id');
+    $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $otherPo))->assertRedirect();
+    $this->actingAs($actor)->get(route('sales.customer-invoices.create'))
+        ->assertInertia(fn ($page) => $page->where('purchaseOrders', []));
+    $this->actingAs($actor)->post(route('sales.customer-invoices.store'), invoicePayload($customer, $otherPo))
+        ->assertSessionHasErrors('customer_purchase_order_id');
+
+    expect(CustomerInvoice::query()->count())->toBe(1);
 });
 
 it('requires explicit PO-for-invoicing permission for Accounting and explicit invoice permission for Super Admin', function () {
