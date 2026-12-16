@@ -60,8 +60,11 @@ function salesWorkflowQuotation(User $actor, Customer $customer, string $type, i
     }
 
     test()->actingAs($actor)->post(route('sales.quotations.store'), $payload)->assertRedirect();
+    $quotation = Quotation::query()->latest('id')->firstOrFail();
+    test()->actingAs($actor)->post(route('sales.quotations.release', $quotation))
+        ->assertRedirect()->assertSessionHasNoErrors();
 
-    return Quotation::query()->latest('id')->firstOrFail();
+    return $quotation->fresh();
 }
 
 function salesWorkflowPurchaseOrder(User $actor, Customer $customer, Quotation $quotation, string $number, string $amount): CustomerPurchaseOrder

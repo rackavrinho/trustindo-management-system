@@ -7,6 +7,7 @@ use App\Models\CustomerPurchaseOrder;
 use App\Models\Quotation;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -42,11 +43,34 @@ class CustomerPurchaseOrderService
                 if (! $this->quotationAuthorization->canReferenceInCustomerPurchaseOrder($actor, $quotation)) {
                     abort(403);
                 }
+                if ($quotation->status !== 'released') {
+                    throw ValidationException::withMessages([
+                        'quotation_ids' => 'Hanya Quotation berstatus released yang dapat direferensikan pada Customer PO.',
+                    ]);
+                }
                 if ((int) $quotation->customer_id !== (int) $customer->getKey()) {
                     throw ValidationException::withMessages([
                         'quotation_ids' => 'Customer pada quotation harus sama dengan Customer PO.',
                     ]);
                 }
+            }
+
+            $comparableQuotations = $quotations->filter(fn (Quotation $quotation): bool => $quotation->currency === $data['currency']);
+            $differentQuotations = $comparableQuotations->filter(fn (Quotation $quotation): bool => $this->toCents((string) $quotation->getRawOriginal('total_amount')) !== $this->toCents((string) $data['order_amount']));
+            $quotationAmountConfirmation = $this->quotationAmountConfirmationState($data, $comparableQuotations);
+            $amountDifferenceConfirmed = false;
+            if ($differentQuotations->isNotEmpty()) {
+                if (! isset($data['quotation_amount_confirmation'])) {
+                    throw ValidationException::withMessages([
+                        'quotation_amount_confirmation' => 'Nominal PO berbeda dengan Quotation. Tinjau nominal dan konfirmasikan perbedaannya sebelum menyimpan.',
+                    ]);
+                }
+                if ($data['quotation_amount_confirmation'] !== $quotationAmountConfirmation) {
+                    throw ValidationException::withMessages([
+                        'quotation_amount_confirmation' => 'Nominal PO atau data Quotation berubah. Tinjau kembali perbedaannya sebelum menyimpan.',
+                    ]);
+                }
+                $amountDifferenceConfirmed = true;
             }
 
             $receivedAt = now()->parse($data['received_at']);
@@ -61,6 +85,8 @@ class CustomerPurchaseOrderService
                     (string) $quotation->getKey() => $quotation->status,
                 ])->all(),
                 'quotation_sent_confirmed' => false,
+                'quotation_amount_difference_confirmed' => $amountDifferenceConfirmed,
+                'quotation_amount_confirmation' => $amountDifferenceConfirmed ? $quotationAmountConfirmation : null,
             ];
 
             $purchaseOrder = CustomerPurchaseOrder::create([
@@ -87,7 +113,10 @@ class CustomerPurchaseOrderService
                 $pivotRows = [];
                 foreach ($quotations as $quotation) {
                     $difference = $singleComparableQuotation
-                        ? $this->formatCents($this->toCents((string) $purchaseOrder->order_amount) - $this->toCents((string) $quotation->total_amount))
+                        ? $this->formatCents($this->subtractCents(
+                            $this->toCents((string) $purchaseOrder->order_amount),
+                            $this->toCents((string) $quotation->getRawOriginal('total_amount')),
+                        ))
                         : null;
                     $pivotRows[$quotation->getKey()] = [
                         'quotation_snapshot' => [
@@ -98,6 +127,8 @@ class CustomerPurchaseOrderService
                             'total_amount' => $quotation->total_amount,
                             'currency_matches' => $quotation->currency === $purchaseOrder->currency,
                             'sent_status_confirmed' => false,
+                            'amount_difference_confirmed' => $amountDifferenceConfirmed
+                                && $differentQuotations->contains('id', $quotation->getKey()),
                         ],
                         'amount_difference' => $difference,
                         'created_at' => now(),
@@ -114,20 +145,79 @@ class CustomerPurchaseOrderService
         });
     }
 
-    private function toCents(string $amount): int
+    /** @param array<string, mixed> $data
+     * @param  Collection<int, Quotation>  $quotations
+     * @return array{order_amount: string, currency: string, quotations: list<array{id: int, currency: string, total_amount: string}>}
+     */
+    private function quotationAmountConfirmationState(array $data, $quotations): array
     {
-        if (! preg_match('/^(\d{1,16})(?:\.(\d{1,2}))?$/', $amount, $matches)) {
+        return [
+            'order_amount' => (string) $data['order_amount'],
+            'currency' => (string) $data['currency'],
+            'quotations' => array_values($quotations->sortBy(fn (Quotation $quotation): int => (int) $quotation->getKey())
+                ->map(fn (Quotation $quotation): array => [
+                    'id' => (int) $quotation->getKey(),
+                    'currency' => (string) $quotation->currency,
+                    'total_amount' => (string) $quotation->getRawOriginal('total_amount'),
+                ])->values()->all()),
+        ];
+    }
+
+    private function toCents(string $amount): string
+    {
+        if (! preg_match('/^(\d{1,18})(?:\.(\d{1,2}))?$/', $amount, $matches)) {
             throw new \InvalidArgumentException('Amount exceeds the supported exact comparison range.');
         }
 
-        return ((int) $matches[1] * 100) + (int) str_pad($matches[2] ?? '', 2, '0');
+        $cents = ltrim($matches[1].str_pad($matches[2] ?? '', 2, '0'), '0');
+
+        return $cents === '' ? '0' : $cents;
     }
 
-    private function formatCents(int $cents): string
+    private function subtractCents(string $left, string $right): string
     {
-        $absolute = abs($cents);
-        $amount = intdiv($absolute, 100).'.'.str_pad((string) ($absolute % 100), 2, '0', STR_PAD_LEFT);
+        $comparison = $this->compareCents($left, $right);
+        if ($comparison === 0) {
+            return '0';
+        }
 
-        return $cents < 0 ? '-'.$amount : $amount;
+        $negative = $comparison < 0;
+        $larger = $negative ? $right : $left;
+        $smaller = $negative ? $left : $right;
+        $larger = strrev($larger);
+        $smaller = strrev($smaller);
+        $result = '';
+        $borrow = 0;
+
+        for ($index = 0, $length = strlen($larger); $index < $length; $index++) {
+            $digit = ((int) $larger[$index]) - $borrow - (isset($smaller[$index]) ? (int) $smaller[$index] : 0);
+            $borrow = $digit < 0 ? 1 : 0;
+            $result .= (string) ($digit < 0 ? $digit + 10 : $digit);
+        }
+
+        $result = ltrim(strrev($result), '0') ?: '0';
+
+        return $negative ? '-'.$result : $result;
+    }
+
+    private function compareCents(string $left, string $right): int
+    {
+        $left = ltrim($left, '0') ?: '0';
+        $right = ltrim($right, '0') ?: '0';
+        if (strlen($left) !== strlen($right)) {
+            return strlen($left) <=> strlen($right);
+        }
+
+        return strcmp($left, $right) <=> 0;
+    }
+
+    private function formatCents(string $cents): string
+    {
+        $negative = str_starts_with($cents, '-');
+        $absolute = $negative ? substr($cents, 1) : $cents;
+        $padded = str_pad($absolute, 3, '0', STR_PAD_LEFT);
+        $amount = substr($padded, 0, -2).'.'.substr($padded, -2);
+
+        return $negative ? '-'.$amount : $amount;
     }
 }
