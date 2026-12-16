@@ -37,8 +37,12 @@ class PaymentRequestService
                 ]);
             }
             $invoiceIds = array_values(array_unique(array_map('intval', $data['vendor_invoice_ids'] ?? [])));
-            $invoices = $this->invoiceAuthorization->paymentRequestSelectableQuery($actor)
-                ->whereIn('id', $invoiceIds)->lockForUpdate()->get();
+            sort($invoiceIds, SORT_NUMERIC);
+            $invoices = $this->invoiceAuthorization->paymentRequestReferenceQuery($actor)
+                ->whereIn('id', $invoiceIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
             if (count($invoiceIds) !== $invoices->count()) {
                 throw ValidationException::withMessages([
                     'vendor_invoice_ids' => 'Invoice Vendor tidak tersedia atau tidak dapat direferensikan.',
@@ -51,10 +55,49 @@ class PaymentRequestService
                     ]);
                 }
             }
+            if ($invoices->contains(fn ($invoice): bool => $invoice->paymentRequests()->exists())) {
+                throw ValidationException::withMessages([
+                    'vendor_invoice_ids' => 'Invoice Vendor yang sudah digunakan dalam Payment Request tidak dapat digunakan kembali.',
+                ]);
+            }
+
             $amount = DB::selectOne(
                 'select cast(? as numeric(20, 2)) as amount',
                 [(string) $data['amount']],
             );
+            if ($invoices->isNotEmpty()) {
+                $vendorNames = $invoices->pluck('vendor_name_normalized')->unique();
+                $supplierIds = $invoices->pluck('supplier_id')->filter()->unique();
+                if ($vendorNames->count() !== 1 || $supplierIds->count() > 1) {
+                    throw ValidationException::withMessages([
+                        'vendor_invoice_ids' => 'Seluruh Invoice Vendor harus berasal dari vendor yang sama.',
+                    ]);
+                }
+
+                if ($invoices->contains(fn ($invoice): bool => $invoice->currency !== $data['currency'])) {
+                    throw ValidationException::withMessages([
+                        'currency' => 'Mata uang Payment Request harus sama dengan mata uang seluruh Invoice Vendor yang dipilih.',
+                    ]);
+                }
+
+                $invoiceVendorName = (string) $invoices->first()->vendor_name_normalized;
+                if ($this->normalizeVendorName((string) $data['recipient']) !== $invoiceVendorName) {
+                    throw ValidationException::withMessages([
+                        'recipient' => 'Penerima harus sesuai dengan nama vendor pada Invoice Vendor yang dipilih.',
+                    ]);
+                }
+
+                $invoiceTotal = DB::table('vendor_invoices')
+                    ->whereIn('id', $invoiceIds)
+                    ->selectRaw('COALESCE(SUM(amount), 0)::text AS total_amount')
+                    ->value('total_amount');
+                if ((string) ($amount->amount ?? '0.00') !== (string) $invoiceTotal) {
+                    throw ValidationException::withMessages([
+                        'amount' => 'Nominal Payment Request harus sama dengan total nominal Invoice Vendor yang dipilih ('.$invoiceTotal.').',
+                    ]);
+                }
+            }
+
             $paymentRequest = PaymentRequest::query()->create([
                 'request_uuid' => (string) Str::uuid(),
                 'requester_id' => $actor->getKey(),
@@ -83,5 +126,10 @@ class PaymentRequestService
 
             return $paymentRequest->load(['requester:id,name', 'department:id,name,code']);
         });
+    }
+
+    private function normalizeVendorName(string $vendorName): string
+    {
+        return mb_strtoupper(trim((string) preg_replace('/\s+/u', ' ', $vendorName)), 'UTF-8');
     }
 }
