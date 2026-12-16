@@ -290,6 +290,7 @@ class AuditLogService
     private const USER_AUDIT_FIELDS = [
         'name',
         'email',
+        'department_id',
         'position_id',
         'position_title',
         'role_ids',

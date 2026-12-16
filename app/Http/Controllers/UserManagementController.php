@@ -290,9 +290,13 @@ class UserManagementController extends Controller
             $user = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
             $oldRoleIds = $user->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
             $oldRoleSlugs = $user->roles()->orderBy('slug')->pluck('slug')->all();
+            $oldDepartmentId = $user->position_id === null
+                ? null
+                : Position::query()->whereKey($user->position_id)->value('department_id');
             $oldValues = [
                 'name' => $user->name,
                 'email' => $user->email,
+                'department_id' => $oldDepartmentId === null ? null : (int) $oldDepartmentId,
                 'position_id' => $user->position_id === null ? null : (int) $user->position_id,
                 'position_title' => $this->positionTitle($user),
                 'role_ids' => $oldRoleIds,
@@ -322,6 +326,32 @@ class UserManagementController extends Controller
             $effectiveRole = is_string($data['role_slug'] ?? null) && $data['role_slug'] !== ''
                 ? $data['role_slug']
                 : ($oldRoleSlugs[0] ?? null);
+
+            $newDepartmentId = $position?->department_id === null ? null : (int) $position->department_id;
+            $departmentChanged = ($oldDepartmentId === null ? null : (int) $oldDepartmentId) !== $newDepartmentId;
+            if ($departmentChanged && ! in_array($data['department_transfer_reviewed'] ?? false, [true, 1, '1'], true)) {
+                throw ValidationException::withMessages([
+                    'department_transfer_reviewed' => 'Tinjau dan konfirmasi ringkasan perubahan Department dan akses modul sebelum menyimpan.',
+                ]);
+            }
+
+            if ($departmentChanged && in_array($effectiveRole, ['admin', 'user'], true)) {
+                $departmentCode = $newDepartmentId === null
+                    ? null
+                    : Department::query()->whereKey($newDepartmentId)->where('is_active', true)->value('code');
+                $departmentModules = config('rbac.department_modules', []);
+                $targetModule = is_string($departmentCode) && is_array($departmentModules)
+                    ? ($departmentModules[$departmentCode] ?? null)
+                    : null;
+                $selectedModules = is_array($data['module_access'] ?? null) ? $data['module_access'] : [];
+                $moduleOmissionConfirmed = in_array($data['department_module_omission_confirmed'] ?? false, [true, 1, '1'], true);
+
+                if ((! is_string($targetModule) || ! in_array($targetModule, $selectedModules, true)) && ! $moduleOmissionConfirmed) {
+                    throw ValidationException::withMessages([
+                        'department_module_omission_confirmed' => 'Konfirmasi secara eksplisit jika modul Department baru tidak akan diberikan kepada pengguna.',
+                    ]);
+                }
+            }
 
             $moduleAccessChanged = array_key_exists('module_access', $data)
                 && (! $user->module_access_configured || $user->moduleAccessModules() !== $data['module_access']);
@@ -356,6 +386,7 @@ class UserManagementController extends Controller
             $newValues = [
                 'name' => $user->name,
                 'email' => $user->email,
+                'department_id' => $position?->department_id === null ? null : (int) $position->department_id,
                 'position_id' => $user->position_id === null ? null : (int) $user->position_id,
                 'position_title' => $this->positionTitle($user),
                 'role_ids' => $user->roles()

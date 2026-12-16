@@ -92,6 +92,169 @@ it('preserves legacy role and existing module scope when profile fields change',
         ->and($this->employee->fresh()->session_version)->toBe(3);
 });
 
+it('requires an explicit access review when transferring a user to another department', function (): void {
+    $purchasing = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
+    $userRole = Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $userRole->permissions()->sync(collect(['customers.view', 'vendor_quotations.view'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug], ['name' => $slug, 'module' => 'test'],
+    )->getKey()));
+    $this->employee->roles()->sync([$userRole->id]);
+    $this->employee->configureModuleAccess(['sales', 'dashboard', 'accounting']);
+
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [
+        ...$this->payload,
+        'department_id' => $purchasing->id,
+        'position' => 'Procurement Specialist',
+        'role_slug' => 'user',
+        'module_access' => ['purchasing', 'dashboard', 'accounting'],
+    ])->assertSessionHasErrors('department_transfer_reviewed');
+
+    expect($this->employee->fresh()->position_id)->toBe($this->position->id)
+        ->and($this->employee->fresh()->moduleAccessModules())->toEqualCanonicalizing(['sales', 'dashboard', 'accounting'])
+        ->and(AuditLog::query()->where('action', 'user.updated')->exists())->toBeFalse();
+});
+
+it('transfers a user with reviewed module access, a matching position, and an auditable department change', function (): void {
+    $purchasing = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
+    $userRole = Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $userRole->permissions()->sync(collect(['customers.view', 'vendor_quotations.view'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug], ['name' => $slug, 'module' => 'test'],
+    )->getKey()));
+    $this->employee->roles()->sync([$userRole->id]);
+    $this->employee->configureModuleAccess(['sales', 'dashboard', 'accounting']);
+
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [
+        ...$this->payload,
+        'department_id' => $purchasing->id,
+        'position' => 'Procurement Specialist',
+        'role_slug' => 'user',
+        'module_access' => ['purchasing', 'dashboard', 'accounting'],
+        'department_transfer_reviewed' => true,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $employee = $this->employee->fresh();
+    expect($employee->position_id)->not->toBe($this->position->id)
+        ->and($employee->position?->department_id)->toBe($purchasing->id)
+        ->and($employee->moduleAccessModules())->toEqualCanonicalizing(['purchasing', 'dashboard', 'accounting'])
+        ->and($employee->hasPermission('customers.view'))->toBeFalse()
+        ->and($employee->hasPermission('vendor_quotations.view'))->toBeTrue()
+        ->and($employee->hasPermission('vendor_quotations.create'))->toBeFalse()
+        ->and($employee->session_version)->toBe(3)
+        ->and(AuditLog::query()->where('action', 'user.updated')->sole()->old_values)->toHaveKey('department_id', $this->department->id)
+        ->and(AuditLog::query()->where('action', 'user.updated')->sole()->new_values)->toHaveKey('department_id', $purchasing->id);
+});
+
+it('transfers a user from Purchasing back to Sales and applies the approved access on the next request', function (): void {
+    $purchasing = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
+    $purchasingPosition = Position::query()->create([
+        'department_id' => $purchasing->id,
+        'code' => 'PURCHASING-STAFF',
+        'name' => 'Purchasing Staff',
+        'is_active' => true,
+    ]);
+    $userRole = Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $userRole->permissions()->sync(collect(['customers.view', 'vendor_quotations.view'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug], ['name' => $slug, 'module' => 'test'],
+    )->getKey()));
+    $this->employee->roles()->sync([$userRole->id]);
+    $this->employee->forceFill(['position_id' => $purchasingPosition->id])->save();
+    $this->employee->configureModuleAccess(['purchasing', 'dashboard', 'accounting']);
+
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [
+        ...$this->payload,
+        'role_slug' => 'user',
+        'module_access' => ['sales', 'dashboard', 'accounting'],
+        'department_transfer_reviewed' => true,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $transferred = $this->employee->fresh();
+    expect($transferred->position?->department_id)->toBe($this->department->id)
+        ->and($transferred->moduleAccessModules())->toEqualCanonicalizing(['sales', 'dashboard', 'accounting'])
+        ->and($transferred->hasPermission('customers.view'))->toBeTrue()
+        ->and($transferred->hasPermission('vendor_quotations.view'))->toBeFalse()
+        ->and($transferred->session_version)->toBe(3);
+});
+
+it('updates an Admin department transfer only with matching module access and department scope', function (): void {
+    $purchasing = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
+    $adminRole = $this->businessRole;
+    $adminRole->permissions()->sync(collect(['customers.view', 'vendor_quotations.view'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug], ['name' => $slug, 'module' => 'test'],
+    )->getKey()));
+    $this->employee->roles()->sync([$adminRole->id]);
+    $this->employee->configureModuleAccess(['sales', 'dashboard', 'purchasing']);
+    $this->employee->departmentAccessScopes()->sync([$this->department->id]);
+
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [
+        ...$this->payload,
+        'department_id' => $purchasing->id,
+        'position' => 'Purchasing Manager',
+        'role_slug' => 'admin',
+        'module_access' => ['purchasing', 'dashboard'],
+        'department_access' => [$purchasing->id],
+        'department_transfer_reviewed' => true,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($this->employee->fresh()->position?->department_id)->toBe($purchasing->id)
+        ->and($this->employee->fresh()->moduleAccessModules())->toEqualCanonicalizing(['purchasing', 'dashboard'])
+        ->and($this->employee->fresh()->departmentAccessScopes()->pluck('departments.id')->map(fn ($id) => (int) $id)->all())->toBe([$purchasing->id])
+        ->and($this->employee->fresh()->hasPermission('customers.view'))->toBeFalse()
+        ->and($this->employee->fresh()->hasPermission('vendor_quotations.view'))->toBeTrue();
+});
+
+it('requires an explicit confirmation when the new department module is intentionally omitted', function (): void {
+    $purchasing = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
+    $userRole = Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $this->employee->roles()->sync([$userRole->id]);
+    $this->employee->configureModuleAccess(['sales', 'dashboard']);
+    $payload = [
+        ...$this->payload,
+        'department_id' => $purchasing->id,
+        'position' => 'Procurement Specialist',
+        'role_slug' => 'user',
+        'module_access' => ['dashboard'],
+        'department_transfer_reviewed' => true,
+    ];
+
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), $payload)
+        ->assertSessionHasErrors('department_module_omission_confirmed');
+
+    $this->put(route('settings.users.update', $this->employee), [
+        ...$payload,
+        'department_module_omission_confirmed' => true,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($this->employee->fresh()->moduleAccessModules())->toBe(['dashboard'])
+        ->and($this->employee->fresh()->hasPermission('vendor_quotations.view'))->toBeFalse();
+});
+
+it('restores the existing module access when the department remains unchanged', function (): void {
+    $this->employee->configureModuleAccess(['sales', 'dashboard', 'accounting']);
+
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [
+        ...$this->payload,
+        'module_access' => ['sales', 'dashboard', 'accounting'],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($this->employee->fresh()->moduleAccessModules())->toEqualCanonicalizing(['sales', 'dashboard', 'accounting']);
+});
+
+it('does not configure module access as a side effect of an unchanged department profile update', function (): void {
+    $userRole = Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    $this->employee->roles()->sync([$userRole->id]);
+    $this->employee->forceFill(['module_access_configured' => false])->save();
+
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [
+        ...$this->payload,
+        'role_slug' => 'user',
+        'name' => 'Budi Updated',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($this->employee->fresh()->module_access_configured)->toBeFalse()
+        ->and($this->employee->fresh()->moduleAccessModules())->toBe([])
+        ->and($this->employee->fresh()->hasPermission('customers.view'))->toBeFalse();
+});
+
 it('denies regular users and prevents changes to Super Admin accounts', function (): void {
     $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
     $user->roles()->attach($this->businessRole);
