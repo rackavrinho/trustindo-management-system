@@ -81,6 +81,16 @@ class TruckingCalculationService
 
             $markupAmountCents = $this->multiplyScaled($totalCapitalCents, $markupPercent, 6, 'costs');
             $sellingPriceCents = $this->addScaled($totalCapitalCents, $markupAmountCents, 'costs');
+            if ($totalCapitalCents <= 0) {
+                throw ValidationException::withMessages([
+                    'costs' => 'Total modal harus lebih besar dari nol.',
+                ]);
+            }
+            if ($sellingPriceCents <= 0) {
+                throw ValidationException::withMessages([
+                    'costs' => 'Harga jual setelah pembulatan harus lebih besar dari nol.',
+                ]);
+            }
             $inputSnapshot = $input;
             $inputSnapshot['toll_cost'] = $input['toll_cost'] ?? '0.00';
             $inputSnapshot['currency'] = $input['currency'] ?? 'IDR';

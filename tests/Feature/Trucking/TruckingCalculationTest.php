@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\AuditLog;
+use App\Models\Customer;
 use App\Models\Department;
 use App\Models\Permission;
 use App\Models\Position;
@@ -10,6 +11,7 @@ use App\Models\User;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->seed(RbacSeeder::class);
@@ -30,7 +32,7 @@ function truckingInput(array $overrides = [], ?User $actor = null): array
         'pickup' => ['name' => 'Gudang Jakarta', 'address' => 'Jakarta'],
         'destinations' => [['name' => 'Toko Bandung', 'address' => 'Bandung', 'distance_km' => '150.5']],
         'toll_cost' => '25000.00',
-        'operational_parameters' => ['fuel_efficiency_km_l' => '5.5'],
+        'operational_parameters' => ['fuel_efficiency_km_per_liter' => '5.5'],
         'costs' => [
             ['code' => 'fuel', 'label' => 'BBM', 'amount' => '100000.00'],
             ['code' => 'driver', 'label' => 'Sopir', 'amount' => '50000.00'],
@@ -177,7 +179,7 @@ it('rejects monetary overflow with field validation instead of corrupting intege
     expect(TruckingCalculation::query()->count())->toBe(0);
 });
 
-it('handles zero and half-cent rounding exactly and rejects negative cost input', function () {
+it('preserves positive decimal rounding, allows zero optional costs, and rejects zero or negative results', function () {
     $actor = truckingAdmin();
     $payload = truckingInput([], $actor);
     $payload['toll_cost'] = '0.00';
@@ -192,14 +194,96 @@ it('handles zero and half-cent rounding exactly and rejects negative cost input'
     $zeroPayload = truckingInput([], $actor);
     $zeroPayload['toll_cost'] = '0.00';
     $zeroPayload['costs'] = [['code' => 'fuel', 'label' => 'BBM', 'amount' => '0.00']];
-    $this->actingAs($actor)->post(route('sales.trucking.store'), $zeroPayload)->assertRedirect();
+    $this->actingAs($actor)->from('/sales/trucking')->post(route('sales.trucking.store'), $zeroPayload)
+        ->assertSessionHasErrors('costs');
+    expect(TruckingCalculation::query()->count())->toBe(1);
+
+    $smallRoundedToZero = truckingInput([], $actor);
+    $smallRoundedToZero['toll_cost'] = '0.00';
+    $smallRoundedToZero['costs'] = [['code' => 'fuel', 'label' => 'BBM', 'amount' => '0.01', 'quantity' => '0.01']];
+    $this->actingAs($actor)->from('/sales/trucking')->post(route('sales.trucking.store'), $smallRoundedToZero)
+        ->assertSessionHasErrors('costs');
+
+    $optionalZeroCost = truckingInput([], $actor);
+    $optionalZeroCost['toll_cost'] = '0.00';
+    $optionalZeroCost['costs'][] = ['code' => 'other', 'label' => 'Biaya opsional', 'amount' => '0.00', 'quantity' => '1'];
+    $this->actingAs($actor)->post(route('sales.trucking.store'), $optionalZeroCost)->assertRedirect();
     expect(TruckingCalculation::query()->count())->toBe(2)
-        ->and(TruckingCalculation::query()->latest('id')->firstOrFail()->selling_price)->toBe('0.00');
+        ->and(TruckingCalculation::query()->latest('id')->firstOrFail()->total_capital)->toBe('150000.00');
 
     $negativePayload = truckingInput([], $actor);
     $negativePayload['costs'] = [['code' => 'fuel', 'label' => 'BBM', 'amount' => '-0.01']];
     $this->actingAs($actor)->from('/sales/trucking')->post(route('sales.trucking.store'), $negativePayload)
         ->assertSessionHasErrors('costs.0.amount');
+});
+
+it('rejects zero required values while accepting valid positive decimal distances and quantities', function () {
+    $actor = truckingAdmin();
+    $allZero = truckingInput([], $actor);
+    $allZero['destinations'][0]['distance_km'] = '0';
+    $allZero['distance_km'] = '0';
+    $allZero['toll_cost'] = '0.00';
+    $allZero['operational_parameters'] = [
+        'fuel_price_per_liter' => '0',
+        'fuel_efficiency_km_per_liter' => '0',
+        'working_hours' => '0',
+    ];
+    $allZero['costs'] = [['code' => 'fuel', 'label' => 'BBM', 'amount' => '0.00', 'quantity' => '0']];
+    $this->actingAs($actor)->from('/sales/trucking')->post(route('sales.trucking.store'), $allZero)
+        ->assertSessionHasErrors([
+            'destinations.0.distance_km', 'distance_km', 'operational_parameters.fuel_price_per_liter',
+            'operational_parameters.fuel_efficiency_km_per_liter', 'operational_parameters.working_hours', 'costs.0.quantity',
+        ]);
+
+    $zeroQuantity = truckingInput([], $actor);
+    $zeroQuantity['costs'][0]['quantity'] = '0';
+    $this->actingAs($actor)->from('/sales/trucking')->post(route('sales.trucking.store'), $zeroQuantity)
+        ->assertSessionHasErrors('costs.0.quantity');
+
+    $smallPositive = truckingInput([], $actor);
+    $smallPositive['destinations'][0]['distance_km'] = '0.001';
+    $smallPositive['toll_cost'] = '0.00';
+    $smallPositive['costs'] = [['code' => 'fuel', 'label' => 'BBM', 'amount' => '0.01', 'quantity' => '0.5']];
+    $this->actingAs($actor)->post(route('sales.trucking.store'), $smallPositive)->assertRedirect();
+    expect(TruckingCalculation::query()->count())->toBe(1)
+        ->and(TruckingCalculation::query()->firstOrFail()->total_capital)->toBe('0.01');
+});
+
+it('keeps zero markup valid when modal and rounded selling price remain positive', function () {
+    config(['trucking.markup_percent' => '0.0000']);
+    $actor = truckingAdmin();
+    $payload = truckingInput(['toll_cost' => '0.00'], $actor);
+    $payload['costs'] = [['code' => 'fuel', 'label' => 'BBM', 'amount' => '10.00', 'quantity' => '1']];
+    $this->actingAs($actor)->post(route('sales.trucking.store'), $payload)->assertRedirect();
+
+    $calculation = TruckingCalculation::query()->firstOrFail();
+    expect($calculation->total_capital)->toBe('10.00')
+        ->and($calculation->markup_percent)->toBe('0.0000')
+        ->and($calculation->selling_price)->toBe('10.00');
+});
+
+it('hides Draft Quotation action on a historical Trucking calculation with zero calculated values', function () {
+    $actor = truckingAdmin();
+    $customer = Customer::query()->create(['name' => 'Historical Zero Trucking Customer']);
+    $calculation = TruckingCalculation::query()->create([
+        'calculation_uuid' => (string) Str::uuid(),
+        'customer_id' => $customer->id,
+        'created_by' => $actor->id,
+        'status' => 'calculated',
+        'currency' => 'IDR',
+        'vehicle_unit' => 'CDD',
+        'input_snapshot' => [],
+        'cost_breakdown_snapshot' => ['items' => []],
+        'result_snapshot' => ['total_capital' => '0.00', 'selling_price' => '0.00'],
+        'total_capital' => '0.00',
+        'markup_percent' => '50.0000',
+        'markup_amount' => '0.00',
+        'selling_price' => '0.00',
+    ]);
+
+    $this->actingAs($actor)->get(route('sales.trucking.show', $calculation))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('canCreateQuotation', false));
 });
 
 it('rejects JSON numeric cost quantities so money calculations receive decimal strings only', function () {

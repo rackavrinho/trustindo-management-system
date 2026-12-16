@@ -74,10 +74,12 @@ class QuotationController extends Controller
         $actor = $request->user();
 
         return Inertia::render('sales/quotations/create', [
-            'truckingSources' => $actor instanceof User ? $trucking->visibleQuery($actor)->whereNotNull('customer_id')->with('customer:id,name')->latest('id')->get()->map(fn (TruckingCalculation $item) => [
-                'id' => $item->id, 'calculation_uuid' => $item->calculation_uuid, 'customer_id' => $item->customer_id,
-                'customer' => $item->customer?->name, 'currency' => $item->currency, 'total_amount' => $item->selling_price,
-            ]) : [],
+            'truckingSources' => $actor instanceof User ? $trucking->visibleQuery($actor)->whereNotNull('customer_id')->with('customer:id,name')->latest('id')->get()
+                ->filter(fn (TruckingCalculation $item) => $item->hasPositiveCalculatedValues())
+                ->map(fn (TruckingCalculation $item) => [
+                    'id' => $item->id, 'calculation_uuid' => $item->calculation_uuid, 'customer_id' => $item->customer_id,
+                    'customer' => $item->customer?->name, 'currency' => $item->currency, 'total_amount' => $item->selling_price,
+                ])->values() : [],
             'tradingSources' => $actor instanceof User ? $trading->visibleQuery($actor)->whereNotNull('customer_id')->with('customer:id,name')->latest('id')->get()->map(fn (TradingCalculation $item) => [
                 'id' => $item->id, 'calculation_uuid' => $item->calculation_uuid, 'transaction_name' => $item->transaction_name,
                 'customer_id' => $item->customer_id, 'customer' => $item->customer?->name, 'currency' => $item->currency, 'total_amount' => $item->selling_price,

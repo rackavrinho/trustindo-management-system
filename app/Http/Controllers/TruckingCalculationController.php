@@ -104,7 +104,8 @@ class TruckingCalculationController extends Controller
         return Inertia::render('sales/trucking/show', [
             'calculation' => $this->details($truckingCalculation->load(['customer:id,name', 'creator:id,name'])),
             'history' => $history,
-            'canCreateQuotation' => request()->user()?->can('create', Quotation::class) ?? false,
+            'canCreateQuotation' => (request()->user()?->can('create', Quotation::class) ?? false)
+                && $truckingCalculation->hasPositiveCalculatedValues(),
         ]);
     }
 

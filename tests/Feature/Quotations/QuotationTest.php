@@ -79,7 +79,7 @@ function quotationTradingSource(Customer $customer, User $creator): TradingCalcu
     return TradingCalculation::query()->create($attributes);
 }
 
-function quotationTruckingSource(Customer $customer, User $creator): TruckingCalculation
+function quotationTruckingSource(Customer $customer, User $creator, array $overrides = []): TruckingCalculation
 {
     $attributes = [
         'calculation_uuid' => (string) Str::uuid(),
@@ -100,7 +100,7 @@ function quotationTruckingSource(Customer $customer, User $creator): TruckingCal
         $attributes['department_id'] = $creator->position?->department_id;
     }
 
-    return TruckingCalculation::query()->create($attributes);
+    return TruckingCalculation::query()->create(array_replace($attributes, $overrides));
 }
 
 function quotationPermissions(): array
@@ -560,6 +560,29 @@ function truckingSourcePermissions(): array
 {
     return ['trucking_calculations.view', 'trucking_calculations.create'];
 }
+
+it('hides invalid historical Trucking calculations and rejects direct Quotation requests for them', function () {
+    $permissions = array_merge(quotationPermissions(), truckingSourcePermissions());
+    $actor = quotationUserWithRole('super_admin', $permissions);
+    $customer = quotationCustomer('Invalid Trucking Source Customer');
+    $source = quotationTruckingSource($customer, $actor, [
+        'total_capital' => '0.00',
+        'selling_price' => '0.00',
+        'result_snapshot' => ['selling_price' => '0.00'],
+    ]);
+
+    $this->actingAs($actor)->get(route('sales.quotations.create'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('truckingSources', []));
+    $this->actingAs($actor)->post(route('sales.quotations.store'), [
+        'source_type' => 'trucking', 'source_id' => $source->id, 'customer_id' => $customer->id,
+        ...(config('business_data_lifecycle.quotation_department_ownership_enabled')
+            ? ['department_id' => quotationDepartment('SALES')->id]
+            : []),
+    ])->assertSessionHasErrors('source_id');
+
+    expect(Quotation::query()->count())->toBe(0);
+});
 
 it('creates a draft from an accessible trading snapshot without recalculating its price', function () {
     $permissions = array_merge(quotationPermissions(), tradingSourcePermissions());
