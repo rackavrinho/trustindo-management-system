@@ -14,7 +14,9 @@ use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -107,7 +109,17 @@ function documentPrintInvoice(CustomerPurchaseOrder $po, User $creator, array $o
 }
 
 it('renders an authorized Trading delivery note from snapshots and does not mutate it', function () {
+    Storage::fake('public');
     $user = documentPrintSalesUser(['delivery_notes.view', 'customer_pos.view']);
+    $documentLogo = UploadedFile::fake()->image('delivery-document-logo.png', 240, 80);
+    $documentLogoPath = 'company/document-logos/delivery-logo.png';
+    Storage::disk('public')->put($documentLogoPath, file_get_contents($documentLogo->getPathname()));
+    DB::table('company_profiles')->where('id', 1)->update([
+        'name' => 'PT Surat Jalan Terbaru',
+        'address' => 'Alamat pada Surat Jalan',
+        'document_logo_path' => $documentLogoPath,
+        'version' => 3,
+    ]);
     $po = documentPrintTradingPo($user, '<img src=x onerror=alert(1)>');
     $note = DeliveryNote::query()->create([
         'delivery_uuid' => (string) Str::uuid(), 'customer_purchase_order_id' => $po->id, 'customer_id' => $po->customer_id,
@@ -133,6 +145,9 @@ it('renders an authorized Trading delivery note from snapshots and does not muta
         ->assertInertia(fn ($page) => $page->component('documents/sales-delivery-note-print')
             ->missing('auth.user.email')
             ->missing('auth.canViewCustomerPos')
+            ->where('company.name', 'PT Surat Jalan Terbaru')
+            ->where('company.address', 'Alamat pada Surat Jalan')
+            ->where('company.logoUrl', Storage::disk('public')->url($documentLogoPath).'?v=3')
             ->where('document.customer', 'Snapshot delivery customer')
             ->where('document.poNumber', 'SNAPSHOT-DELIVERY-PO')
             ->where('document.destination', 'Snapshot destination')
@@ -195,10 +210,103 @@ it('prints draft Trading invoices using stored snapshots without issuing or muta
         ->assertInertia(fn ($page) => $page->component('documents/sales-customer-invoice-print')
             ->where('document.customer', 'Snapshot Customer')
             ->where('document.purchaseOrders.0.number', 'SNAPSHOT-PRINT-PO')
-            ->where('document.totalAmount', '1234.56'));
+            ->where('document.totalAmount', '1234.56')
+            ->where('company.logoUrl', asset('brand/trustindo-logo-v2.jpeg'))
+            ->where('template.heading', 'Draft Invoice')
+            ->where('template.introduction', null)
+            ->where('template.footer', null));
     $this->actingAs($user)->get(route('sales.customer-invoices.print-preview', $invoice))->assertOk();
 
+    expect($user->hasPermission('settings.view'))->toBeFalse();
+
     expect([$invoice->fresh()->status, $invoice->fresh()->total_amount, $invoice->fresh()->invoice_snapshot, DB::table('customer_invoices')->count(), DB::table('audit_logs')->count()])->toBe($before);
+});
+
+it('uses the active invoice template version and latest document logo without requiring Settings access', function () {
+    Storage::fake('public');
+    $user = documentPrintSalesUser(['customer_invoices.view', 'customer_pos.view']);
+    $po = documentPrintTradingPo($user);
+    $invoice = documentPrintInvoice($po, $user);
+    $template = DB::table('document_templates')->where('type', 'INVOICE')->first();
+    $logoPath = 'company/document-logos/configured-logo.png';
+    $logoUpload = UploadedFile::fake()->image('configured-logo.png', 240, 80);
+    Storage::disk('public')->put($logoPath, file_get_contents($logoUpload->getPathname()));
+    DB::table('company_profiles')->where('id', 1)->update([
+        'name' => 'PT Identitas Terbaru',
+        'address' => 'Alamat terbaru untuk invoice',
+        'document_logo_path' => $logoPath,
+        'version' => 7,
+    ]);
+    DB::table('document_template_versions')->insert([
+        ['document_template_id' => $template->id, 'version' => 1, 'content' => json_encode(['heading' => 'Heading aktif awal', 'introduction' => 'Pendahuluan awal', 'footer' => 'Footer awal'], JSON_THROW_ON_ERROR), 'created_by' => null, 'created_at' => now()],
+        ['document_template_id' => $template->id, 'version' => 5, 'content' => json_encode(['heading' => 'Heading versi lebih tinggi tetapi tidak aktif', 'introduction' => '', 'footer' => ''], JSON_THROW_ON_ERROR), 'created_by' => null, 'created_at' => now()],
+    ]);
+    DB::table('document_templates')->where('id', $template->id)->update(['version' => 1]);
+
+    $firstPreview = $this->actingAs($user)->get(route('sales.customer-invoices.print-preview', $invoice));
+    $firstPreview->assertInertia(fn ($page) => $page
+        ->where('company.name', 'PT Identitas Terbaru')
+        ->where('company.address', 'Alamat terbaru untuk invoice')
+        ->where('company.logoUrl', Storage::disk('public')->url($logoPath).'?v=7')
+        ->where('template.heading', 'Heading aktif awal')
+        ->where('template.introduction', 'Pendahuluan awal')
+        ->where('template.footer', 'Footer awal'));
+
+    $settingsAdmin = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+    $settingsAdmin->roles()->attach(Role::query()->where('slug', 'super_admin')->firstOrFail());
+    $this->actingAs($settingsAdmin)->put('/dokumen/template/'.$template->id, [
+        'version' => 1,
+        'heading' => 'Heading baru <strong>tetap teks</strong>',
+        'introduction' => '<script>alert(1)</script>',
+        'footer' => '',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    $replacementLogo = UploadedFile::fake()->image('replacement-document-logo.png', 300, 100);
+    $this->put('/perusahaan/profil', [
+        'name' => 'PT Profil Diperbarui',
+        'address' => 'Alamat setelah pembaruan',
+        'document_logo' => $replacementLogo,
+        'version' => 7,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $newLogoPath = DB::table('company_profiles')->where('id', 1)->value('document_logo_path');
+    $this->assertNotSame($logoPath, $newLogoPath);
+    Storage::disk('public')->assertExists($newLogoPath);
+
+    $nextPreview = $this->actingAs($user)->get(route('sales.customer-invoices.print-preview', $invoice));
+    $nextPreview->assertInertia(fn ($page) => $page
+        ->where('company.name', 'PT Profil Diperbarui')
+        ->where('company.address', 'Alamat setelah pembaruan')
+        ->where('company.logoUrl', Storage::disk('public')->url($newLogoPath).'?v=8')
+        ->where('template.heading', 'Heading baru <strong>tetap teks</strong>')
+        ->where('template.introduction', '<script>alert(1)</script>')
+        ->where('template.footer', ''));
+    $nextPreview->assertDontSee('<script>alert(1)</script>', false);
+    expect($user->hasPermission('settings.view'))->toBeFalse();
+});
+
+it('falls back to the built-in document logo when the configured file is missing or outside the document logo directory', function () {
+    Storage::fake('public');
+    $user = documentPrintSalesUser(['customer_invoices.view', 'customer_pos.view']);
+    $po = documentPrintTradingPo($user);
+    $invoice = documentPrintInvoice($po, $user);
+    DB::table('company_profiles')->where('id', 1)->update([
+        'document_logo_path' => 'company/document-logos/missing.png',
+    ]);
+
+    $this->actingAs($user)->get(route('sales.customer-invoices.print-preview', $invoice))
+        ->assertInertia(fn ($page) => $page->where('company.logoUrl', asset('brand/trustindo-logo-v2.jpeg')));
+
+    DB::table('company_profiles')->where('id', 1)->update([
+        'document_logo_path' => 'company/app-icons/not-a-document-logo.png',
+    ]);
+    $this->get(route('sales.customer-invoices.print-preview', $invoice))
+        ->assertInertia(fn ($page) => $page->where('company.logoUrl', asset('brand/trustindo-logo-v2.jpeg')));
+
+    $unusablePath = 'company/document-logos/not-an-image.png';
+    Storage::disk('public')->put($unusablePath, 'not an image');
+    DB::table('company_profiles')->where('id', 1)->update(['document_logo_path' => $unusablePath]);
+    $this->get(route('sales.customer-invoices.print-preview', $invoice))
+        ->assertInertia(fn ($page) => $page->where('company.logoUrl', asset('brand/trustindo-logo-v2.jpeg')));
 });
 
 it('excludes mixed Trading and Trucking invoices and unclassified legacy invoices from Trading print preview', function () {

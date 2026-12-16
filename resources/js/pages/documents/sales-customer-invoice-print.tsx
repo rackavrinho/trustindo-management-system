@@ -5,14 +5,21 @@ import type { CustomerInvoicePrintDocumentData } from '@/components/documents/cu
 export default function SalesCustomerInvoicePrint({
     company,
     document,
+    template,
 }: {
     company: CompanyDocumentProfile;
     document: CustomerInvoicePrintDocumentData;
+    template: {
+        heading: string;
+        introduction: string | null;
+        footer: string | null;
+    };
 }) {
     return (
         <CustomerInvoicePrintDocument
             company={company}
             document={document}
+            template={template}
             context="trading"
         />
     );

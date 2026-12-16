@@ -16,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -255,7 +256,7 @@ class DeliveryNoteController extends Controller
     /** @return array{name: string, address: ?string, email: ?string, phone: ?string, logoUrl: string} */
     private function companyDocumentProfile(): array
     {
-        $profile = DB::table('company_profiles')->select(['name', 'address', 'email', 'phone'])->find(1);
+        $profile = DB::table('company_profiles')->select(['name', 'address', 'email', 'phone', 'document_logo_path', 'version'])->find(1);
         abort_unless($profile instanceof \stdClass, 404);
 
         return [
@@ -263,7 +264,34 @@ class DeliveryNoteController extends Controller
             'address' => $profile->address,
             'email' => $profile->email,
             'phone' => $profile->phone,
-            'logoUrl' => '/brand/trustindo-logo-v2.jpeg',
+            'logoUrl' => $this->documentLogoUrl($profile->document_logo_path, (int) $profile->version),
         ];
+    }
+
+    private function documentLogoUrl(?string $path, int $version): string
+    {
+        $fallback = asset('brand/trustindo-logo-v2.jpeg');
+        if (! is_string($path)
+            || ! str_starts_with($path, 'company/document-logos/')
+            || str_contains($path, '..')
+            || str_contains($path, '\\')
+            || str_contains($path, "\0")) {
+            return $fallback;
+        }
+
+        try {
+            $disk = Storage::disk('public');
+            if (! $disk->exists($path) || $disk->size($path) > 2 * 1024 * 1024) {
+                return $fallback;
+            }
+            $image = @getimagesizefromstring($disk->get($path));
+            if (! is_array($image) || ! in_array($image['mime'], ['image/png', 'image/jpeg', 'image/webp'], true)) {
+                return $fallback;
+            }
+
+            return $disk->url($path).'?v='.rawurlencode((string) $version);
+        } catch (\Throwable) {
+            return $fallback;
+        }
     }
 }
