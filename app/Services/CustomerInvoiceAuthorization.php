@@ -86,6 +86,20 @@ class CustomerInvoiceAuthorization
         return CustomerPurchaseOrder::query()->whereRaw('1 = 0');
     }
 
+    /** @return Builder<CustomerPurchaseOrder> */
+    public function eligiblePurchaseOrdersQuery(User $user): Builder
+    {
+        return $this->withValidDeliveryEvidence($this->accessiblePurchaseOrdersQuery($user))
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')
+                ->from('customer_invoice_purchase_order')
+                ->whereColumn('customer_invoice_purchase_order.customer_purchase_order_id', 'customer_purchase_orders.id'));
+    }
+
+    public function hasValidDeliveryEvidence(CustomerPurchaseOrder $purchaseOrder): bool
+    {
+        return $this->withValidDeliveryEvidence(CustomerPurchaseOrder::query()->whereKey($purchaseOrder->getKey()))->exists();
+    }
+
     /** @return Builder<CustomerInvoice> */
     public function visibleQuery(User $user): Builder
     {
@@ -119,5 +133,41 @@ class CustomerInvoiceAuthorization
     private function isInDepartment(User $user, string $departmentCode): bool
     {
         return $user->hasDepartmentAccess($departmentCode);
+    }
+
+    /** @param Builder<CustomerPurchaseOrder> $query
+     * @return Builder<CustomerPurchaseOrder>
+     */
+    private function withValidDeliveryEvidence(Builder $query): Builder
+    {
+        return $query->where(function (Builder $eligible): void {
+            $eligible->where(function (Builder $trading): void {
+                $trading->whereHas('quotations', fn (Builder $quotation) => $quotation
+                    ->whereNotNull('trading_calculation_id')
+                    ->whereNull('trucking_calculation_id')
+                    ->whereColumn('quotations.customer_id', 'customer_purchase_orders.customer_id'))
+                    ->whereDoesntHave('quotations', fn (Builder $quotation) => $quotation->where(function (Builder $invalid): void {
+                        $invalid->whereNull('trading_calculation_id')->orWhereNotNull('trucking_calculation_id');
+                    }))
+                    ->whereExists(fn ($deliveryNotes) => $deliveryNotes->selectRaw('1')
+                        ->from('delivery_notes')
+                        ->whereColumn('delivery_notes.customer_purchase_order_id', 'customer_purchase_orders.id')
+                        ->whereColumn('delivery_notes.customer_id', 'customer_purchase_orders.customer_id')
+                        ->where('delivery_notes.status', 'recorded'));
+            })->orWhere(function (Builder $trucking): void {
+                $trucking->whereHas('quotations', fn (Builder $quotation) => $quotation
+                    ->whereNotNull('trucking_calculation_id')
+                    ->whereNull('trading_calculation_id')
+                    ->whereColumn('quotations.customer_id', 'customer_purchase_orders.customer_id')
+                    ->whereHas('operationalSchedules', fn (Builder $schedule) => $schedule
+                        ->whereColumn('operational_schedules.customer_id', 'quotations.customer_id')
+                        ->whereHas('deliveryNotes', fn (Builder $deliveryNote) => $deliveryNote
+                            ->where('delivery_notes.status', 'recorded')
+                            ->whereColumn('delivery_notes.customer_id', 'operational_schedules.customer_id'))))
+                    ->whereDoesntHave('quotations', fn (Builder $quotation) => $quotation->where(function (Builder $invalid): void {
+                        $invalid->whereNull('trucking_calculation_id')->orWhereNotNull('trading_calculation_id');
+                    }));
+            });
+        });
     }
 }

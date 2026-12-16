@@ -31,7 +31,7 @@ export default function TruckingCreate({
         vehicle_unit: '',
         pickup: { name: '', address: '' },
         destinations: [
-            { name: '', address: '', distance_km: '0' },
+            { name: '', address: '', distance_km: '' },
         ] as Destination[],
         distance_km: '',
         toll_cost: '0.00',
@@ -194,7 +194,7 @@ export default function TruckingCreate({
                             onClick={() =>
                                 form.setData('destinations', [
                                     ...form.data.destinations,
-                                    { name: '', address: '', distance_km: '0' },
+                                    { name: '', address: '', distance_km: '' },
                                 ])
                             }
                         >
@@ -254,7 +254,7 @@ export default function TruckingCreate({
                             >
                                 <input
                                     required
-                                    min="0"
+                                    min="0.0001"
                                     step="any"
                                     type="number"
                                     className="field w-full"
@@ -294,7 +294,7 @@ export default function TruckingCreate({
                             error={form.errors.distance_km}
                         >
                             <input
-                                min="0"
+                                min="0.0001"
                                 step="any"
                                 type="number"
                                 className="field w-full"
@@ -331,7 +331,7 @@ export default function TruckingCreate({
                             }
                         >
                             <input
-                                min="0"
+                                min="0.0001"
                                 step="any"
                                 type="number"
                                 className="field w-full"
@@ -357,7 +357,7 @@ export default function TruckingCreate({
                             }
                         >
                             <input
-                                min="0"
+                                min="0.0001"
                                 step="any"
                                 type="number"
                                 className="field w-full"
@@ -383,7 +383,7 @@ export default function TruckingCreate({
                             }
                         >
                             <input
-                                min="0"
+                                min="0.0001"
                                 step="any"
                                 type="number"
                                 className="field w-full"
@@ -497,7 +497,7 @@ export default function TruckingCreate({
                             >
                                 <input
                                     required
-                                    min="0"
+                                    min="0.0001"
                                     step="any"
                                     type="number"
                                     className="field w-full"

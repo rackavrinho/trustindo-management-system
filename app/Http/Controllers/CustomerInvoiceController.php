@@ -55,7 +55,7 @@ class CustomerInvoiceController extends Controller
         abort_unless($actor instanceof User, 401);
 
         return Inertia::render('sales/customer-invoices/create', [
-            'purchaseOrders' => $authorization->accessiblePurchaseOrdersQuery($actor)
+            'purchaseOrders' => $authorization->eligiblePurchaseOrdersQuery($actor)
                 ->with('customer:id,name')->latest('id')->get()
                 ->filter(fn (CustomerPurchaseOrder $purchaseOrder) => $authorization->canAccessPurchaseOrder($actor, $purchaseOrder))
                 ->map(fn (CustomerPurchaseOrder $purchaseOrder) => [

@@ -34,6 +34,11 @@ class QuotationService
                 if (! $this->truckingAuthorization->canView($actor, $source)) {
                     abort(403);
                 }
+                if (! $source->hasPositiveCalculatedValues()) {
+                    throw ValidationException::withMessages([
+                        'source_id' => 'Kalkulasi Trucking harus memiliki total modal dan harga jual yang valid dan lebih besar dari nol.',
+                    ]);
+                }
                 $sourceCustomerId = $source->customer_id;
                 $sourceSnapshot = [
                     'type' => 'trucking',

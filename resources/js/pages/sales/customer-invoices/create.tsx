@@ -85,7 +85,9 @@ export default function CustomerInvoiceCreate({
                     </select>
                     {!purchaseOrders.length && (
                         <span className="text-xs text-muted-foreground">
-                            Tidak ada PO yang dapat diakses untuk draft Invoice.
+                            Tidak ada PO yang memenuhi syarat. PO harus memiliki
+                            bukti pengiriman recorded yang sesuai dan belum
+                            digunakan oleh Customer Invoice.
                         </span>
                     )}
                 </Field>

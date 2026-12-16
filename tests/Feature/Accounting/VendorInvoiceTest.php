@@ -71,6 +71,71 @@ it('allows Purchasing to create a draft in the shared vendor invoice table only 
     $this->actingAs($denied)->post(route('purchasing.vendor-invoices.store'), vendorInvoicePayload(['supplier_id' => $supplier->id, 'vendor_invoice_number' => 'OTHER']))->assertForbidden();
 });
 
+it('requires Super Admin to have an active Accounting Position before creating an Accounting Vendor Invoice', function () {
+    $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $unassigned = User::factory()->create(['is_active' => true, 'position_id' => null]);
+    $unassigned->roles()->attach($superAdminRole);
+
+    $this->actingAs($unassigned)->get(route('accounting.vendor-invoices.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('canCreate', false)
+        ->where('positionAssignmentRequired', true));
+    $this->actingAs($unassigned)->get(route('accounting.vendor-invoices.create'))->assertForbidden();
+    $this->actingAs($unassigned)->post(route('accounting.vendor-invoices.store'), vendorInvoicePayload())->assertForbidden();
+
+    $sales = Department::query()->firstOrCreate(['code' => 'SALES'], ['name' => 'Sales & Marketing', 'is_active' => true]);
+    $salesPosition = $sales->positions()->create(['name' => 'Sales Position', 'code' => 'KAN88-SA-'.Str::random(8), 'is_active' => true]);
+    $misplaced = User::factory()->create(['is_active' => true, 'position_id' => $salesPosition->id]);
+    $misplaced->roles()->attach($superAdminRole);
+    $this->actingAs($misplaced)->get(route('accounting.vendor-invoices.create'))->assertForbidden();
+    $this->actingAs($misplaced)->post(route('accounting.vendor-invoices.store'), vendorInvoicePayload())->assertForbidden();
+
+    $accounting = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $accountingPosition = $accounting->positions()->create(['name' => 'Accounting Position', 'code' => 'KAN88-ACC-'.Str::random(8), 'is_active' => true]);
+    $assigned = User::factory()->create(['is_active' => true, 'position_id' => $accountingPosition->id]);
+    $assigned->roles()->attach($superAdminRole);
+    $this->actingAs($assigned)->get(route('accounting.vendor-invoices.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('canCreate', true)
+        ->where('positionAssignmentRequired', false));
+    $this->actingAs($assigned)->get(route('accounting.vendor-invoices.create'))->assertOk();
+    $this->actingAs($assigned)->post(route('accounting.vendor-invoices.store'), vendorInvoicePayload())->assertRedirect();
+});
+
+it('requires Super Admin to have an active Purchasing Position before creating a Purchasing Vendor Invoice', function () {
+    $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $unassigned = User::factory()->create(['is_active' => true, 'position_id' => null]);
+    $unassigned->roles()->attach($superAdminRole);
+    $supplierOwner = User::factory()->create(['is_active' => true]);
+    $supplier = Supplier::query()->create(['name' => 'KAN-88 Purchasing Supplier', 'created_by' => $supplierOwner->id]);
+    $payload = vendorInvoicePayload(['supplier_id' => $supplier->id]);
+
+    $this->actingAs($unassigned)->get(route('purchasing.vendor-invoices.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('canCreate', false)
+        ->where('positionAssignmentRequired', true));
+    $this->actingAs($unassigned)->get(route('purchasing.vendor-invoices.create'))->assertForbidden();
+    $this->actingAs($unassigned)->post(route('purchasing.vendor-invoices.store'), $payload)->assertForbidden();
+
+    $sales = Department::query()->firstOrCreate(['code' => 'SALES'], ['name' => 'Sales & Marketing', 'is_active' => true]);
+    $salesPosition = $sales->positions()->create(['name' => 'Sales Position', 'code' => 'KAN88-SA-'.Str::random(8), 'is_active' => true]);
+    $misplaced = User::factory()->create(['is_active' => true, 'position_id' => $salesPosition->id]);
+    $misplaced->roles()->attach($superAdminRole);
+    $this->actingAs($misplaced)->get(route('purchasing.vendor-invoices.create'))->assertForbidden();
+    $this->actingAs($misplaced)->post(route('purchasing.vendor-invoices.store'), $payload)->assertForbidden();
+
+    $purchasing = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $purchasingPosition = $purchasing->positions()->create(['name' => 'Purchasing Position', 'code' => 'KAN88-PUR-'.Str::random(8), 'is_active' => true]);
+    $assigned = User::factory()->create(['is_active' => true, 'position_id' => $purchasingPosition->id]);
+    $assigned->roles()->attach($superAdminRole);
+    $this->actingAs($assigned)->get(route('purchasing.vendor-invoices.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('canCreate', true)
+        ->where('positionAssignmentRequired', false));
+    $this->actingAs($assigned)->get(route('purchasing.vendor-invoices.create'))->assertOk();
+    $this->actingAs($assigned)->post(route('purchasing.vendor-invoices.store'), $payload)->assertRedirect();
+});
+
 it('validates invoice number, date, positive precision amount, and currency', function () {
     $actor = vendorInvoiceActor(['vendor_invoices.view', 'vendor_invoices.create']);
     foreach ([

@@ -5,6 +5,8 @@ use App\Models\CustomerInvoice;
 use App\Models\CustomerPurchaseOrder;
 use App\Models\DeliveryNote;
 use App\Models\Department;
+use App\Models\FleetUnit;
+use App\Models\OperationalSchedule;
 use App\Models\Quotation;
 use App\Models\Role;
 use App\Models\ServiceCompletionRecord;
@@ -12,6 +14,7 @@ use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->seed(RbacSeeder::class);
@@ -21,6 +24,17 @@ function salesWorkflowAdmin(): User
 {
     $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
     $user->roles()->attach(Role::query()->where('slug', 'super_admin')->value('id'));
+
+    return $user;
+}
+
+function salesWorkflowOperations(): User
+{
+    $department = Department::query()->firstOrCreate(['code' => 'OPS'], ['name' => 'Operasional', 'is_active' => true]);
+    $position = $department->positions()->create(['name' => 'Workflow OPS', 'code' => 'SW-OPS-'.Str::upper(Str::random(6)), 'is_active' => true]);
+    $user = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => $position->id]);
+    $user->roles()->attach(Role::query()->where('slug', 'user')->value('id'));
+    $user->configureModuleAccess(['operational']);
 
     return $user;
 }
@@ -46,8 +60,11 @@ function salesWorkflowQuotation(User $actor, Customer $customer, string $type, i
     }
 
     test()->actingAs($actor)->post(route('sales.quotations.store'), $payload)->assertRedirect();
+    $quotation = Quotation::query()->latest('id')->firstOrFail();
+    test()->actingAs($actor)->post(route('sales.quotations.release', $quotation))
+        ->assertRedirect()->assertSessionHasNoErrors();
 
-    return Quotation::query()->latest('id')->firstOrFail();
+    return $quotation->fresh();
 }
 
 function salesWorkflowPurchaseOrder(User $actor, Customer $customer, Quotation $quotation, string $number, string $amount): CustomerPurchaseOrder
@@ -60,7 +77,7 @@ function salesWorkflowPurchaseOrder(User $actor, Customer $customer, Quotation $
         'currency' => 'IDR',
         'order_amount' => $amount,
         'quotation_ids' => [$quotation->id],
-    ])->assertRedirect();
+    ])->assertRedirect()->assertSessionHasNoErrors();
 
     return CustomerPurchaseOrder::query()->latest('id')->firstOrFail();
 }
@@ -86,19 +103,23 @@ it('connects Customer, Trucking, Quotation, PO, Delivery Note and Invoice Draft 
     $this->actingAs($actor)->post(route('sales.trucking.store'), $truckingInput)->assertRedirect();
     $calculation = TruckingCalculation::query()->latest('id')->firstOrFail();
     $quotation = salesWorkflowQuotation($actor, $customer, 'trucking', $calculation->id);
+    $this->actingAs($actor)->post(route('sales.quotations.release', $quotation))->assertRedirect();
+    $quotation->refresh();
     $purchaseOrder = salesWorkflowPurchaseOrder($actor, $customer, $quotation, 'WF-TRUCK-PO-001', $quotation->total_amount);
 
-    $this->actingAs($actor)->post(route('sales.delivery-notes.store'), [
-        'customer_purchase_order_id' => $purchaseOrder->id,
-        'customer_id' => $customer->id,
-        'delivery_date' => '2026-11-15',
-        'origin_address' => 'Gudang Jakarta',
-        'destination_address' => 'Tujuan Bandung',
-        'vehicle_details' => 'CDD 6 Roda',
-        'driver_name' => 'Driver Test',
-        'items' => [['description' => 'Barang', 'quantity' => '1.0000', 'unit' => 'unit']],
+    $operations = salesWorkflowOperations();
+    $unit = FleetUnit::query()->create(['unit_code' => 'SW-'.Str::upper(Str::random(6)), 'license_plate' => 'B 1234 XYZ', 'unit_name' => 'Workflow truck', 'created_by' => $operations->id]);
+    $this->actingAs($operations)->post(route('operational.schedules.store'), [
+        'scheduled_at' => '2026-11-15T03:00:00.000Z', 'customer_id' => $customer->id, 'quotation_id' => $quotation->id,
+        'fleet_unit_id' => $unit->id, 'driver_name' => 'Driver Test', 'route_description' => 'Gudang Jakarta - Tujuan Bandung',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    $schedule = OperationalSchedule::query()->where('created_by', $operations->id)->firstOrFail();
+    $this->actingAs($operations)->post(route('operational.delivery-notes.store'), [
+        'operational_schedule_id' => $schedule->id, 'customer_id' => $customer->id, 'delivery_date' => '2026-11-15',
+        'origin_address' => 'Gudang Jakarta', 'destination_address' => 'Tujuan Bandung', 'vehicle_details' => 'CDD 6 Roda',
+        'driver_name' => 'Driver Test', 'notes' => 'Recorded workflow evidence',
     ])->assertRedirect();
-    $delivery = DeliveryNote::query()->with('items')->latest('id')->firstOrFail();
+    $delivery = DeliveryNote::query()->where('operational_schedule_id', $schedule->id)->firstOrFail();
 
     $this->actingAs($actor)->post(route('sales.customer-invoices.store'), [
         'customer_purchase_order_id' => $purchaseOrder->id,
@@ -113,9 +134,10 @@ it('connects Customer, Trucking, Quotation, PO, Delivery Note and Invoice Draft 
         ->and($purchaseOrder->customer_id)->toBe($customer->id)
         ->and($purchaseOrder->quotations()->whereKey($quotation->id)->exists())->toBeTrue()
         ->and($delivery->customer_id)->toBe($customer->id)
-        ->and($delivery->customer_purchase_order_id)->toBe($purchaseOrder->id)
+        ->and($delivery->operational_schedule_id)->toBe($schedule->id)
+        ->and($schedule->quotation_id)->toBe($quotation->id)
+        ->and($purchaseOrder->quotations()->whereKey($schedule->quotation_id)->exists())->toBeTrue()
         ->and($delivery->status)->toBe('recorded')
-        ->and($delivery->items)->toHaveCount(1)
         ->and($invoice->customer_id)->toBe($customer->id)
         ->and($invoice->total_amount)->toBe($purchaseOrder->order_amount)
         ->and($invoice->currency)->toBe($purchaseOrder->currency)
@@ -152,6 +174,16 @@ it('connects Customer, Trading, Quotation, PO, Service Completion and Invoice Dr
     ])->assertRedirect();
     $completion = ServiceCompletionRecord::query()->latest('id')->firstOrFail();
 
+    $this->actingAs($actor)->post(route('sales.delivery-notes.store'), [
+        'customer_purchase_order_id' => $purchaseOrder->id,
+        'customer_id' => $customer->id,
+        'delivery_date' => '2026-11-15',
+        'origin_address' => 'Gudang Jakarta',
+        'destination_address' => 'Lokasi Customer',
+        'items' => [['description' => 'Pekerjaan selesai', 'quantity' => '1.0000', 'unit' => 'job']],
+    ])->assertRedirect();
+    $delivery = DeliveryNote::query()->where('customer_purchase_order_id', $purchaseOrder->id)->firstOrFail();
+
     $this->actingAs($actor)->post(route('sales.customer-invoices.store'), [
         'customer_purchase_order_id' => $purchaseOrder->id,
         'customer_id' => $customer->id,
@@ -167,6 +199,7 @@ it('connects Customer, Trading, Quotation, PO, Service Completion and Invoice Dr
         ->and($completion->customer_id)->toBe($customer->id)
         ->and($completion->customer_purchase_order_id)->toBe($purchaseOrder->id)
         ->and($completion->status)->toBe('recorded')
+        ->and($delivery->status)->toBe('recorded')
         ->and($invoice->customer_id)->toBe($customer->id)
         ->and($invoice->total_amount)->toBe($purchaseOrder->order_amount)
         ->and($invoice->currency)->toBe($purchaseOrder->currency)
