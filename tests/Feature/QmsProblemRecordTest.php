@@ -141,7 +141,8 @@ it('preserves the original Problem Record department when its responsible Employ
     $this->actingAs($actor)->get(route('qms.problem-records.show', $record))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('record.department', $department->name)
+            ->where('record.department.id', $department->id)
+            ->where('record.department.name', $department->name)
             ->where('record.responsible_employee.name', $employee->name));
 
     $this->get(route('qms.problem-records.edit', $record))->assertInertia(fn (Assert $page) => $page
@@ -226,11 +227,11 @@ it('supports pagination without changing authorized summary counts', function ()
     $this->actingAs($actor)->get(route('qms.problem-records.index', ['page' => 2]))->assertInertia(fn (Assert $page) => $page->where('summary.total', 12)->where('records.current_page', 2)->where('records.per_page', 10)->where('records.data', fn ($rows) => count($rows) === 2));
 });
 
-it('updates records without changing status and audits only changed field names', function (): void {
+it('updates records without changing status and audits changed values including description', function (): void {
     $department = problemDepartment();
     $actor = problemActor($department);
     $record = problemRecord($actor, $department);
-    $payload = problemPayload($department, ['problem_number' => $record->problem_number, 'title' => 'Revised title', 'description' => 'new sensitive body']);
+    $payload = problemPayload($department, ['problem_number' => $record->problem_number, 'title' => 'Revised title', 'description' => 'Revised problem description', 'follow_up' => 'Revised follow-up note']);
     unset($payload['submission_token']);
     $this->actingAs($actor)->put(route('qms.problem-records.update', $record), $payload)->assertRedirect();
     $log = AuditLog::query()->where('action', 'problem_record.updated')->firstOrFail();
@@ -238,7 +239,10 @@ it('updates records without changing status and audits only changed field names'
         ->and($log->new_values['changed_fields'])->toContain('description')
         ->and($log->old_values['title'])->toBe('Fixture problem')
         ->and($log->new_values['title'])->toBe('Revised title')
-        ->and(json_encode($log->new_values))->not->toContain('new sensitive body');
+        ->and($log->old_values['description'])->toBe('Fixture description')
+        ->and($log->new_values['description'])->toBe('Revised problem description')
+        ->and($log->old_values['follow_up'])->toBeNull()
+        ->and($log->new_values['follow_up'])->toBe('Revised follow-up note');
 });
 
 it('changes status manually, records old and new values, and makes repeat status requests idempotent', function (): void {

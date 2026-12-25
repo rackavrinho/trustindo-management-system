@@ -1,6 +1,6 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, Pencil } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import type { FormEvent } from 'react';
 import { Field, PageTitle } from '@/components/workspace';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,16 +45,17 @@ export function HrgaCompanyAssetShow({
     canDeactivate: boolean;
     canReactivate: boolean;
 }) {
-    const [employeeId, setEmployeeId] = useState(
-        String(asset.custodian_employee_id ?? ''),
-    );
+    const assignment = useForm({
+        custodian_employee_id: String(asset.custodian_employee_id ?? ''),
+    });
     const submitAssignment = (event: FormEvent) => {
         event.preventDefault();
-        router.patch(
-            `/hr-ga/company-assets/${asset.id}/custodian`,
-            { custodian_employee_id: employeeId || null },
-            { preserveScroll: true },
-        );
+        assignment.transform((data) => ({
+            custodian_employee_id: data.custodian_employee_id || null,
+        }));
+        assignment.patch(`/hr-ga/company-assets/${asset.id}/custodian`, {
+            preserveScroll: true,
+        });
     };
     const changeStatus = (active: boolean) => {
         if (
@@ -136,9 +137,14 @@ export function HrgaCompanyAssetShow({
                             <Field label="Ubah penanggung jawab">
                                 <select
                                     className="field min-h-10 w-full rounded-md px-3 sm:min-w-80"
-                                    value={employeeId}
+                                    value={
+                                        assignment.data.custodian_employee_id
+                                    }
                                     onChange={(event) =>
-                                        setEmployeeId(event.target.value)
+                                        assignment.setData(
+                                            'custodian_employee_id',
+                                            event.target.value,
+                                        )
                                     }
                                 >
                                     <option value="">
@@ -161,7 +167,19 @@ export function HrgaCompanyAssetShow({
                                     ))}
                                 </select>
                             </Field>
-                            <Button type="submit" variant="outline">
+                            {assignment.errors.custodian_employee_id && (
+                                <p
+                                    className="text-sm text-destructive sm:max-w-64"
+                                    role="alert"
+                                >
+                                    {assignment.errors.custodian_employee_id}
+                                </p>
+                            )}
+                            <Button
+                                type="submit"
+                                variant="outline"
+                                disabled={assignment.processing}
+                            >
                                 Simpan penanggung jawab
                             </Button>
                         </form>
@@ -187,10 +205,21 @@ export function HrgaCompanyAssetShow({
                 )}
             </div>
             <p className="text-xs text-muted-foreground">
-                Dicatat oleh {asset.creator} · {asset.created_at}
+                Dicatat oleh {asset.creator} ·{' '}
+                {formatJakartaDateTime(asset.created_at)} WIB
             </p>
         </div>
     );
+}
+function formatJakartaDateTime(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Waktu tidak tersedia';
+
+    return new Intl.DateTimeFormat('id-ID', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Jakarta',
+    }).format(date);
 }
 function Item({ label, value }: { label: string; value?: string | null }) {
     return (

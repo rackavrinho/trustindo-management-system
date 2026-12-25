@@ -173,6 +173,10 @@ class ProblemRecordController extends Controller
     {
         return [
             ...$this->listRow($record, $today),
+            'department' => [
+                'id' => (int) $record->department_id,
+                'name' => $record->department->name,
+            ],
             'description' => $record->description,
             'follow_up' => $record->follow_up,
             'responsible_employee' => $record->responsible === null ? null : [

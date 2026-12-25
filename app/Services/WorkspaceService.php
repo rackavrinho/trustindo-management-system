@@ -18,6 +18,7 @@ use App\Models\ProblemRecord;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\Supplier;
+use App\Models\TradingCalculation;
 use App\Models\TruckingCalculation;
 use App\Models\User;
 use App\Models\VendorGoodsReceipt;
@@ -57,6 +58,7 @@ class WorkspaceService
         $add('Sales & Marketing', 'Quotation', Quotation::class, app(QuotationAuthorization::class)->visibleQuery($user), 'Quotation');
         $add('Sales & Marketing', 'PO Customer', CustomerPurchaseOrder::class, app(CustomerPurchaseOrderAuthorization::class)->visibleQuery($user), 'PO Customer');
         $add('Sales & Marketing', 'Trucking', TruckingCalculation::class, app(TruckingCalculationAuthorization::class)->visibleQuery($user), 'Trucking');
+        $add('Sales & Marketing', 'Trading', TradingCalculation::class, app(TradingCalculationAuthorization::class)->visibleQuery($user), 'Trading');
         $deliveryAuthorization = app(DeliveryNoteAuthorization::class);
         if (Gate::forUser($user)->allows('viewAny', DeliveryNote::class)) {
             $salesDeliveryNotes = (clone $deliveryAuthorization->visibleQuery($user))->whereNull('operational_schedule_id');
