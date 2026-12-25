@@ -18,6 +18,7 @@ const fieldLabels: Record<string, string> = {
     is_active: 'Status aktif',
     customer_code: 'Kode Customer',
     responsible_user_id: 'Penanggung jawab',
+    description: 'Deskripsi',
     notes: 'Catatan',
     result: 'Hasil',
     sessions_invalidated: 'Sesi dibatalkan',

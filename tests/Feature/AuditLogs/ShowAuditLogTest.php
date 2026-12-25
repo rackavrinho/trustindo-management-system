@@ -114,6 +114,25 @@ it('shows customer changes and resolves the responsible user while preserving em
         );
 });
 
+it('shows before and after descriptions for Problem Record updates', function () {
+    $record = AuditLog::create([
+        'actor_id' => $this->admin->id,
+        'subject_type' => 'problem_record',
+        'subject_id' => 8721,
+        'action' => 'problem_record.updated',
+        'old_values' => ['problem_record_id' => 8721, 'description' => 'Deskripsi lama'],
+        'new_values' => ['problem_record_id' => 8721, 'description' => 'Deskripsi terbaru', 'changed_fields' => ['description']],
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get(route('settings.audit-logs.show', $record))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('log.old_values.description', 'Deskripsi lama')
+            ->where('log.new_values.description', 'Deskripsi terbaru')
+            ->where('log.new_values.changed_fields.0', 'description'));
+});
+
 it('maps recorded role ids to role names and falls back to the original id', function () {
     $role = Role::query()->create(['name' => 'Accounting User', 'slug' => 'accounting_user']);
     $log = AuditLog::create([

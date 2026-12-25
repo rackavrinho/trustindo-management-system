@@ -6,11 +6,13 @@ use App\Models\CustomerPurchaseOrder;
 use App\Models\Department;
 use App\Models\Position;
 use App\Models\Role;
+use App\Models\TradingCalculation;
 use App\Models\User;
 use Database\Seeders\WorkspaceSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -66,6 +68,30 @@ test('dashboard shows authorized live business counts and safe latest document a
         ->missing('activities.0.po_snapshot')
         ->missing('items')
         ->missing('stats'));
+});
+
+test('dashboard includes visible Trading calculations in the Sales document count', function () {
+    $admin = workspaceUser('super_admin');
+    TradingCalculation::query()->create([
+        'calculation_uuid' => (string) Str::uuid(),
+        'created_by' => $admin->id,
+        'transaction_name' => 'Trading dashboard test',
+        'status' => 'draft',
+        'currency' => 'IDR',
+        'input_snapshot' => [],
+        'items_snapshot' => ['items' => []],
+        'costs_snapshot' => ['additional_costs' => []],
+        'result_snapshot' => [],
+        'total_capital' => '100.00',
+        'markup_percent' => '25.0000',
+        'markup_amount' => '25.00',
+        'selling_price' => '125.00',
+    ]);
+
+    $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->where('summary.0.name', 'Sales & Marketing')
+        ->where('summary.0.metrics.4.label', 'Trading')
+        ->where('summary.0.metrics.4.count', 1));
 });
 
 test('dashboard restricts business summaries to the Admin module and Department scopes', function () {
