@@ -95,7 +95,11 @@ class AuditLogService
         }
     }
 
-    /** @param list<string> $changedFields */
+    /**
+     * @param  list<string>  $changedFields
+     * @param  array<string, mixed>  $oldFieldValues
+     * @param  array<string, mixed>  $newFieldValues
+     */
     public function recordProblemRecordAction(
         ProblemRecord $subject,
         User $actor,

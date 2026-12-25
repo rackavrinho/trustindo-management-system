@@ -283,6 +283,7 @@ class AuditLogController extends Controller
                     'department_id', 'responsible_employee_id', 'reported_date', 'due_date', 'changed_fields',
                 ]);
             }
+
             return Arr::only($values, ['problem_record_id', 'internal_audit_id', 'status', 'changed_fields']);
         }
 
