@@ -324,6 +324,7 @@ test('template versions remain intact and stale or unauthorized writes fail', fu
 
 test('all administrative Inertia components exist and unauthorized reads fail', function () {
     $admin = workspaceUser('super_admin');
+    $departmentAdmin = workspaceUser('admin');
     $staff = workspaceUser('user');
     foreach (['/settings/users' => 'settings/users/index', '/settings/users/'.$staff->id => 'settings/users/show', '/settings/audit-logs' => 'settings/audit-logs/index', '/settings/system' => 'settings/system/index'] as $url => $component) {
         $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->component($component));
@@ -331,9 +332,18 @@ test('all administrative Inertia components exist and unauthorized reads fail', 
     }
     $this->actingAs($admin)->get('/perusahaan/profil')->assertOk()->assertInertia(fn (Assert $page) => $page->component('company'));
     $this->actingAs($admin)->get('/dokumen/template')->assertOk()->assertInertia(fn (Assert $page) => $page->component('templates/index'));
+    $this->actingAs($departmentAdmin)->get('/perusahaan/profil')->assertForbidden()->assertDontSee('PT Trustindo Abadi Makmur');
+    $this->actingAs($departmentAdmin)->get('/dokumen/template')->assertForbidden()->assertDontSee('Quotation');
     $this->actingAs($staff)->get('/perusahaan/profil')->assertForbidden();
     $this->actingAs($staff)->get('/dokumen/template')->assertForbidden();
     $this->actingAs($staff)->get('/ai')->assertNotFound();
+
+    $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->where('auth.canViewSettings', true));
+    $this->actingAs($departmentAdmin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->where('auth.canViewSettings', false));
+    $this->actingAs($staff)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->where('auth.canViewSettings', false));
 });
 
 test('company update rolls back when audit cannot be written', function () {
