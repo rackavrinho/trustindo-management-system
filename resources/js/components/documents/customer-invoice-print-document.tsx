@@ -24,10 +24,16 @@ export type CustomerInvoicePrintDocumentData = {
 export function CustomerInvoicePrintDocument({
     company,
     document,
+    template,
     context,
 }: {
     company: CompanyDocumentProfile;
     document: CustomerInvoicePrintDocumentData;
+    template: {
+        heading: string;
+        introduction: string | null;
+        footer: string | null;
+    };
     context: 'trading' | 'trucking';
 }) {
     const contextLabel = context === 'trucking' ? 'Trucking' : 'Trading';
@@ -43,10 +49,15 @@ export function CustomerInvoicePrintDocument({
                     <p className="document-print-eyebrow">
                         CUSTOMER INVOICE · {contextLabel.toUpperCase()}
                     </p>
-                    <h2>Draft Invoice</h2>
+                    <h2>{template.heading}</h2>
                 </div>
                 <span className="document-print-stamp">DRAFT · PREVIEW</span>
             </div>
+            {template.introduction !== null && template.introduction !== '' && (
+                <p className="mb-4 whitespace-pre-line">
+                    {template.introduction}
+                </p>
+            )}
             <dl className="document-print-meta">
                 <div>
                     <dt>No. Referensi Draft</dt>
@@ -134,6 +145,9 @@ export function CustomerInvoicePrintDocument({
                 membuat jurnal, mengirim email, atau mengubah referensi
                 Rekonsil.
             </p>
+            {template.footer !== null && template.footer !== '' && (
+                <p className="mt-4 whitespace-pre-line">{template.footer}</p>
+            )}
         </PrintDocumentLayout>
     );
 }

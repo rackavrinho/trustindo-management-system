@@ -54,6 +54,13 @@ class VendorInvoiceAuthorization
     /** @return Builder<VendorInvoice> */
     public function paymentRequestSelectableQuery(User $user): Builder
     {
+        return $this->paymentRequestReferenceQuery($user)
+            ->whereDoesntHave('paymentRequests');
+    }
+
+    /** @return Builder<VendorInvoice> */
+    public function paymentRequestReferenceQuery(User $user): Builder
+    {
         if (! $user->is_active || ! $user->hasPermission('payment_requests.create')) {
             return VendorInvoice::query()->whereRaw('1 = 0');
         }

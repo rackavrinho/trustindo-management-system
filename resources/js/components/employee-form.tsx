@@ -7,7 +7,12 @@ import { Errors, Field } from '@/components/workspace';
 
 export type Options = {
     emailVerificationEnabled: boolean;
-    departments: { id: number; name: string; module: string | null }[];
+    departments: {
+        id: number;
+        name: string;
+        code?: string;
+        module: string | null;
+    }[];
     roles: {
         id: number | null;
         name: string;
@@ -57,6 +62,8 @@ type EmployeeFormData = {
     password_confirmation: string;
     module_access: string[];
     department_access: string[];
+    department_transfer_reviewed: boolean;
+    department_module_omission_confirmed: boolean;
 };
 
 export default function EmployeeForm({
@@ -81,10 +88,36 @@ export default function EmployeeForm({
         password_confirmation: '',
         module_access: employee?.module_access ?? [],
         department_access: employee?.department_access.map(String) ?? [],
+        department_transfer_reviewed: false,
+        department_module_omission_confirmed: false,
     });
     const isSuperAdmin = form.data.role_slug === 'super_admin';
     const isAdmin = form.data.role_slug === 'admin';
     const isUser = form.data.role_slug === 'user';
+    const departmentChanged = Boolean(
+        employee &&
+        form.data.department_id !== String(employee.department_id ?? ''),
+    );
+    const targetDepartment = departments.find(
+        (department) => String(department.id) === form.data.department_id,
+    );
+    const targetModule = targetDepartment?.module ?? null;
+    const targetModuleMissing = Boolean(
+        departmentChanged &&
+        (isAdmin || isUser) &&
+        targetModule &&
+        !form.data.module_access.includes(targetModule),
+    );
+    const originalModules = employee?.module_access ?? [];
+    const addedModules = form.data.module_access.filter(
+        (module) => !originalModules.includes(module),
+    );
+    const removedModules = originalModules.filter(
+        (module) => !form.data.module_access.includes(module),
+    );
+    const retainedModules = originalModules.filter((module) =>
+        form.data.module_access.includes(module),
+    );
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -96,6 +129,22 @@ export default function EmployeeForm({
                 delete (payload as Partial<EmployeeFormData>).module_access;
             if (payload.role_slug !== 'admin')
                 delete (payload as Partial<EmployeeFormData>).department_access;
+            if (!departmentChanged) {
+                delete (payload as Partial<EmployeeFormData>)
+                    .department_transfer_reviewed;
+                delete (payload as Partial<EmployeeFormData>)
+                    .department_module_omission_confirmed;
+            }
+            if (
+                employee &&
+                !employee.module_access_configured &&
+                !departmentChanged &&
+                (!payload.role_slug ||
+                    payload.role_slug === employee.role_slug) &&
+                payload.module_access.length === 0
+            ) {
+                delete (payload as Partial<EmployeeFormData>).module_access;
+            }
             if (employee) {
                 delete (payload as Partial<EmployeeFormData>).password;
                 delete (payload as Partial<EmployeeFormData>)
@@ -281,10 +330,82 @@ export default function EmployeeForm({
                             value={form.data.department_id}
                             onChange={(event) => {
                                 form.clearErrors('department_id', 'position');
+                                const nextDepartmentId = event.target.value;
+                                const previousDepartment = departments.find(
+                                    (item) =>
+                                        String(item.id) ===
+                                        form.data.department_id,
+                                );
+                                const nextDepartment = departments.find(
+                                    (item) =>
+                                        String(item.id) === nextDepartmentId,
+                                );
+                                const returningToOriginalDepartment =
+                                    employee &&
+                                    nextDepartmentId ===
+                                        String(employee.department_id ?? '');
+                                let recommendedModules = [
+                                    ...form.data.module_access,
+                                ];
+                                if (
+                                    previousDepartment?.module &&
+                                    previousDepartment.module !==
+                                        nextDepartment?.module
+                                ) {
+                                    recommendedModules =
+                                        recommendedModules.filter(
+                                            (module) =>
+                                                module !==
+                                                previousDepartment.module,
+                                        );
+                                }
+                                if (
+                                    nextDepartment?.module &&
+                                    modules.some(
+                                        (module) =>
+                                            module.key ===
+                                                nextDepartment.module &&
+                                            module.available,
+                                    ) &&
+                                    !recommendedModules.includes(
+                                        nextDepartment.module,
+                                    )
+                                ) {
+                                    recommendedModules.push(
+                                        nextDepartment.module,
+                                    );
+                                }
+                                if (employee && returningToOriginalDepartment) {
+                                    recommendedModules = [
+                                        ...employee.module_access,
+                                    ];
+                                }
+                                const retainedDepartmentScopes =
+                                    form.data.department_access.filter((id) => {
+                                        const scopedDepartment =
+                                            departments.find(
+                                                (item) =>
+                                                    String(item.id) === id,
+                                            );
+                                        return (
+                                            scopedDepartment?.module != null &&
+                                            recommendedModules.includes(
+                                                scopedDepartment.module,
+                                            )
+                                        );
+                                    });
+                                const nextDepartmentScopes =
+                                    employee && returningToOriginalDepartment
+                                        ? employee.department_access.map(String)
+                                        : retainedDepartmentScopes;
                                 form.setData({
                                     ...form.data,
-                                    department_id: event.target.value,
+                                    department_id: nextDepartmentId,
                                     position: '',
+                                    module_access: recommendedModules,
+                                    department_access: nextDepartmentScopes,
+                                    department_transfer_reviewed: false,
+                                    department_module_omission_confirmed: false,
                                 });
                             }}
                         >
@@ -392,6 +513,143 @@ export default function EmployeeForm({
                     bisnis hanya jika memang ingin melakukan perubahan
                     assignment.
                 </p>
+            )}
+            {departmentChanged && (
+                <section
+                    className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+                    aria-labelledby="department-transfer-heading"
+                >
+                    <div>
+                        <h3
+                            id="department-transfer-heading"
+                            className="font-semibold"
+                        >
+                            Tinjau perubahan Department dan akses
+                        </h3>
+                        <p className="mt-1">
+                            Jabatan lama dikosongkan agar tidak terbawa ke
+                            Department baru. Pilih jabatan aktif yang sesuai.
+                            Module Access tetap ditentukan secara individual;
+                            saran di bawah dapat disesuaikan sebelum disimpan.
+                        </p>
+                    </div>
+                    {(isAdmin || isUser) && (
+                        <div className="space-y-1">
+                            <p>
+                                Modul baru yang disarankan:{' '}
+                                {targetModule
+                                    ? (modules.find(
+                                          (module) =>
+                                              module.key === targetModule,
+                                      )?.label ?? targetModule)
+                                    : 'belum dipetakan'}
+                                . Modul Department lama yang dipetakan
+                                disarankan untuk dicabut. Akses modul tambahan
+                                lainnya tetap dipertahankan.
+                            </p>
+                            <ul className="grid gap-1 sm:grid-cols-3">
+                                <li>
+                                    Ditambahkan:{' '}
+                                    {addedModules.length
+                                        ? addedModules
+                                              .map(
+                                                  (key) =>
+                                                      modules.find(
+                                                          (module) =>
+                                                              module.key ===
+                                                              key,
+                                                      )?.label ?? key,
+                                              )
+                                              .join(', ')
+                                        : '—'}
+                                </li>
+                                <li>
+                                    Dicabut:{' '}
+                                    {removedModules.length
+                                        ? removedModules
+                                              .map(
+                                                  (key) =>
+                                                      modules.find(
+                                                          (module) =>
+                                                              module.key ===
+                                                              key,
+                                                      )?.label ?? key,
+                                              )
+                                              .join(', ')
+                                        : '—'}
+                                </li>
+                                <li>
+                                    Dipertahankan:{' '}
+                                    {retainedModules.length
+                                        ? retainedModules
+                                              .map(
+                                                  (key) =>
+                                                      modules.find(
+                                                          (module) =>
+                                                              module.key ===
+                                                              key,
+                                                      )?.label ?? key,
+                                              )
+                                              .join(', ')
+                                        : '—'}
+                                </li>
+                            </ul>
+                        </div>
+                    )}
+                    <label className="flex items-start gap-2">
+                        <input
+                            type="checkbox"
+                            checked={form.data.department_transfer_reviewed}
+                            onChange={(event) =>
+                                form.setData(
+                                    'department_transfer_reviewed',
+                                    event.target.checked,
+                                )
+                            }
+                        />
+                        <span>
+                            Saya telah meninjau Department, jabatan, dan
+                            perubahan hak akses yang dirangkum di atas.
+                        </span>
+                    </label>
+                    <InputError
+                        message={form.errors.department_transfer_reviewed}
+                    />
+                    {targetModuleMissing && (
+                        <div className="space-y-2 rounded-md border border-amber-400 p-3">
+                            <p>
+                                Modul {targetModule} belum dipilih. Pengguna
+                                tidak akan memperoleh akses modul Department
+                                baru tanpa pilihan Anda.
+                            </p>
+                            <label className="flex items-start gap-2">
+                                <input
+                                    type="checkbox"
+                                    checked={
+                                        form.data
+                                            .department_module_omission_confirmed
+                                    }
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'department_module_omission_confirmed',
+                                            event.target.checked,
+                                        )
+                                    }
+                                />
+                                <span>
+                                    Saya mengonfirmasi bahwa modul Department
+                                    baru tidak diberikan kepada pengguna.
+                                </span>
+                            </label>
+                            <InputError
+                                message={
+                                    form.errors
+                                        .department_module_omission_confirmed
+                                }
+                            />
+                        </div>
+                    )}
+                </section>
             )}
             {isAdmin && (
                 <div className="space-y-2 sm:col-span-2">

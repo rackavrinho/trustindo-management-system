@@ -17,6 +17,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
@@ -66,7 +67,7 @@ class CustomerInvoiceController extends Controller
                     'currency' => $purchaseOrder->currency,
                     'order_amount' => $purchaseOrder->order_amount,
                 ])->values(),
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
             'operationalReconciliations' => $reconciliationAuthorization->canReferenceInInvoice($actor)
                 ? $reconciliationAuthorization->invoiceReferenceQuery($actor, $authorization->accessiblePurchaseOrdersQuery($actor)->distinct()->pluck('customer_id')->map(static fn ($id): int => (int) $id)->values()->all())->get(['id', 'reconciliation_uuid', 'customer_id'])->map(fn ($r) => ['id' => $r->id, 'reconciliation_uuid' => $r->reconciliation_uuid, 'customer_id' => $r->customer_id])->values()
                 : [],
@@ -179,11 +180,11 @@ class CustomerInvoiceController extends Controller
 
     /**
      * @param  Collection<int, OperationalReconciliation>  $reconciliations
-     * @return array{company: array{name: string, address: ?string, email: ?string, phone: ?string, logoUrl: string}, document: array<string, mixed>}
+     * @return array{company: array{name: string, address: ?string, email: ?string, phone: ?string, logoUrl: string}, document: array<string, mixed>, template: array{heading: string, introduction: ?string, footer: ?string}}
      */
     private function invoicePrintProps(CustomerInvoice $customerInvoice, Collection $reconciliations): array
     {
-        $profile = DB::table('company_profiles')->select(['name', 'address', 'email', 'phone'])->find(1);
+        $profile = DB::table('company_profiles')->select(['name', 'address', 'email', 'phone', 'document_logo_path', 'version'])->find(1);
         abort_unless($profile instanceof \stdClass, 404);
 
         $purchaseOrders = $customerInvoice->purchaseOrders->map(function (CustomerPurchaseOrder $purchaseOrder): array {
@@ -205,8 +206,9 @@ class CustomerInvoiceController extends Controller
                 'address' => $profile->address,
                 'email' => $profile->email,
                 'phone' => $profile->phone,
-                'logoUrl' => '/brand/trustindo-logo-v2.jpeg',
+                'logoUrl' => $this->documentLogoUrl($profile->document_logo_path, (int) $profile->version),
             ],
+            'template' => $this->activeInvoiceTemplate(),
             'document' => [
                 'id' => $customerInvoice->id,
                 'reference' => $customerInvoice->invoice_uuid,
@@ -223,6 +225,66 @@ class CustomerInvoiceController extends Controller
                     'reference' => $reconciliation->reconciliation_uuid,
                 ])->values(),
             ],
+        ];
+    }
+
+    private function documentLogoUrl(?string $path, int $version): string
+    {
+        $fallback = asset('brand/trustindo-logo-v2.jpeg');
+        if (! is_string($path)
+            || ! str_starts_with($path, 'company/document-logos/')
+            || str_contains($path, '..')
+            || str_contains($path, '\\')
+            || str_contains($path, "\0")) {
+            return $fallback;
+        }
+
+        try {
+            $disk = Storage::disk('public');
+            if (! $disk->exists($path) || $disk->size($path) > 2 * 1024 * 1024) {
+                return $fallback;
+            }
+            $image = @getimagesizefromstring($disk->get($path));
+            if (! is_array($image) || ! in_array($image['mime'], ['image/png', 'image/jpeg', 'image/webp'], true)) {
+                return $fallback;
+            }
+
+            return $disk->url($path).'?v='.rawurlencode((string) $version);
+        } catch (\Throwable) {
+            return $fallback;
+        }
+    }
+
+    /** @return array{heading: string, introduction: ?string, footer: ?string} */
+    private function activeInvoiceTemplate(): array
+    {
+        $defaults = ['heading' => 'Draft Invoice', 'introduction' => null, 'footer' => null];
+        $template = DB::table('document_templates')->where('type', 'INVOICE')->first(['id', 'version']);
+        if (! $template instanceof \stdClass || (int) $template->version < 1) {
+            return $defaults;
+        }
+
+        $json = DB::table('document_template_versions')
+            ->where('document_template_id', $template->id)
+            ->where('version', $template->version)
+            ->value('content');
+        if (! is_string($json)) {
+            return $defaults;
+        }
+
+        try {
+            $content = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            return $defaults;
+        }
+        if (! is_array($content)) {
+            return $defaults;
+        }
+
+        return [
+            'heading' => is_string($content['heading'] ?? null) ? $content['heading'] : $defaults['heading'],
+            'introduction' => is_string($content['introduction'] ?? null) ? $content['introduction'] : null,
+            'footer' => is_string($content['footer'] ?? null) ? $content['footer'] : null,
         ];
     }
 }

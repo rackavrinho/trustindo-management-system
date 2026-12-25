@@ -6,6 +6,7 @@ use App\Models\PaymentRequest;
 use App\Models\Permission;
 use App\Models\PurchaseRequest;
 use App\Models\Role;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Models\VendorInvoice;
 use Database\Seeders\RbacSeeder;
@@ -49,6 +50,33 @@ function paymentRequestPayload(array $overrides = []): array
         'requested_at' => '2026-11-09',
         'notes' => 'Catatan internal',
     ], $overrides);
+}
+
+function paymentRequestVendorInvoice(string $vendor, string $amount, string $currency = 'IDR', ?int $supplierId = null): VendorInvoice
+{
+    $department = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $owner = User::factory()->create(['is_active' => true]);
+    $invoiceNumber = 'INV-PAY-'.Str::upper(Str::random(10));
+    $normalizedVendor = mb_strtoupper(trim((string) preg_replace('/\s+/u', ' ', $vendor)), 'UTF-8');
+
+    return VendorInvoice::query()->create([
+        'invoice_uuid' => (string) Str::uuid(),
+        'vendor_name' => $vendor,
+        'vendor_name_normalized' => $normalizedVendor,
+        'vendor_invoice_number' => $invoiceNumber,
+        'vendor_invoice_number_normalized' => $invoiceNumber,
+        'duplicate_fingerprint' => hash('sha256', (string) Str::uuid()),
+        'invoice_date' => '2026-11-24',
+        'amount' => $amount,
+        'supplier_id' => $supplierId,
+        'currency' => $currency,
+        'requester_id' => $owner->id,
+        'department_id' => $department->id,
+        'requester_name_snapshot' => $owner->name,
+        'department_name_snapshot' => $department->name,
+        'department_code_snapshot' => 'PURCHASING',
+        'status' => 'draft',
+    ]);
 }
 
 function paymentRequestPurchaseRequest(User $owner, string $amount = '75.00'): PurchaseRequest
@@ -140,7 +168,7 @@ it('keeps Payment Request department assignment out of default grants', function
         ->and(config('module_access.permission_modules')['payment_requests.assign_department'])->toBe('accounting');
 });
 
-it('references an authorized Purchasing invoice without changing either document status or amount', function () {
+it('accepts a full Payment Request for an authorized Purchasing invoice without changing either document', function () {
     $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference', 'purchase_requests.view']);
     $purchaseRequest = paymentRequestPurchaseRequest($actor, '400.00');
     $purchasing = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
@@ -154,6 +182,7 @@ it('references an authorized Purchasing invoice without changing either document
         'department_code_snapshot' => 'PURCHASING', 'status' => 'draft',
     ]);
     $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+        'recipient' => 'Vendor Link', 'amount' => '80.00', 'currency' => 'USD',
         'vendor_invoice_ids' => [$invoice->id], 'purchase_request_ids' => [$purchaseRequest->id],
     ]))->assertRedirect();
     $request = PaymentRequest::query()->firstOrFail();
@@ -162,8 +191,135 @@ it('references an authorized Purchasing invoice without changing either document
         ->and($request->purchaseRequests()->firstOrFail()->id)->toBe($purchaseRequest->id)
         ->and($invoice->fresh()->status)->toBe('draft')
         ->and($invoice->fresh()->amount)->toBe('80.00')
-        ->and($request->fresh()->amount)->toBe('123456789012345.67')
+        ->and($request->fresh()->amount)->toBe('80.00')
         ->and(AuditLog::query()->where('action', 'payment_request.vendor_invoices_referenced')->firstOrFail()->new_values)->toBe(['vendor_invoice_ids' => [$invoice->id]]);
+});
+
+it('rejects Payment Request amounts above or below the selected invoice total', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference']);
+    $invoice = paymentRequestVendorInvoice('Full Payment Vendor', '500.99');
+
+    foreach (['500.98', '501.00'] as $amount) {
+        $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+            'recipient' => 'Full Payment Vendor', 'amount' => $amount, 'currency' => 'IDR',
+            'vendor_invoice_ids' => [$invoice->id],
+        ]))->assertSessionHasErrors('amount');
+    }
+
+    expect(PaymentRequest::query()->count())->toBe(0);
+});
+
+it('accepts exact multi-invoice totals using decimal precision without float arithmetic', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference']);
+    $first = paymentRequestVendorInvoice('Precision Vendor', '90071992547409.99');
+    $second = paymentRequestVendorInvoice('Precision Vendor', '0.01');
+
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+        'recipient' => 'precision   vendor', 'amount' => '90071992547410.00', 'currency' => 'IDR',
+        'vendor_invoice_ids' => [$second->id, $first->id],
+    ]))->assertRedirect();
+
+    $paymentRequest = PaymentRequest::query()->firstOrFail();
+    expect($paymentRequest->amount)->toBe('90071992547410.00')
+        ->and($paymentRequest->vendorInvoices()->orderBy('vendor_invoices.id')->pluck('vendor_invoices.id')->all())->toBe([$first->id, $second->id]);
+});
+
+it('rejects invoices from different vendors or currencies', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference']);
+    $vendorOne = paymentRequestVendorInvoice('Vendor One', '10.00', 'IDR');
+    $vendorTwo = paymentRequestVendorInvoice('Vendor Two', '20.00', 'IDR');
+    $otherCurrency = paymentRequestVendorInvoice('Vendor One', '20.00', 'USD');
+
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+        'recipient' => 'Vendor One', 'amount' => '30.00', 'currency' => 'IDR',
+        'vendor_invoice_ids' => [$vendorOne->id, $vendorTwo->id],
+    ]))->assertSessionHasErrors('vendor_invoice_ids');
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+        'recipient' => 'Vendor One', 'amount' => '30.00', 'currency' => 'IDR',
+        'vendor_invoice_ids' => [$vendorOne->id, $otherCurrency->id],
+    ]))->assertSessionHasErrors('currency');
+
+    expect(PaymentRequest::query()->count())->toBe(0);
+});
+
+it('rejects invoices linked to different Supplier records even when their names match', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference']);
+    $firstSupplier = Supplier::query()->create(['name' => 'Same Display Name', 'created_by' => $actor->id]);
+    $secondSupplier = Supplier::query()->create(['name' => 'Same Display Name', 'created_by' => $actor->id]);
+    $first = paymentRequestVendorInvoice('Same Display Name', '10.00', 'IDR', $firstSupplier->id);
+    $second = paymentRequestVendorInvoice('Same Display Name', '20.00', 'IDR', $secondSupplier->id);
+
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+        'recipient' => 'Same Display Name', 'amount' => '30.00', 'currency' => 'IDR',
+        'vendor_invoice_ids' => [$first->id, $second->id],
+    ]))->assertSessionHasErrors('vendor_invoice_ids');
+    expect(PaymentRequest::query()->count())->toBe(0);
+});
+
+it('rejects a recipient that does not match the invoice vendor', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference']);
+    $invoice = paymentRequestVendorInvoice('Invoice Vendor', '25.00');
+
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+        'recipient' => 'Different Recipient', 'amount' => '25.00', 'currency' => 'IDR',
+        'vendor_invoice_ids' => [$invoice->id],
+    ]))->assertSessionHasErrors('recipient');
+    expect(PaymentRequest::query()->count())->toBe(0);
+});
+
+it('does not allow a Vendor Invoice already used by a historical or current Payment Request to be reused', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference']);
+    $invoice = paymentRequestVendorInvoice('Single Use Vendor', '70.00');
+    $payload = paymentRequestPayload([
+        'recipient' => 'Single Use Vendor', 'amount' => '70.00', 'currency' => 'IDR',
+        'vendor_invoice_ids' => [$invoice->id],
+    ]);
+
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), $payload)->assertRedirect();
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), $payload)->assertSessionHasErrors('vendor_invoice_ids');
+
+    expect(PaymentRequest::query()->count())->toBe(1)
+        ->and($invoice->fresh()->paymentRequests()->count())->toBe(1);
+});
+
+it('omits invoices already referenced by any Payment Request from the create form', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference']);
+    $available = paymentRequestVendorInvoice('Available Vendor', '18.25');
+    $used = paymentRequestVendorInvoice('Used Vendor', '90.00');
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+        'recipient' => 'Used Vendor', 'amount' => '90.00', 'currency' => 'IDR',
+        'vendor_invoice_ids' => [$used->id],
+    ]))->assertRedirect();
+
+    $this->actingAs($actor)->get(route('accounting.payment-requests.create'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('vendorInvoices.0.id', $available->id)
+        ->where('vendorInvoices.0.amount', '18.25')
+        ->missing('vendorInvoices.1.id'));
+});
+
+it('locks selected invoices in ascending ID order before creating a Payment Request', function () {
+    $actor = paymentRequestActor(['payment_requests.view', 'payment_requests.create', 'vendor_invoices.payment_request_reference']);
+    $first = paymentRequestVendorInvoice('Lock Vendor', '10.00');
+    $second = paymentRequestVendorInvoice('Lock Vendor', '20.00');
+    $connection = DB::connection();
+    $connection->flushQueryLog();
+    $connection->enableQueryLog();
+
+    $this->actingAs($actor)->post(route('accounting.payment-requests.store'), paymentRequestPayload([
+        'recipient' => 'Lock Vendor', 'amount' => '30.00', 'currency' => 'IDR',
+        'vendor_invoice_ids' => [$second->id, $first->id],
+    ]))->assertRedirect();
+
+    $lockQueries = collect($connection->getQueryLog())
+        ->pluck('query')
+        ->map(fn (string $query): string => strtolower($query))
+        ->filter(fn (string $query): bool => str_contains($query, 'from "vendor_invoices"') && str_contains($query, 'for update'))
+        ->values();
+    $connection->disableQueryLog();
+
+    expect($lockQueries)->toHaveCount(1)
+        ->and($lockQueries[0])->toContain('order by "id" asc for update');
 });
 
 it('lets an Accounting Admin select eligible Purchasing invoices through the seeded reference grant', function (): void {

@@ -7,6 +7,7 @@ type VendorInvoiceOption = {
     id: number;
     invoice_uuid: string;
     vendor_name: string;
+    supplier_id: number | null;
     vendor_invoice_number: string;
     amount: string;
     currency: string;
@@ -21,6 +22,36 @@ type PurchaseRequestOption = {
     total_estimated: string;
 };
 type Department = { id: number; name: string; code: string };
+
+function toMinorUnits(value: string): bigint {
+    const [whole, fraction = ''] = value.split('.');
+    return BigInt(whole || '0') * 100n + BigInt((fraction + '00').slice(0, 2));
+}
+
+function fromMinorUnits(value: bigint): string {
+    const whole = value / 100n;
+    const fraction = (value % 100n).toString().padStart(2, '0');
+    return `${whole}.${fraction}`;
+}
+
+function formatAmount(value: string): string {
+    const [whole, fraction = '00'] = value.split('.');
+    return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${fraction.padEnd(2, '0')}`;
+}
+
+function invoicesHaveSameVendor(
+    first: VendorInvoiceOption,
+    second: VendorInvoiceOption,
+): boolean {
+    return (
+        first.vendor_name.trim().replace(/\s+/g, ' ').toUpperCase() ===
+            second.vendor_name.trim().replace(/\s+/g, ' ').toUpperCase() &&
+        (first.supplier_id === null ||
+            second.supplier_id === null ||
+            first.supplier_id === second.supplier_id)
+    );
+}
+
 export default function PaymentRequestCreate({
     today,
     vendorInvoices = [],
@@ -45,6 +76,46 @@ export default function PaymentRequestCreate({
         vendor_invoice_ids: [] as number[],
         purchase_request_ids: [] as number[],
     });
+    const selectedInvoices = vendorInvoices.filter((invoice) =>
+        form.data.vendor_invoice_ids.includes(invoice.id),
+    );
+    const selectedInvoiceTotal = selectedInvoices.reduce(
+        (total, invoice) => total + toMinorUnits(invoice.amount),
+        0n,
+    );
+
+    const toggleVendorInvoice = (invoice: VendorInvoiceOption) => {
+        const currentIds = form.data.vendor_invoice_ids;
+        const isSelected = currentIds.includes(invoice.id);
+        const nextInvoices = isSelected
+            ? selectedInvoices.filter((selected) => selected.id !== invoice.id)
+            : [...selectedInvoices, invoice];
+
+        if (!isSelected && selectedInvoices.length > 0) {
+            if (
+                !invoicesHaveSameVendor(selectedInvoices[0], invoice) ||
+                invoice.currency !== selectedInvoices[0].currency
+            ) {
+                return;
+            }
+        }
+
+        const nextIds = isSelected
+            ? currentIds.filter((id) => id !== invoice.id)
+            : [...currentIds, invoice.id];
+        form.setData('vendor_invoice_ids', nextIds);
+
+        if (nextInvoices.length > 0) {
+            const total = nextInvoices.reduce(
+                (sum, selected) => sum + toMinorUnits(selected.amount),
+                0n,
+            );
+            form.setData('amount', fromMinorUnits(total));
+            form.setData('currency', nextInvoices[0].currency);
+            form.setData('recipient', nextInvoices[0].vendor_name);
+        }
+    };
+
     const submit = (event: FormEvent) => {
         event.preventDefault();
         form.transform((data) => {
@@ -122,6 +193,7 @@ export default function PaymentRequestCreate({
                             required
                             maxLength={200}
                             className="field w-full"
+                            readOnly={selectedInvoices.length > 0}
                             value={form.data.recipient}
                             onChange={(event) =>
                                 form.setData('recipient', event.target.value)
@@ -135,6 +207,7 @@ export default function PaymentRequestCreate({
                             pattern="(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,2})?"
                             placeholder="0.00"
                             className="field w-full"
+                            readOnly={selectedInvoices.length > 0}
                             value={form.data.amount}
                             onChange={(event) =>
                                 form.setData('amount', event.target.value)
@@ -152,6 +225,7 @@ export default function PaymentRequestCreate({
                             pattern="[A-Z]{3}"
                             placeholder="IDR"
                             className="field w-full uppercase"
+                            readOnly={selectedInvoices.length > 0}
                             value={form.data.currency}
                             onChange={(event) =>
                                 form.setData(
@@ -248,42 +322,61 @@ export default function PaymentRequestCreate({
                         <label key={invoice.id} className="flex gap-2 text-sm">
                             <input
                                 type="checkbox"
+                                disabled={
+                                    selectedInvoices.length > 0 &&
+                                    !form.data.vendor_invoice_ids.includes(
+                                        invoice.id,
+                                    ) &&
+                                    (!invoicesHaveSameVendor(
+                                        selectedInvoices[0],
+                                        invoice,
+                                    ) ||
+                                        invoice.currency !==
+                                            selectedInvoices[0].currency)
+                                }
                                 checked={form.data.vendor_invoice_ids.includes(
                                     invoice.id,
                                 )}
-                                onChange={() =>
-                                    form.setData(
-                                        'vendor_invoice_ids',
-                                        form.data.vendor_invoice_ids.includes(
-                                            invoice.id,
-                                        )
-                                            ? form.data.vendor_invoice_ids.filter(
-                                                  (id) => id !== invoice.id,
-                                              )
-                                            : [
-                                                  ...form.data
-                                                      .vendor_invoice_ids,
-                                                  invoice.id,
-                                              ],
-                                    )
-                                }
+                                onChange={() => toggleVendorInvoice(invoice)}
                             />
                             <span>
                                 {invoice.vendor_name} ·{' '}
                                 {invoice.vendor_invoice_number} ·{' '}
-                                {invoice.invoice_uuid}
+                                {invoice.invoice_uuid} · {invoice.currency}{' '}
+                                {formatAmount(invoice.amount)}
                             </span>
                         </label>
                     ))}
                     {vendorInvoices.length === 0 && (
                         <p className="text-sm text-muted-foreground">
                             Tidak ada Invoice Vendor draft yang dapat
-                            direferensikan.
+                            direferensikan dan belum pernah digunakan.
+                        </p>
+                    )}
+                    {form.errors.vendor_invoice_ids && (
+                        <p className="text-sm text-destructive">
+                            {form.errors.vendor_invoice_ids}
+                        </p>
+                    )}
+                    {form.errors.currency && (
+                        <p className="text-sm text-destructive">
+                            {form.errors.currency}
+                        </p>
+                    )}
+                    {selectedInvoices.length > 0 && (
+                        <p className="text-sm font-medium">
+                            Total invoice dipilih:{' '}
+                            {selectedInvoices[0].currency}{' '}
+                            {formatAmount(fromMinorUnits(selectedInvoiceTotal))}
                         </p>
                     )}
                     <p className="text-xs text-muted-foreground">
-                        Referensi tidak mengubah nilai, status invoice, atau
-                        status Payment Request.
+                        Referensi menggunakan skema pengajuan penuh: nominal
+                        Payment Request harus sama dengan total invoice yang
+                        dipilih. Pembayaran sebagian atau cicilan tidak
+                        didukung. Hanya invoice dari vendor serta mata uang yang
+                        sama dapat dipilih bersama, dan invoice yang sudah
+                        digunakan tidak dapat dipilih kembali.
                     </p>
                 </fieldset>
                 <p className="rounded-lg bg-muted/40 p-4 text-sm text-muted-foreground">

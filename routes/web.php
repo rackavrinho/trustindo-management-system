@@ -41,10 +41,11 @@ use App\Http\Middleware\PrivateNoStore;
 use App\Http\Middleware\RequireEmailVerificationIfEnabled;
 use App\Http\Middleware\RequireInitialPasswordChange;
 use Illuminate\Support\Facades\Route;
+use Inertia\EncryptHistoryMiddleware;
 
 Route::redirect('/', '/login')->name('home');
 
-Route::middleware(['auth', RequireEmailVerificationIfEnabled::class, RequireInitialPasswordChange::class])->group(function () {
+Route::middleware(['auth', EncryptHistoryMiddleware::class, RequireEmailVerificationIfEnabled::class, RequireInitialPasswordChange::class])->group(function () {
     Route::get('/account/initial-password', [InitialPasswordController::class, 'edit'])->name('account.initial-password.edit');
     Route::put('/account/initial-password', [InitialPasswordController::class, 'update'])->middleware('throttle:6,1')->name('account.initial-password.update');
     Route::prefix('qms/internal-audits')->name('qms.internal-audits.')->group(function (): void {

@@ -9,6 +9,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -62,18 +63,34 @@ function leavePayload(Employee $employee, string $token, array $overrides = []):
     ], $overrides);
 }
 
-it('creates manual attendance in Jakarta local time, allows overnight checkout and multiple sessions per date', function (): void {
+it('creates one manual attendance per employee date in Jakarta local time and allows overnight checkout', function (): void {
     $actor = hrgaAttendanceLeaveActor();
     $employee = hrgaAttendanceLeaveEmployee($actor, departmentCode: 'ATTIME');
+    $otherEmployee = hrgaAttendanceLeaveEmployee($actor, departmentCode: 'ATTIMEOTHER');
     $usersBefore = User::query()->count();
 
     $this->actingAs($actor)->post(route('hr-ga.attendance.store'), attendancePayload($employee, (string) Str::uuid()))->assertRedirect();
-    $this->actingAs($actor)->post(route('hr-ga.attendance.store'), attendancePayload($employee, (string) Str::uuid()))->assertRedirect();
+    $connection = DB::connection();
+    $connection->flushQueryLog();
+    $connection->enableQueryLog();
+    $this->actingAs($actor)->post(route('hr-ga.attendance.store'), attendancePayload($employee, (string) Str::uuid()))->assertSessionHasErrors('attendance_date');
+    $duplicateQueries = collect($connection->getQueryLog())->pluck('query')->map(fn (string $query): string => strtolower($query));
+    $connection->disableQueryLog();
+    $employeeLockPosition = $duplicateQueries->search(fn (string $query): bool => str_contains($query, 'from "employees"') && str_contains($query, 'for update'));
+    $duplicateCheckPosition = $duplicateQueries->search(fn (string $query): bool => str_contains($query, 'from "employee_attendance_records"') && str_contains($query, 'attendance_date'));
+    $this->actingAs($actor)->post(route('hr-ga.attendance.store'), attendancePayload($employee, (string) Str::uuid(), [
+        'attendance_date' => '2026-12-02',
+        'check_in_at' => '2026-12-02T08:00',
+        'check_out_at' => '2026-12-03T08:00',
+    ]))->assertRedirect();
+    $this->actingAs($actor)->post(route('hr-ga.attendance.store'), attendancePayload($otherEmployee, (string) Str::uuid()))->assertRedirect();
 
-    expect(EmployeeAttendanceRecord::query()->count())->toBe(2)
+    expect(EmployeeAttendanceRecord::query()->count())->toBe(3)
         ->and(EmployeeAttendanceRecord::query()->first()->check_in_at->utc()->format('Y-m-d H:i'))->toBe('2026-12-01 01:00')
         ->and(EmployeeAttendanceRecord::query()->first()->check_out_at->utc()->format('Y-m-d H:i'))->toBe('2026-12-02 01:00')
-        ->and(User::query()->count())->toBe($usersBefore);
+        ->and(User::query()->count())->toBe($usersBefore)
+        ->and($employeeLockPosition)->toBeInt()
+        ->and($duplicateCheckPosition)->toBeGreaterThan($employeeLockPosition);
     $this->assertDatabaseHas('audit_logs', ['action' => 'attendance.created', 'subject_id' => EmployeeAttendanceRecord::query()->first()->id]);
 });
 
@@ -96,13 +113,40 @@ it('validates attendance check-in and check-out ordering', function (): void {
     $this->post(route('hr-ga.attendance.store'), attendancePayload($employee, (string) Str::uuid(), ['check_in_at' => null, 'check_out_at' => '2026-12-01T07:00']))->assertRedirect();
 });
 
-it('prevents accidental duplicate submissions by token without blocking legitimate attendance sessions', function (): void {
+it('prevents accidental duplicate submissions by submission token', function (): void {
     $actor = hrgaAttendanceLeaveActor();
     $employee = hrgaAttendanceLeaveEmployee($actor, departmentCode: 'ATDUP');
     $token = (string) Str::uuid();
     $this->actingAs($actor)->post(route('hr-ga.attendance.store'), attendancePayload($employee, $token))->assertRedirect();
     $this->post(route('hr-ga.attendance.store'), attendancePayload($employee, $token))->assertSessionHasErrors('submission_token');
     expect(EmployeeAttendanceRecord::query()->where('employee_id', $employee->id)->count())->toBe(1);
+});
+
+it('rejects an attendance correction that collides with another record for the same employee and date', function (): void {
+    $actor = hrgaAttendanceLeaveActor();
+    $employee = hrgaAttendanceLeaveEmployee($actor, departmentCode: 'ATCORRDUPE');
+    $first = EmployeeAttendanceRecord::query()->create([
+        'submission_token' => (string) Str::uuid(),
+        'employee_id' => $employee->id,
+        'attendance_date' => '2026-12-01',
+        'created_by' => $actor->id,
+    ]);
+    EmployeeAttendanceRecord::query()->create([
+        'submission_token' => (string) Str::uuid(),
+        'employee_id' => $employee->id,
+        'attendance_date' => '2026-12-02',
+        'created_by' => $actor->id,
+    ]);
+
+    $this->actingAs($actor)->put(route('hr-ga.attendance.update', $first), [
+        'attendance_date' => '2026-12-02',
+    ])->assertSessionHasErrors('attendance_date');
+    $this->put(route('hr-ga.attendance.update', $first), [
+        'attendance_date' => '2026-12-03',
+    ])->assertRedirect();
+
+    expect($first->fresh()->attendance_date->toDateString())->toBe('2026-12-03')
+        ->and(EmployeeAttendanceRecord::query()->where('employee_id', $employee->id)->count())->toBe(2);
 });
 
 it('creates leave administratively, allows overlapping entries, and does not create attendance or alter account state', function (): void {

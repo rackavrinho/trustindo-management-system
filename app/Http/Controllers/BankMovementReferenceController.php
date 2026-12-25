@@ -75,7 +75,7 @@ class BankMovementReferenceController extends Controller
 
         return Inertia::render('accounting/reconciliation/create', [
             'accounts' => $accounts,
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
         ]);
     }
 

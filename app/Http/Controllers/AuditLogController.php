@@ -277,6 +277,12 @@ class AuditLogController extends Controller
         }
 
         if (str_starts_with($log->action, 'problem_record.') || str_starts_with($log->action, 'internal_audit.')) {
+            if (str_starts_with($log->action, 'problem_record.updated')) {
+                return Arr::only($values, [
+                    'problem_record_id', 'problem_number', 'title', 'problem_type',
+                    'department_id', 'responsible_employee_id', 'reported_date', 'due_date', 'changed_fields',
+                ]);
+            }
             return Arr::only($values, ['problem_record_id', 'internal_audit_id', 'status', 'changed_fields']);
         }
 

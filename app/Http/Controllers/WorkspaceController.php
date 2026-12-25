@@ -101,6 +101,11 @@ class WorkspaceController extends Controller
             'reset_app_icon' => ['nullable', 'boolean'],
             'reset_favicon' => ['nullable', 'boolean'],
             'version' => ['required', 'integer', 'min:0'],
+        ], [
+            'document_logo.uploaded' => 'Upload logo gagal. Pastikan ukuran file tidak lebih dari 2 MB.',
+            'document_logo.max' => 'Ukuran logo maksimal 2 MB.',
+            'app_icon.uploaded' => 'Upload ikon aplikasi gagal. Pastikan ukuran file tidak lebih dari 2 MB.',
+            'favicon.uploaded' => 'Upload favicon gagal. Pastikan ukuran file tidak lebih dari 1 MB.',
         ]);
 
         $pathDirectories = [

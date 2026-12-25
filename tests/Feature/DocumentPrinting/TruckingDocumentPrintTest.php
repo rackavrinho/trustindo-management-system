@@ -256,6 +256,15 @@ it('prints an eligible Trucking invoice from its stored amount and authorized ma
     $quotation = phase4bPrintTruckingQuotation($customer, $sales);
     $po = phase4bPrintPo($customer, $sales, $quotation);
     $invoice = phase4bPrintInvoice($po, $sales);
+    $invoiceTemplate = DB::table('document_templates')->where('type', 'INVOICE')->first();
+    DB::table('document_template_versions')->insert([
+        'document_template_id' => $invoiceTemplate->id,
+        'version' => 1,
+        'content' => json_encode(['heading' => 'Invoice Trucking Aktif', 'introduction' => '', 'footer' => 'Catatan trucking'], JSON_THROW_ON_ERROR),
+        'created_by' => null,
+        'created_at' => now(),
+    ]);
+    DB::table('document_templates')->where('id', $invoiceTemplate->id)->update(['version' => 1]);
     $schedule = phase4bPrintSchedule($customer, $ops, $quotation, 'P4B-INV-SCH');
     $note = phase4bPrintDeliveryNote($customer, $ops, $schedule);
     $reconciliation = phase4bPrintReconciliation($customer, $ops, [$note]);
@@ -283,8 +292,13 @@ it('prints an eligible Trucking invoice from its stored amount and authorized ma
             ->where('document.currency', 'IDR')
             ->where('document.totalAmount', '800.00')
             ->where('document.purchaseOrders.0.number', 'INVOICE-PO-SNAPSHOT')
-            ->where('document.reconciliations.0.reference', $reconciliation->reconciliation_uuid));
+            ->where('document.reconciliations.0.reference', $reconciliation->reconciliation_uuid)
+            ->where('company.logoUrl', asset('brand/trustindo-logo-v2.jpeg'))
+            ->where('template.heading', 'Invoice Trucking Aktif')
+            ->where('template.introduction', '')
+            ->where('template.footer', 'Catatan trucking'));
     $this->actingAs($sales)->get(route('sales.customer-invoices.trucking-print-preview', $invoice))->assertOk();
+    expect($sales->hasPermission('settings.view'))->toBeFalse();
 
     expect([
         $invoice->fresh()->status,

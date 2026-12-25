@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Employees;
 
 use App\Models\Department;
+use App\Models\Position;
 use App\Models\User;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -57,6 +58,8 @@ class UpdateEmployeeRequest extends FormRequest
             'module_access.*' => ['string', Rule::in($this->availableModules())],
             'department_access' => ['sometimes', 'array'],
             'department_access.*' => ['integer', Rule::exists('departments', 'id')->where('is_active', true)],
+            'department_transfer_reviewed' => ['sometimes', 'boolean'],
+            'department_module_omission_confirmed' => ['sometimes', 'boolean'],
             'module_access_action' => ['prohibited'],
             'password' => ['prohibited'],
             'password_confirmation' => ['prohibited'],
@@ -78,7 +81,39 @@ class UpdateEmployeeRequest extends FormRequest
             }
 
             $effectiveRole = is_string($selectedRole) && $selectedRole !== '' ? $selectedRole : $employee->roles()->value('slug');
-            if (in_array($effectiveRole, ['admin', 'user'], true) && ! $this->exists('module_access')) {
+            $currentRole = $employee->roles()->value('slug');
+            $roleChanged = is_string($selectedRole) && $selectedRole !== '' && $selectedRole !== $currentRole;
+
+            $currentDepartmentId = $employee->position_id === null
+                ? null
+                : Position::query()->whereKey($employee->position_id)->value('department_id');
+            $currentDepartmentId = $currentDepartmentId === null ? null : (int) $currentDepartmentId;
+            $requestedDepartmentId = filled($this->input('department_id')) ? (int) $this->input('department_id') : null;
+            $departmentChanged = $currentDepartmentId !== $requestedDepartmentId;
+
+            if ($departmentChanged && ! $this->boolean('department_transfer_reviewed')) {
+                $validator->errors()->add('department_transfer_reviewed', 'Tinjau dan konfirmasi ringkasan perubahan Department dan akses modul sebelum menyimpan.');
+            }
+
+            if ($departmentChanged && in_array($effectiveRole, ['admin', 'user'], true)) {
+                $departmentCode = $requestedDepartmentId === null
+                    ? null
+                    : Department::query()->whereKey($requestedDepartmentId)->where('is_active', true)->value('code');
+                $departmentModules = config('rbac.department_modules', []);
+                $targetModule = is_string($departmentCode) && is_array($departmentModules)
+                    ? ($departmentModules[$departmentCode] ?? null)
+                    : null;
+                $selectedModules = array_values(array_filter((array) $this->input('module_access', []), 'is_string'));
+
+                if ((! is_string($targetModule) || ! in_array($targetModule, $selectedModules, true))
+                    && ! $this->boolean('department_module_omission_confirmed')) {
+                    $validator->errors()->add('department_module_omission_confirmed', 'Konfirmasi secara eksplisit jika modul Department baru tidak akan diberikan kepada pengguna.');
+                }
+            }
+
+            if (in_array($effectiveRole, ['admin', 'user'], true)
+                && ! $this->exists('module_access')
+                && ($departmentChanged || $roleChanged)) {
                 $validator->errors()->add('module_access', 'Pilih Hak Akses Modul untuk role Admin atau User.');
             }
             if ($effectiveRole === 'super_admin' && $this->exists('module_access')) {
