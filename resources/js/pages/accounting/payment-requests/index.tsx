@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Plus } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RecordEmpty, StatusBadge } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate, formatMoney } from '@/lib/sales-format';
@@ -113,6 +114,7 @@ export default function PaymentRequestsIndex({
                                     <th className="p-3">Nominal</th>
                                     <th className="p-3">Departemen</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -122,12 +124,9 @@ export default function PaymentRequestsIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/accounting/payment-requests/${row.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {row.request_uuid.slice(0, 12)}…
-                                            </Link>
+                                            </span>
                                         </td>
                                         <td className="p-3">
                                             {formatDate(row.requested_at)}
@@ -147,6 +146,15 @@ export default function PaymentRequestsIndex({
                                         </td>
                                         <td className="p-3">
                                             <StatusBadge status={row.status} />
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/accounting/payment-requests/${row.id}`}
+                                                    label="Lihat Permintaan Pembayaran"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

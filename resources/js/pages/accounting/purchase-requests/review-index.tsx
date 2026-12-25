@@ -1,8 +1,10 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
+import { Eye } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { StatusBadge } from '@/components/sales-records';
+import { TableRowAction } from '@/components/table-row-action';
 
 type PurchaseRequest = {
     id: number;
@@ -64,7 +66,7 @@ export default function PurchaseRequestReviewIndex({
                                     <th className="p-3">Department</th>
                                     <th className="p-3">Uraian</th>
                                     <th className="p-3">Status</th>
-                                    <th className="p-3">Aksi</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -87,12 +89,13 @@ export default function PurchaseRequestReviewIndex({
                                             <StatusBadge status="submitted" />
                                         </td>
                                         <td className="p-3">
-                                            <Link
-                                                className="text-primary hover:underline"
-                                                href={`/accounting/purchase-requests/review/${row.id}`}
-                                            >
-                                                Tinjau
-                                            </Link>
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/accounting/purchase-requests/review/${row.id}`}
+                                                    label="Tinjau Purchase Request"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

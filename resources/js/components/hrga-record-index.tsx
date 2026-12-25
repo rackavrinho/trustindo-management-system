@@ -1,10 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Pencil, Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { TableRowAction } from '@/components/table-row-action';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 
@@ -23,7 +23,6 @@ export type HrgaListRecord = {
 type Props = {
     kind: 'attendance' | 'leave';
     records: Paginated<HrgaListRecord>;
-    summary: { total: number };
     filters: {
         search: string;
         employee_id: number | '';
@@ -42,12 +41,9 @@ type Props = {
     canUpdate: boolean;
 };
 
-const pendingCards = ['Menunggu', 'Diproses', 'Selesai', 'Perlu review'];
-
 export function HrgaRecordIndex({
     kind,
     records,
-    summary,
     filters,
     employees,
     departments,
@@ -98,12 +94,6 @@ export function HrgaRecordIndex({
                         : 'Catatan administratif cuti; pencatatan ini bukan bukti persetujuan.'
                 }
             />
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <Summary title={`Total ${title}`} value={summary.total} />
-                {pendingCards.map((card) => (
-                    <Summary key={card} title={card} value={null} />
-                ))}
-            </div>
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex flex-col justify-end gap-2 border-b border-divider pb-4 sm:flex-row">
                     <FilterSheet
@@ -220,7 +210,7 @@ export function HrgaRecordIndex({
                                     <th className="p-3">Penanggung jawab</th>
                                     <th className="p-3">Tanggal dibuat</th>
                                     <th className="p-3">Status</th>
-                                    <th className="p-3">Aksi</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -231,12 +221,9 @@ export function HrgaRecordIndex({
                                     >
                                         <td className="p-3">{record.id}</td>
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`${base}/${record.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {record.employee}
-                                            </Link>
+                                            </span>
                                             <span className="block text-xs text-muted-foreground">
                                                 {record.employee_number ?? '—'}{' '}
                                                 · {record.department}
@@ -253,20 +240,20 @@ export function HrgaRecordIndex({
                                             Catatan administratif
                                         </td>
                                         <td className="p-3">
-                                            <Link href={`${base}/${record.id}`}>
-                                                Detail
-                                            </Link>
-                                            {canUpdate && (
-                                                <>
-                                                    {' '}
-                                                    ·{' '}
-                                                    <Link
+                                            <div className="flex items-center justify-end gap-1">
+                                                <TableRowAction
+                                                    href={`${base}/${record.id}`}
+                                                    label={`Lihat data ${record.id}`}
+                                                    icon={Eye}
+                                                />
+                                                {canUpdate && (
+                                                    <TableRowAction
                                                         href={`${base}/${record.id}/edit`}
-                                                    >
-                                                        Koreksi
-                                                    </Link>
-                                                </>
-                                            )}
+                                                        label={`Edit data ${record.id}`}
+                                                        icon={Pencil}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
@@ -288,26 +275,5 @@ export function HrgaRecordIndex({
                 <Pagination page={records} />
             </section>
         </div>
-    );
-}
-
-function Summary({ title, value }: { title: string; value: number | null }) {
-    return (
-        <Card className="gap-2 py-4">
-            <CardHeader className="px-4">
-                <CardTitle className="text-sm font-normal text-muted-foreground">
-                    {title}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="px-4 text-lg font-semibold">
-                {value === null ? (
-                    <span className="text-sm font-normal text-muted-foreground">
-                        Belum ditentukan
-                    </span>
-                ) : (
-                    value
-                )}
-            </CardContent>
-        </Card>
     );
 }

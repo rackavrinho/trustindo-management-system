@@ -187,7 +187,7 @@ it('filters search, status, report dates and overdue while summaries remain auth
     problemRecord($actor, $department, ['title' => 'Needle underway', 'status' => 'in_progress', 'reported_date' => '2026-12-02']);
     problemRecord($actor, $department, ['title' => 'Other done', 'status' => 'completed', 'reported_date' => '2026-12-03']);
     $this->actingAs($actor)->get(route('qms.problem-records.index', ['search' => 'Needle', 'status' => 'in_progress', 'from' => '2026-12-02', 'to' => '2026-12-02']))
-        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('summary.total', 3)->where('summary.open', 1)->where('summary.in_progress', 1)->where('summary.completed', 1)->where('records.total', 1)->where('records.data.0.title', 'Needle underway'));
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('summary.total', 3)->where('summary.open', 1)->where('summary.in_progress', 1)->where('summary.completed', 1)->where('records.total', 1)->where('records.data.0.title', 'Needle underway')->where('records.data.0.canUpdate', true));
 });
 
 it('calculates overdue using Jakarta date boundaries and excludes completed or missing due dates', function (): void {
@@ -199,7 +199,7 @@ it('calculates overdue using Jakarta date boundaries and excludes completed or m
     problemRecord($actor, $department, ['due_date' => null]);
     Carbon::setTestNow(Carbon::parse('2026-12-05 00:01:00', 'Asia/Jakarta'));
     try {
-        $this->actingAs($actor)->get(route('qms.problem-records.index', ['overdue' => 1]))->assertOk()->assertInertia(fn (Assert $page) => $page->where('summary.overdue', 1)->where('records.total', 1)->where('records.data.0.id', $late->id)->where('records.data.0.overdue', true));
+        $this->actingAs($actor)->get(route('qms.problem-records.index', ['overdue' => 1]))->assertOk()->assertInertia(fn (Assert $page) => $page->where('summary.overdue', 1)->where('records.total', 1)->where('records.data.0.id', $late->id)->where('records.data.0.overdue', true)->where('records.data.0.canUpdate', true));
     } finally {
         Carbon::setTestNow();
     }
@@ -234,7 +234,11 @@ it('updates records without changing status and audits only changed field names'
     unset($payload['submission_token']);
     $this->actingAs($actor)->put(route('qms.problem-records.update', $record), $payload)->assertRedirect();
     $log = AuditLog::query()->where('action', 'problem_record.updated')->firstOrFail();
-    expect($record->fresh()->status)->toBe('open')->and($log->new_values['changed_fields'])->toContain('description')->and(json_encode($log->new_values))->not->toContain('new sensitive body');
+    expect($record->fresh()->status)->toBe('open')
+        ->and($log->new_values['changed_fields'])->toContain('description')
+        ->and($log->old_values['title'])->toBe('Fixture problem')
+        ->and($log->new_values['title'])->toBe('Revised title')
+        ->and(json_encode($log->new_values))->not->toContain('new sensitive body');
 });
 
 it('changes status manually, records old and new values, and makes repeat status requests idempotent', function (): void {
@@ -265,13 +269,14 @@ it('enforces department scope on listing, summary, detail and mutations unless e
     $actor = problemActor($department);
     $own = problemRecord($actor, $department);
     $outside = problemRecord($actor, $other);
-    $this->actingAs($actor)->get(route('qms.problem-records.index'))->assertInertia(fn (Assert $page) => $page->where('summary.total', 1)->where('records.total', 1)->where('records.data.0.id', $own->id));
+    $this->actingAs($actor)->get(route('qms.problem-records.index'))->assertInertia(fn (Assert $page) => $page->where('summary.total', 1)->where('records.total', 1)->where('records.data.0.id', $own->id)->where('records.data.0.canUpdate', true));
     $this->get(route('qms.problem-records.show', $outside))->assertForbidden();
     $payload = problemPayload($other, ['problem_number' => $outside->problem_number]);
     unset($payload['submission_token']);
     $this->put(route('qms.problem-records.update', $outside), $payload)->assertForbidden();
     $cross = problemActor($department, ['qms.access', 'problem_records.view', 'problem_records.update', 'problem_records.cross_department']);
-    $this->actingAs($cross)->get(route('qms.problem-records.show', $outside))->assertOk();
+    $this->actingAs($cross)->get(route('qms.problem-records.index'))->assertInertia(fn (Assert $page) => $page->where('records.data.0.canUpdate', true));
+    $this->get(route('qms.problem-records.show', $outside))->assertOk();
 });
 
 it('requires QMS in configured module allowlists and does not infer QMS access from HRGA', function (): void {
@@ -356,11 +361,33 @@ it('exposes Problem Record navigation only with its independent effective view p
     $this->actingAs($auditViewer)->get('/dashboard')->assertInertia(fn (Assert $page) => $page->where('auth.canViewProblemRecords', false)->where('auth.canViewInternalAudits', true));
 });
 
+it('allows a scoped QMS Admin to change Problem Record status and keeps other departments forbidden', function (): void {
+    app(RbacSeeder::class)->run();
+    $qms = Department::query()->create(['code' => 'QMS', 'name' => 'QMS', 'is_active' => true]);
+    $other = problemDepartment('Outside QMS');
+    $creator = problemActor($qms);
+    $record = problemRecord($creator, $qms);
+
+    $adminRole = Role::query()->where('slug', 'admin')->firstOrFail();
+    $admin = User::factory()->create(['is_active' => true]);
+    $admin->roles()->attach($adminRole);
+    $admin->configureModuleAccess(['qms']);
+    $admin->departmentAccessScopes()->sync([$qms->id]);
+
+    expect($admin->hasPermission('problem_records.change_status'))->toBeTrue();
+    $this->actingAs($admin)->patch(route('qms.problem-records.change-status', $record), ['status' => 'in_progress'])->assertRedirect();
+    expect($record->fresh()->status)->toBe('in_progress');
+
+    $outsideRecord = problemRecord($creator, $other);
+    $this->patch(route('qms.problem-records.change-status', $outsideRecord), ['status' => 'completed'])->assertForbidden();
+    expect($outsideRecord->fresh()->status)->toBe('open');
+});
+
 it('registers Problem Record permissions in the QMS module without automatic role grants', function (): void {
     app(RbacSeeder::class)->run();
     foreach (['problem_records.view', 'problem_records.create', 'problem_records.update', 'problem_records.change_status', 'problem_records.cross_department'] as $slug) {
         expect(Permission::query()->where('slug', $slug)->value('module'))->toBe('qms');
     }
     $superAdmin = Role::query()->where('slug', 'super_admin')->firstOrFail();
-    expect($superAdmin->permissions()->whereIn('slug', ['problem_records.view', 'problem_records.create', 'problem_records.update', 'problem_records.change_status', 'problem_records.cross_department'])->count())->toBe(0);
+    expect($superAdmin->permissions()->whereIn('slug', ['problem_records.view', 'problem_records.create', 'problem_records.update', 'problem_records.change_status', 'problem_records.cross_department'])->pluck('permissions.slug')->all())->toBe(['problem_records.view']);
 });

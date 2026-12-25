@@ -1,8 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Plus } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RecordEmpty, StatusBadge } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
@@ -23,6 +25,7 @@ type Props = {
     vendorInvoices: Paginated<VendorInvoice>;
     filters: { search: string };
     canCreate: boolean;
+    positionAssignmentRequired: boolean;
 };
 function amount(value: string): string {
     const [integer, fraction] = value.split('.');
@@ -33,6 +36,7 @@ export default function VendorInvoicesIndex({
     vendorInvoices,
     filters,
     canCreate,
+    positionAssignmentRequired,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
@@ -50,6 +54,16 @@ export default function VendorInvoicesIndex({
                 title="Invoice Vendor"
                 description="Pencatatan draft invoice yang diterima dari Vendor. Draft ini belum diverifikasi, disetujui, atau dibayar."
             />
+            {positionAssignmentRequired && (
+                <Alert>
+                    <AlertDescription>
+                        Super Admin memerlukan jabatan aktif pada Department
+                        Accounting untuk membuat Invoice Vendor di modul ini.
+                        Hubungi Super Admin pengelola akun untuk memperbarui
+                        penempatan.
+                    </AlertDescription>
+                </Alert>
+            )}
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
                     <FilterSheet
@@ -116,6 +130,7 @@ export default function VendorInvoicesIndex({
                                     <th className="p-3">Nominal</th>
                                     <th className="p-3">Departemen</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -125,12 +140,9 @@ export default function VendorInvoicesIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/accounting/vendor-invoices/${row.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {row.vendor_name}
-                                            </Link>
+                                            </span>
                                         </td>
                                         <td className="p-3">
                                             {row.vendor_invoice_number}
@@ -146,6 +158,15 @@ export default function VendorInvoicesIndex({
                                         </td>
                                         <td className="p-3">
                                             <StatusBadge status={row.status} />
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/accounting/vendor-invoices/${row.id}`}
+                                                    label="Lihat Invoice Vendor"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

@@ -11,6 +11,7 @@ use Database\Seeders\RbacSeeder;
 use Database\Seeders\WorkspaceSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 
@@ -89,7 +90,7 @@ it('seeds a limited operational User baseline only when the business role is fir
         'qms.access',
         'problem_records.update',
     )
-        ->and(count($baseline))->toBe(count(config('rbac.new_user_default_permissions')))
+        ->and(count($baseline))->toBe(count(config('rbac.default_role_permissions.user')))
         ->and($baseline)->not->toContain(
             'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject',
             'purchase_requests.assign_department', 'medical_records.view', 'medical_records.create',
@@ -105,6 +106,28 @@ it('seeds a limited operational User baseline only when the business role is fir
     app(RbacSeeder::class)->run();
 
     expect($userRole->fresh()->permissions()->where('permissions.slug', 'quotations.release')->exists())->toBeTrue();
+});
+
+it('maps only the confirmed Admin workflow grants in the fresh baseline', function (): void {
+    app(RbacSeeder::class)->run();
+    $superAdmin = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $admin = Role::query()->where('slug', 'admin')->firstOrFail();
+    $user = Role::query()->where('slug', 'user')->firstOrFail();
+
+    expect($superAdmin->permissions()->whereIn('slug', ['qms.access', 'internal_audits.view', 'problem_records.view'])->count())->toBe(3)
+        ->and($superAdmin->permissions()->whereIn('slug', ['internal_audits.create', 'internal_audits.update', 'internal_audits.change_status', 'problem_records.create', 'problem_records.update', 'problem_records.change_status', 'problem_records.cross_department', 'medical_records.view'])->exists())->toBeFalse()
+        ->and($admin->permissions()->whereIn('slug', [
+            'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject',
+            'problem_records.change_status', 'customer_invoices.accounting_view',
+            'customer_invoices.operational_reconciliation_reference',
+        ])->count())->toBe(6)
+        ->and($admin->permissions()->whereIn('slug', ['purchase_requests.assign_department', 'problem_records.cross_department', 'medical_records.view'])->exists())->toBeFalse()
+        ->and($user->permissions()->whereIn('slug', [
+            'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject',
+            'problem_records.change_status',
+        ])->exists())->toBeFalse();
+    expect($user->permissions()->whereIn('slug', ['hr_ga.access', 'employees.view'])->count())->toBe(2)
+        ->and($user->permissions()->whereIn('slug', ['employees.create', 'employees.update', 'attendance.view', 'leave.view', 'employee_trainings.view', 'company_assets.view', 'medical_records.view'])->exists())->toBeFalse();
 });
 
 it('maps every operational permission to a module and leaves only administrative permissions unmapped', function (): void {
@@ -194,4 +217,58 @@ it('keeps the permission catalogue available to internal RBAC and provisioning c
     expect(count($groups))->toBeGreaterThan(100)
         ->and(collect($groups)->pluck('module')->contains('other'))->toBeFalse()
         ->and(collect($groups)->pluck('slug'))->toContain('dashboard.view_department');
+});
+
+it('keeps WorkspaceSeeder idempotent without overwriting existing permission metadata or role grants', function (): void {
+    $seeder = app(WorkspaceSeeder::class);
+    $seeder->run();
+
+    $dashboardPermission = Permission::query()->where('slug', 'dashboard.view_department')->firstOrFail();
+    $dashboardPermission->forceFill([
+        'name' => 'Existing dashboard permission label',
+        'module' => 'dashboard',
+        'description' => 'Existing dashboard permission description',
+    ])->save();
+    $permissionMetadataBefore = Permission::query()
+        ->orderBy('id')
+        ->get(['id', 'name', 'slug', 'module', 'description'])
+        ->map(fn (Permission $permission): array => $permission->only(['id', 'name', 'slug', 'module', 'description']))
+        ->all();
+
+    expect(Role::query()->where('slug', 'pic')->exists())->toBeFalse();
+
+    $pic = Role::query()->create(['name' => 'Legacy PIC', 'slug' => 'pic', 'is_system' => false]);
+    $pic->permissions()->syncWithoutDetaching([$dashboardPermission->id]);
+    $customersPermission = Permission::query()->where('slug', 'customers.view')->firstOrFail();
+    $pic->permissions()->syncWithoutDetaching([$customersPermission->id]);
+
+    $grantsBefore = DB::table('permission_role')
+        ->orderBy('role_id')
+        ->orderBy('permission_id')
+        ->get(['role_id', 'permission_id'])
+        ->map(fn (object $grant): array => [(int) $grant->role_id, (int) $grant->permission_id])
+        ->all();
+
+    $seeder->run();
+
+    expect(Department::query()->count())->toBe(6)
+        ->and(Position::query()->count())->toBe(0)
+        ->and(Role::query()->where('slug', 'user')->count())->toBe(1)
+        ->and(Role::query()->where('slug', 'pic')->count())->toBe(1)
+        ->and(Role::query()->where('slug', 'user')->firstOrFail()->permissions()->pluck('permissions.slug')->sort()->values()->all())
+        ->toBe(collect(config('rbac.default_role_permissions.user'))->sort()->values()->all())
+        ->and($dashboardPermission->fresh()->name)->toBe('Existing dashboard permission label')
+        ->and($dashboardPermission->fresh()->module)->toBe('dashboard')
+        ->and($dashboardPermission->fresh()->description)->toBe('Existing dashboard permission description')
+        ->and(Permission::query()
+            ->orderBy('id')
+            ->get(['id', 'name', 'slug', 'module', 'description'])
+            ->map(fn (Permission $permission): array => $permission->only(['id', 'name', 'slug', 'module', 'description']))
+            ->all())->toBe($permissionMetadataBefore)
+        ->and(DB::table('permission_role')
+            ->orderBy('role_id')
+            ->orderBy('permission_id')
+            ->get(['role_id', 'permission_id'])
+            ->map(fn (object $grant): array => [(int) $grant->role_id, (int) $grant->permission_id])
+            ->all())->toBe($grantsBefore);
 });

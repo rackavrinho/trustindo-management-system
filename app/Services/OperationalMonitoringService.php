@@ -13,7 +13,7 @@ class OperationalMonitoringService
     public function __construct(private readonly OperationalMonitoringAuthorization $authorization) {}
 
     /** @param array{search?: string, unit_id?: int|null} $filters
-     * @return array{total_units: int, moving: null, stopped: null, completed_jobs: null, units: EloquentCollection<int, FleetUnit>, schedules: Builder<OperationalSchedule>}
+     * @return array{total_units: int, scheduled_units: int, unscheduled_units: int, schedule_count: int, delivery_note_count: int, units: EloquentCollection<int, FleetUnit>, schedules: Builder<OperationalSchedule>}
      */
     public function dashboard(User $actor, array $filters = []): array
     {
@@ -21,10 +21,10 @@ class OperationalMonitoringService
         $units = (clone $unitsQuery)->select(['id', 'unit_code', 'license_plate', 'unit_name'])->orderBy('unit_code')->get();
         $search = (string) ($filters['search'] ?? '');
         $schedules = $this->authorization->visibleSchedulesQuery($actor)
-            ->where('status', 'draft')
             ->with([
                 'customer:id,customer_code,name',
                 'fleetUnit:id,unit_code,license_plate,unit_name',
+                'deliveryNotes:id,operational_schedule_id,delivery_uuid,delivery_date,driver_name,status',
             ])
             ->when($filters['unit_id'] ?? null, fn (Builder $query, int $unitId) => $query->where('fleet_unit_id', $unitId))
             ->when($search !== '', function (Builder $query) use ($search): void {
@@ -43,9 +43,10 @@ class OperationalMonitoringService
 
         return [
             'total_units' => (clone $unitsQuery)->count(),
-            'moving' => null,
-            'stopped' => null,
-            'completed_jobs' => null,
+            'scheduled_units' => (clone $schedules)->distinct('fleet_unit_id')->count('fleet_unit_id'),
+            'unscheduled_units' => max(0, (clone $unitsQuery)->count() - (clone $schedules)->distinct('fleet_unit_id')->count('fleet_unit_id')),
+            'schedule_count' => (clone $schedules)->count(),
+            'delivery_note_count' => $this->authorization->visibleDeliveryNotesQuery($actor)->count(),
             'units' => $units,
             'schedules' => $schedules,
         ];

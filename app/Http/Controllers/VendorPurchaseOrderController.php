@@ -30,10 +30,9 @@ class VendorPurchaseOrderController extends Controller
 
         $validated = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'view' => ['nullable', 'in:active,deleted']]);
         $view = $validated['view'] ?? 'active';
-        abort_if($view === 'deleted' && ! $lifecycle->enabled(), 404);
+        abort_if($view === 'deleted', 404);
         $search = trim((string) ($validated['search'] ?? ''));
         $query = $authorization->visibleQuery($actor);
-        $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
         if ($search !== '') {
             $query->where(function ($query) use ($search): void {
                 $query->whereLike('purchase_order_uuid', "%{$search}%")
@@ -45,19 +44,17 @@ class VendorPurchaseOrderController extends Controller
         return Inertia::render('purchasing/vendor-purchase-orders/index', [
             'purchaseOrders' => $query->select([
                 'id', 'purchase_order_uuid', 'supplier_id', 'vendor_quotation_id', 'supplier_name_snapshot', 'vendor_quotation_reference_snapshot',
-                'department_id', 'department_code_snapshot', 'created_by', 'draft_date', 'currency', 'total_amount', 'status', 'released_at', 'created_at', 'deleted_at',
+                'department_id', 'department_code_snapshot', 'created_by', 'draft_date', 'currency', 'total_amount', 'status', 'released_at', 'created_at',
             ])->orderByDesc('draft_date')->orderByDesc('id')->paginate(10)->withQueryString()
-                ->through(function (VendorPurchaseOrder $purchaseOrder) use ($actor, $view, $lifecycle): array {
-                    $canDelete = $view === 'active' && $lifecycle->canDelete($actor, $purchaseOrder);
-                    $canRestore = $view === 'deleted' && $lifecycle->canRestore($actor, $purchaseOrder);
+                ->through(function (VendorPurchaseOrder $purchaseOrder) use ($actor, $lifecycle): array {
+                    $canDelete = $lifecycle->canDelete($actor, $purchaseOrder);
                     $data = $purchaseOrder->toArray();
-                    unset($data['created_by'], $data['supplier_id'], $data['vendor_quotation_id'], $data['department_code_snapshot'], $data['released_at'], $data['deleted_at']);
+                    unset($data['created_by'], $data['supplier_id'], $data['vendor_quotation_id'], $data['department_code_snapshot'], $data['released_at']);
 
-                    return $data + ['canDelete' => $canDelete, 'canRestore' => $canRestore];
+                    return $data + ['canDelete' => $canDelete];
                 }),
-            'filters' => ['search' => $search, 'view' => $view],
+            'filters' => ['search' => $search, 'view' => 'active'],
             'canCreate' => $actor->can('create', VendorPurchaseOrder::class),
-            'canManageDeleted' => $lifecycle->enabled(),
         ]);
     }
 

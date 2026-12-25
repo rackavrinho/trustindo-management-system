@@ -104,6 +104,8 @@ class AuditLogService
         ?Request $request = null,
         ?string $oldStatus = null,
         ?string $newStatus = null,
+        array $oldFieldValues = [],
+        array $newFieldValues = [],
     ): AuditLog {
         if (! $subject->exists || ! in_array($action, ['created', 'updated', 'status_changed'], true)) {
             throw new InvalidArgumentException('Unsupported action or unsaved Problem Record subject.');
@@ -118,6 +120,10 @@ class AuditLogService
             $oldValues = ['status' => $oldStatus];
             $newValues['status'] = $newStatus;
         } else {
+            if ($action === 'updated') {
+                $oldValues = $oldFieldValues;
+                $newValues = array_merge($newValues, $newFieldValues);
+            }
             $newValues['changed_fields'] = array_values(array_unique($changedFields));
         }
 
@@ -290,6 +296,7 @@ class AuditLogService
     private const USER_AUDIT_FIELDS = [
         'name',
         'email',
+        'department_id',
         'position_id',
         'position_title',
         'role_ids',
@@ -719,6 +726,8 @@ class AuditLogService
                 'order_amount' => $subject->order_amount,
                 'status' => $subject->status,
                 'quotation_ids' => $subject->quotations()->pluck('quotations.id')->all(),
+                'quotation_amount_difference_confirmed' => (bool) data_get($subject->po_snapshot, 'quotation_amount_difference_confirmed', false),
+                'quotation_amount_confirmation' => data_get($subject->po_snapshot, 'quotation_amount_confirmation'),
             ],
             'ip_address' => $request?->ip(),
             'user_agent' => $request?->userAgent() !== null ? Str::limit((string) $request->userAgent(), 500, '') : null,

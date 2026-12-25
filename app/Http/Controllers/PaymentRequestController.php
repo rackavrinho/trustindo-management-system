@@ -48,13 +48,13 @@ class PaymentRequestController extends Controller
         Gate::authorize('create', PaymentRequest::class);
 
         $actor = $request->user();
-        $invoices = $actor instanceof User ? $invoiceAuthorization->paymentRequestSelectableQuery($actor)->orderByDesc('id')->get(['id', 'invoice_uuid', 'vendor_name', 'vendor_invoice_number', 'amount', 'currency', 'status']) : collect();
+        $invoices = $actor instanceof User ? $invoiceAuthorization->paymentRequestSelectableQuery($actor)->orderByDesc('id')->get(['id', 'invoice_uuid', 'vendor_name', 'supplier_id', 'vendor_invoice_number', 'amount', 'currency', 'status']) : collect();
         $purchaseRequests = $actor instanceof User
             ? $purchaseRequestAuthorization->visibleQuery($actor)->whereIn('status', ['draft', 'approved'])->with('department:id,name')->orderByDesc('id')->get(['id', 'request_uuid', 'department_id', 'department_name_snapshot', 'total_estimated', 'status', 'created_at'])
             : collect();
 
         return Inertia::render('accounting/payment-requests/create', [
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
             'vendorInvoices' => $invoices,
             'purchaseRequests' => $purchaseRequests->map(fn ($purchaseRequest) => [
                 'id' => $purchaseRequest->id,

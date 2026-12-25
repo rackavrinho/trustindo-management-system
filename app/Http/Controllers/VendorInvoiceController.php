@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\VendorInvoices\StoreVendorInvoiceRequest;
 use App\Models\User;
 use App\Models\VendorInvoice;
+use App\Services\PurchaseRequestAuthorization;
 use App\Services\VendorInvoiceAuthorization;
 use App\Services\VendorInvoiceService;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +16,7 @@ use Inertia\Response;
 
 class VendorInvoiceController extends Controller
 {
-    public function index(Request $request, VendorInvoiceAuthorization $authorization): Response
+    public function index(Request $request, VendorInvoiceAuthorization $authorization, PurchaseRequestAuthorization $departmentAuthorization): Response
     {
         Gate::authorize('viewAny', VendorInvoice::class);
         $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
@@ -33,10 +34,14 @@ class VendorInvoiceController extends Controller
             ->latest('id')->paginate(15)->withQueryString()
             ->through(fn (VendorInvoice $invoice) => $this->summary($invoice));
 
+        $actor = $request->user();
+
         return Inertia::render('accounting/vendor-invoices/index', [
             'vendorInvoices' => $invoices,
             'filters' => ['search' => $search],
-            'canCreate' => $request->user()?->can('create', VendorInvoice::class) ?? false,
+            'canCreate' => $actor?->can('create', VendorInvoice::class) ?? false,
+            'positionAssignmentRequired' => $actor?->hasRole('super_admin')
+                && $departmentAuthorization->activeDepartment($actor)?->code !== 'ACC',
         ]);
     }
 
@@ -44,7 +49,7 @@ class VendorInvoiceController extends Controller
     {
         Gate::authorize('create', VendorInvoice::class);
 
-        return Inertia::render('accounting/vendor-invoices/create', ['today' => now()->toDateString()]);
+        return Inertia::render('accounting/vendor-invoices/create', ['today' => now('Asia/Jakarta')->toDateString()]);
     }
 
     public function show(VendorInvoice $vendorInvoice): Response

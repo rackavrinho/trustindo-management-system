@@ -1,4 +1,6 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
+import { Eye } from 'lucide-react';
+import { TableRowAction } from '@/components/table-row-action';
 import { useState } from 'react';
 import { PageTitle, Pagination } from '@/components/workspace';
 import type { Paginated } from '@/components/workspace';
@@ -8,6 +10,7 @@ export type Audit = {
     id: number;
     actor: { name: string; email: string } | null;
     action: string;
+    subject: { type: string; id: number; label: string };
     created_at: string;
     old_values: Record<string, unknown>;
     new_values: Record<string, unknown>;
@@ -263,7 +266,8 @@ export default function AuditLogs({
                                             'Waktu',
                                             'Pelaku',
                                             'Aktivitas',
-                                            'Detail',
+                                            'Target',
+                                            'Aksi',
                                         ].map((label) => (
                                             <th className="p-3" key={label}>
                                                 {label}
@@ -295,13 +299,16 @@ export default function AuditLogs({
                                                 {log.action}
                                             </td>
                                             <td className="p-3">
-                                                <Link
-                                                    className="text-primary"
-                                                    href={`/settings/audit-logs/${log.id}`}
-                                                    prefetch="hover"
-                                                >
-                                                    Lihat
-                                                </Link>
+                                                {log.subject.label}
+                                            </td>
+                                            <td className="p-3">
+                                                <div className="flex justify-end">
+                                                    <TableRowAction
+                                                        href={`/settings/audit-logs/${log.id}`}
+                                                        label="Lihat detail audit"
+                                                        icon={Eye}
+                                                    />
+                                                </div>
                                             </td>
                                         </tr>
                                     ))}

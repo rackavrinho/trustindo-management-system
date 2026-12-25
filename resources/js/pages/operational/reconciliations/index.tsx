@@ -1,4 +1,6 @@
 import { Head, Link } from '@inertiajs/react';
+import { Eye } from 'lucide-react';
+import { TableRowAction } from '@/components/table-row-action';
 import { Button } from '@/components/ui/button';
 import { PageTitle } from '@/components/workspace';
 
@@ -34,10 +36,9 @@ export default function OperationalReconciliationIndex({
             </div>
             <section className="panel divide-y divide-divider">
                 {reconciliations.data.map((row) => (
-                    <Link
-                        className="flex justify-between p-4 hover:bg-muted/30"
+                    <div
+                        className="flex items-center justify-between p-4"
                         key={row.id}
-                        href={`/operational/reconciliations/${row.id}`}
                     >
                         <span>
                             <strong>{row.reconciliation_uuid}</strong>
@@ -45,8 +46,15 @@ export default function OperationalReconciliationIndex({
                                 {row.customer ?? '—'}
                             </span>
                         </span>
-                        <span>{row.delivery_note_count} Surat Jalan</span>
-                    </Link>
+                        <span className="flex items-center gap-3">
+                            {row.delivery_note_count} Surat Jalan
+                            <TableRowAction
+                                href={`/operational/reconciliations/${row.id}`}
+                                label="Lihat Rekonsil Operasional"
+                                icon={Eye}
+                            />
+                        </span>
+                    </div>
                 ))}
                 {!reconciliations.data.length && (
                     <p className="p-5 text-muted-foreground">

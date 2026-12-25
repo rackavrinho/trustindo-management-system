@@ -31,13 +31,9 @@ class TradingCalculationController extends Controller
         abort_unless($actor instanceof User, 401);
         $search = trim((string) ($validated['search'] ?? ''));
         $view = $validated['view'] ?? 'active';
-        $canManageDeleted = $lifecycle->canViewDeleted($actor, 'trading-calculation');
-        abort_if($view === 'deleted' && ! $canManageDeleted, 403);
+        abort_if($view === 'deleted', 404);
 
         $query = $authorization->visibleQuery($actor);
-        if ($view === 'deleted') {
-            $query->withTrashed()->onlyTrashed();
-        }
         $calculations = $query
             ->with(['customer:id,name', 'creator:id,name'])
             ->when($search !== '', function ($query) use ($search): void {
@@ -49,15 +45,13 @@ class TradingCalculationController extends Controller
             ->when(isset($validated['status']), fn ($query) => $query->where('status', $validated['status']))
             ->latest('id')->paginate(15)->withQueryString()
             ->through(fn (TradingCalculation $item) => $this->summary($item) + [
-                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $item),
-                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $item),
+                'canDelete' => $lifecycle->canDelete($actor, $item),
             ]);
 
         return Inertia::render('sales/trading/index', [
             'calculations' => $calculations,
             'canCreate' => $request->user()?->can('create', TradingCalculation::class) ?? false,
-            'filters' => ['search' => $search, 'status' => $validated['status'] ?? null, 'view' => $view],
-            'canManageDeleted' => $canManageDeleted,
+            'filters' => ['search' => $search, 'status' => $validated['status'] ?? null, 'view' => 'active'],
             'quotation_contract' => [
                 'calculation_uuid' => 'stable snapshot identifier',
                 'currency' => 'IDR',

@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Plus } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 
@@ -106,6 +107,7 @@ export default function AccountsIndex({ accounts, filters, canCreate }: Props) {
                                     <th className="p-3">Currency</th>
                                     <th className="p-3">Status</th>
                                     <th className="p-3">Pembuat</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -115,12 +117,9 @@ export default function AccountsIndex({ accounts, filters, canCreate }: Props) {
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/accounting/accounts/${account.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {account.bank_name}
-                                            </Link>
+                                            </span>
                                         </td>
                                         <td className="p-3">
                                             {account.account_holder}
@@ -140,6 +139,15 @@ export default function AccountsIndex({ accounts, filters, canCreate }: Props) {
                                         </td>
                                         <td className="p-3">
                                             {account.created_by ?? '—'}
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/accounting/accounts/${account.id}`}
+                                                    label="Lihat Rekening"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

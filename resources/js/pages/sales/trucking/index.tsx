@@ -1,9 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Truck, Plus } from 'lucide-react';
+import { Truck, Eye, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { BusinessDataLifecycleAction } from '@/components/business-data-lifecycle-action';
+import { TableRowAction } from '@/components/table-row-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate, formatMoney } from '@/lib/sales-format';
@@ -19,19 +19,15 @@ type Calculation = {
     total_capital: string;
     selling_price: string;
     created_at: string;
-    canDelete: boolean;
-    canRestore: boolean;
 };
 type Props = {
     calculations: Paginated<Calculation>;
     canCreate: boolean;
-    canManageDeleted: boolean;
 };
 
 export default function TruckingIndex({
     calculations,
     canCreate,
-    canManageDeleted,
     filters,
 }: Props & { filters: { search: string; view: 'active' | 'deleted' } }) {
     const [search, setSearch] = useState(filters.search);
@@ -50,28 +46,6 @@ export default function TruckingIndex({
                 title="Kalkulator Trucking"
                 description="Simpan kalkulasi biaya dan harga sebagai snapshot historis."
             />
-            {canManageDeleted && (
-                <div className="flex gap-2">
-                    <Button
-                        asChild
-                        variant={
-                            filters.view === 'active' ? 'default' : 'outline'
-                        }
-                    >
-                        <Link href="/sales/trucking?view=active">Aktif</Link>
-                    </Button>
-                    <Button
-                        asChild
-                        variant={
-                            filters.view === 'deleted' ? 'default' : 'outline'
-                        }
-                    >
-                        <Link href="/sales/trucking?view=deleted">
-                            Terhapus
-                        </Link>
-                    </Button>
-                </div>
-            )}
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex justify-end gap-2 border-b border-divider pb-4">
                     <FilterSheet
@@ -138,7 +112,7 @@ export default function TruckingIndex({
                                     <th className="p-3">Total Modal</th>
                                     <th className="p-3">Harga Jual</th>
                                     <th className="p-3">Tanggal</th>
-                                    <th className="p-3">Aksi</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -148,26 +122,13 @@ export default function TruckingIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            {filters.view === 'active' ? (
-                                                <Link
-                                                    className="font-semibold text-primary hover:underline"
-                                                    href={`/sales/trucking/${row.id}`}
-                                                >
-                                                    {row.calculation_uuid.slice(
-                                                        0,
-                                                        8,
-                                                    )}
-                                                    …
-                                                </Link>
-                                            ) : (
-                                                <span className="font-semibold">
-                                                    {row.calculation_uuid.slice(
-                                                        0,
-                                                        8,
-                                                    )}
-                                                    …
-                                                </span>
-                                            )}
+                                            <span className="font-semibold">
+                                                {row.calculation_uuid.slice(
+                                                    0,
+                                                    8,
+                                                )}
+                                                …
+                                            </span>
                                         </td>
                                         <td className="p-3">
                                             {row.customer ?? 'Tanpa Customer'}
@@ -195,20 +156,15 @@ export default function TruckingIndex({
                                             {formatDate(row.created_at)}
                                         </td>
                                         <td className="p-3">
-                                            {(row.canDelete ||
-                                                row.canRestore) && (
-                                                <BusinessDataLifecycleAction
-                                                    type="trucking-calculation"
-                                                    id={row.id}
-                                                    identifier={
-                                                        row.calculation_uuid
-                                                    }
-                                                    deleted={
-                                                        filters.view ===
-                                                        'deleted'
-                                                    }
-                                                />
-                                            )}
+                                            <div className="flex items-center justify-end gap-1">
+                                                {filters.view === 'active' && (
+                                                    <TableRowAction
+                                                        href={`/sales/trucking/${row.id}`}
+                                                        label="Lihat Kalkulasi Trucking"
+                                                        icon={Eye}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

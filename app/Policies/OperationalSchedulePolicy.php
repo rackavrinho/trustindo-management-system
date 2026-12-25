@@ -38,9 +38,4 @@ class OperationalSchedulePolicy
     {
         return $this->lifecycle->canDelete($user, $schedule);
     }
-
-    public function restore(User $user, OperationalSchedule $schedule): bool
-    {
-        return $this->lifecycle->canRestore($user, $schedule);
-    }
 }

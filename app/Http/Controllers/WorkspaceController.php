@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\WorkspaceService;
 use Closure;
@@ -36,6 +37,7 @@ class WorkspaceController extends Controller
 
     public function company(Request $request, WorkspaceService $service): Response
     {
+        abort_unless($request->user()?->can('viewAny', SystemSetting::class), 403);
         $profile = DB::table('company_profiles')->find(1);
         abort_unless($profile instanceof \stdClass, 404);
 
@@ -99,6 +101,11 @@ class WorkspaceController extends Controller
             'reset_app_icon' => ['nullable', 'boolean'],
             'reset_favicon' => ['nullable', 'boolean'],
             'version' => ['required', 'integer', 'min:0'],
+        ], [
+            'document_logo.uploaded' => 'Upload logo gagal. Pastikan ukuran file tidak lebih dari 2 MB.',
+            'document_logo.max' => 'Ukuran logo maksimal 2 MB.',
+            'app_icon.uploaded' => 'Upload ikon aplikasi gagal. Pastikan ukuran file tidak lebih dari 2 MB.',
+            'favicon.uploaded' => 'Upload favicon gagal. Pastikan ukuran file tidak lebih dari 1 MB.',
         ]);
 
         $pathDirectories = [
@@ -196,11 +203,14 @@ class WorkspaceController extends Controller
 
     public function templates(Request $request, WorkspaceService $service): Response
     {
+        abort_unless($request->user()?->can('viewAny', SystemSetting::class), 403);
+
         return Inertia::render('templates/index', ['templates' => DB::table('document_templates')->orderBy('id')->get(), 'canEdit' => $service->canEdit($this->actor($request))]);
     }
 
     public function template(int $template, Request $request, WorkspaceService $service): Response
     {
+        abort_unless($request->user()?->can('viewAny', SystemSetting::class), 403);
         $record = DB::table('document_templates')->find($template);
         abort_if($record === null, 404);
         $versions = DB::table('document_template_versions')->where('document_template_id', $template)->orderByDesc('version')->get()->map(function ($version) {

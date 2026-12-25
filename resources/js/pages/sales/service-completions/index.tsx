@@ -1,8 +1,9 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { TableRowAction } from '@/components/table-row-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { RecordEmpty, StatusBadge } from '@/components/sales-records';
@@ -108,6 +109,7 @@ export default function ServiceCompletionsIndex({
                                     <th className="p-3">Tanggal</th>
                                     <th className="p-3">Uraian</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -117,16 +119,13 @@ export default function ServiceCompletionsIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/sales/service-completions/${row.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {row.completion_uuid.slice(
                                                     0,
                                                     12,
                                                 )}
                                                 …
-                                            </Link>
+                                            </span>
                                         </td>
                                         <td className="p-3">
                                             {row.external_po_number}
@@ -140,6 +139,15 @@ export default function ServiceCompletionsIndex({
                                         </td>
                                         <td className="p-3">
                                             <StatusBadge status={row.status} />
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/sales/service-completions/${row.id}`}
+                                                    label="Lihat Catatan Pekerjaan"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

@@ -49,9 +49,4 @@ class VendorPurchaseOrderPolicy
     {
         return $this->lifecycle->canDelete($user, $purchaseOrder);
     }
-
-    public function restore(User $user, VendorPurchaseOrder $purchaseOrder): bool
-    {
-        return $this->lifecycle->canRestore($user, $purchaseOrder);
-    }
 }

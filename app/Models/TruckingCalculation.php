@@ -30,6 +30,15 @@ class TruckingCalculation extends Model implements BusinessSoftDeletable
         ];
     }
 
+    public function hasPositiveCalculatedValues(): bool
+    {
+        $snapshotSellingPrice = data_get($this->result_snapshot, 'selling_price');
+
+        return $this->total_capital > 0
+            && $this->selling_price > 0
+            && is_numeric($snapshotSellingPrice) && (float) $snapshotSellingPrice > 0;
+    }
+
     /** @return BelongsTo<Customer, $this> */
     public function customer(): BelongsTo
     {

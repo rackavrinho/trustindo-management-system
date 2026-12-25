@@ -32,6 +32,18 @@ function fulfillmentUser(array $permissions, string $departmentCode = 'SALES'): 
         'is_active' => true,
     ]);
     $user = User::factory()->create(['is_active' => true, 'position_id' => $position->id]);
+    $businessRole = Role::query()->where('slug', 'user')->firstOrFail();
+    $fixturePermissionSlugs = [
+        ...deliveryPermissions(),
+        ...serviceCompletionPermissions(),
+        ...poViewPermissions(),
+        ...operationalDeliveryPermissions(),
+        'fleet_units.view',
+    ];
+    $businessRole->permissions()->detach(Permission::query()->whereIn('slug', $fixturePermissionSlugs)->pluck('id'));
+    $user->roles()->attach($businessRole->id);
+    $user->configureModuleAccess($departmentCode === 'OPS' ? ['operational'] : ['sales']);
+
     $role = Role::query()->create(['name' => 'Fulfillment Role', 'slug' => 'fulfillment_'.uniqid()]);
     $role->permissions()->sync(Permission::query()->whereIn('slug', $permissions)->pluck('id'));
     $user->roles()->attach($role->id);

@@ -39,9 +39,4 @@ class VendorQuotationPolicy
     {
         return $this->lifecycle->canDelete($user, $quotation);
     }
-
-    public function restore(User $user, VendorQuotation $quotation): bool
-    {
-        return $this->lifecycle->canRestore($user, $quotation);
-    }
 }

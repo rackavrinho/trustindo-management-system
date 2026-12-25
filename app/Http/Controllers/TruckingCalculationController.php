@@ -30,12 +30,8 @@ class TruckingCalculationController extends Controller
         ]);
         $search = trim((string) ($validated['search'] ?? ''));
         $view = $validated['view'] ?? 'active';
-        $canManageDeleted = $lifecycle->canViewDeleted($actor, 'trucking-calculation');
-        abort_if($view === 'deleted' && ! $canManageDeleted, 403);
+        abort_if($view === 'deleted', 404);
         $query = $authorization->visibleQuery($actor);
-        if ($view === 'deleted') {
-            $query->withTrashed()->onlyTrashed();
-        }
         $items = $query
             ->with(['customer:id,name', 'creator:id,name'])
             ->when($search !== '', function ($query) use ($search): void {
@@ -47,15 +43,13 @@ class TruckingCalculationController extends Controller
             })
             ->latest('id')->paginate(15)->withQueryString()
             ->through(fn (TruckingCalculation $item) => $this->summary($item) + [
-                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $item),
-                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $item),
+                'canDelete' => $lifecycle->canDelete($actor, $item),
             ]);
 
         return Inertia::render('sales/trucking/index', [
             'calculations' => $items,
-            'filters' => ['search' => $search, 'view' => $view],
+            'filters' => ['search' => $search, 'view' => 'active'],
             'canCreate' => $request->user()?->can('create', TruckingCalculation::class) ?? false,
-            'canManageDeleted' => $canManageDeleted,
             'quotation_contract' => [
                 'calculation_uuid' => 'stable snapshot identifier',
                 'currency' => 'IDR',
@@ -110,7 +104,8 @@ class TruckingCalculationController extends Controller
         return Inertia::render('sales/trucking/show', [
             'calculation' => $this->details($truckingCalculation->load(['customer:id,name', 'creator:id,name'])),
             'history' => $history,
-            'canCreateQuotation' => request()->user()?->can('create', Quotation::class) ?? false,
+            'canCreateQuotation' => (request()->user()?->can('create', Quotation::class) ?? false)
+                && $truckingCalculation->hasPositiveCalculatedValues(),
         ]);
     }
 

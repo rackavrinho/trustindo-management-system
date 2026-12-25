@@ -8,6 +8,10 @@ use Laravel\Fortify\Fortify;
 use Laravel\Fortify\RecoveryCode;
 use PragmaRX\Google2FA\Google2FA;
 
+it('keeps Email Verification disabled in the default test environment', function (): void {
+    expect(config('fortify.email_verification_enabled'))->toBeFalse();
+});
+
 it('allows each business role to sign in while unverified and sends disabled verification routes to its active lifecycle step', function (string $roleSlug): void {
     config()->set('fortify.email_verification_enabled', false);
     Notification::fake();

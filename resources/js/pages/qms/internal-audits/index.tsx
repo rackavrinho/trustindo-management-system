@@ -1,12 +1,12 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Eye, Pencil, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
+import { TableRowAction } from '@/components/table-row-action';
 import { InternalAuditStatus } from '@/components/qms/internal-audit-status';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
@@ -21,6 +21,7 @@ type AuditRow = {
     scheduled_date: string;
     status: string;
     created_at: string | null;
+    canUpdate: boolean;
 };
 type Filters = {
     search: string;
@@ -31,13 +32,6 @@ type Filters = {
 };
 type Props = {
     records: Paginated<AuditRow>;
-    summary: {
-        total: number;
-        scheduled: number;
-        in_progress: number;
-        completed: number;
-        open_findings: null;
-    };
     filters: Filters;
     departments: { id: number; name: string }[];
     canCreate: boolean;
@@ -51,7 +45,6 @@ const statuses = [
 
 export default function InternalAuditsIndex({
     records,
-    summary,
     filters,
     departments,
     canCreate,
@@ -108,14 +101,6 @@ export default function InternalAuditsIndex({
                         </Link>
                     </Button>
                 )}
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <Summary title="Total Internal Audit" value={summary.total} />
-                <Summary title="Terjadwal" value={summary.scheduled} />
-                <Summary title="Berjalan" value={summary.in_progress} />
-                <Summary title="Selesai" value={summary.completed} />
-                <Summary title="Temuan terbuka" value={summary.open_findings} />
             </div>
 
             <section className="panel min-w-0 p-4 sm:p-5">
@@ -260,12 +245,7 @@ export default function InternalAuditsIndex({
                                             {record.audit_number}
                                         </td>
                                         <td className="px-3 py-3">
-                                            <Link
-                                                className="text-primary hover:underline"
-                                                href={`/qms/internal-audits/${record.id}`}
-                                            >
-                                                {record.title}
-                                            </Link>
+                                            <span>{record.title}</span>
                                             <p className="mt-1 text-xs text-muted-foreground">
                                                 {record.department}
                                             </p>
@@ -286,12 +266,20 @@ export default function InternalAuditsIndex({
                                             />
                                         </td>
                                         <td className="px-3 py-3 text-right">
-                                            <Link
-                                                className="text-primary hover:underline"
-                                                href={`/qms/internal-audits/${record.id}`}
-                                            >
-                                                Detail
-                                            </Link>
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/qms/internal-audits/${record.id}`}
+                                                    label={`Lihat audit ${record.audit_number}`}
+                                                    icon={Eye}
+                                                />
+                                                {record.canUpdate && (
+                                                    <TableRowAction
+                                                        href={`/qms/internal-audits/${record.id}/edit`}
+                                                        label={`Edit audit ${record.audit_number}`}
+                                                        icon={Pencil}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
@@ -302,26 +290,5 @@ export default function InternalAuditsIndex({
                 <Pagination page={records} />
             </section>
         </div>
-    );
-}
-
-function Summary({ title, value }: { title: string; value: number | null }) {
-    return (
-        <Card className="gap-2 py-4">
-            <CardHeader className="px-4">
-                <CardTitle className="text-sm font-normal text-muted-foreground">
-                    {title}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="px-4 text-lg font-semibold">
-                {value === null ? (
-                    <span className="text-sm font-normal text-muted-foreground">
-                        Belum ditentukan
-                    </span>
-                ) : (
-                    value
-                )}
-            </CardContent>
-        </Card>
     );
 }

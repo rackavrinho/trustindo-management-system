@@ -60,7 +60,7 @@ it('shows an informative empty state and never presents Accounting draft as appr
         'purchase_requests.view',
         'purchase_requests.create',
         'purchasing.approved_purchase_requests.view',
-    ]);
+    ], 'ACC', true);
     $draft = app(PurchaseRequestService::class)->createDraft(approvedPurchaseRequestDraftPayload(), $actor);
     expect($draft->status)->toBe('draft');
     $before = PurchaseRequest::query()->select(['id', 'status', 'updated_at'])->get()->toArray();
@@ -112,7 +112,7 @@ it('assigns the Purchasing view permission to Super Admin and keeps access permi
 });
 
 it('cannot store an approved status under the Accounting database constraint', function () {
-    $actor = approvedPurchaseRequestActor(['purchase_requests.view', 'purchase_requests.create']);
+    $actor = approvedPurchaseRequestActor(['purchase_requests.view', 'purchase_requests.create'], 'ACC', true);
     $draft = app(PurchaseRequestService::class)->createDraft(approvedPurchaseRequestDraftPayload(), $actor);
 
     expect(fn () => $draft->newQuery()->whereKey($draft->id)->update(['status' => 'approved']))

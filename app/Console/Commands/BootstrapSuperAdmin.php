@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
-#[Signature('app:bootstrap-super-admin')]
+#[Signature('trustindo:bootstrap-superadmin')]
 #[Description('Command description')]
 class BootstrapSuperAdmin extends Command
 {

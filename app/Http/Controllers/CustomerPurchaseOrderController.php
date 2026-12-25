@@ -54,7 +54,7 @@ class CustomerPurchaseOrderController extends Controller
                 ? $customers->visibleQuery($actor)->orderBy('name')->get(['id', 'name', 'customer_code'])
                 : [],
             'quotations' => $actor instanceof User
-                ? $quotations->visibleQuery($actor)->with('customer:id,name')->latest('id')->get()->map(fn (Quotation $quotation) => [
+                ? $quotations->visibleQuery($actor)->where('status', 'released')->with('customer:id,name')->latest('id')->get()->map(fn (Quotation $quotation) => [
                     'id' => $quotation->id,
                     'quotation_uuid' => $quotation->quotation_uuid,
                     'customer_id' => $quotation->customer_id,
@@ -63,7 +63,7 @@ class CustomerPurchaseOrderController extends Controller
                     'currency' => $quotation->currency,
                     'total_amount' => $quotation->total_amount,
                 ]) : [],
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
         ]);
     }
 

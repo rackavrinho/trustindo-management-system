@@ -56,7 +56,7 @@ class ServiceCompletionController extends Controller
                     'customer_id' => $purchaseOrder->customer_id,
                     'customer' => $purchaseOrder->customer?->name,
                 ]) : [],
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
         ]);
     }
 

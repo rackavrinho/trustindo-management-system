@@ -1,18 +1,17 @@
 <?php
 
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    config()->set('fortify.email_verification_enabled', true);
     $this->employee = User::factory()->create([
         'is_active' => true,
         'email_verified_at' => null,
@@ -20,45 +19,14 @@ beforeEach(function () {
     ]);
 });
 
-it('allows an employee to set a password using a one-time token', function () {
+it('does not allow email password recovery to replace the administrative reset process', function () {
     Notification::fake();
+    $originalPassword = $this->employee->password;
 
-    $status = Password::sendResetLink([
-        'email' => $this->employee->email,
-    ]);
-
-    expect($status)->toBe(Password::ResetLinkSent);
-
-    Notification::assertSentTo(
-        $this->employee,
-        ResetPassword::class
-    );
-
-    $notification = Notification::sent(
-        $this->employee,
-        ResetPassword::class
-    )->first();
-
-    $token = $notification->token;
-
-    $payload = [
-        'token' => $token,
-        'email' => $this->employee->email,
-        'password' => 'SecurePass123!',
-        'password_confirmation' => 'SecurePass123!',
-    ];
-
-    $this->post(route('password.update'), $payload)
-        ->assertRedirect()
-        ->assertSessionHasNoErrors();
-
-    expect(Hash::check(
-        'SecurePass123!',
-        $this->employee->fresh()->password
-    ))->toBeTrue();
-
-    $this->post(route('password.update'), $payload)
-        ->assertSessionHasErrors('email');
+    $this->post(route('password.email'), ['email' => $this->employee->email])->assertNotFound();
+    $this->assertDatabaseMissing('password_reset_tokens', ['email' => $this->employee->email]);
+    expect($this->employee->fresh()->password)->toBe($originalPassword);
+    Notification::assertNothingSent();
 });
 
 it('requires email verification before accessing the dashboard', function () {
@@ -163,31 +131,4 @@ it('rejects a tampered email verification link', function () {
 
     expect($this->employee->fresh()->hasVerifiedEmail())
         ->toBeFalse();
-});
-
-it('rejects an expired password setup token', function () {
-    $token = Password::createToken($this->employee);
-
-    $broker = config('auth.defaults.passwords');
-
-    $expiration = (int) config(
-        "auth.passwords.{$broker}.expire",
-        60
-    );
-
-    $this->travel($expiration + 1)->minutes();
-
-    $this->post(route('password.update'), [
-        'token' => $token,
-        'email' => $this->employee->email,
-        'password' => 'NewSecurePass123!',
-        'password_confirmation' => 'NewSecurePass123!',
-    ])->assertSessionHasErrors('email');
-
-    expect(Hash::check(
-        'NewSecurePass123!',
-        $this->employee->fresh()->password
-    ))->toBeFalse();
-
-    $this->travelBack();
 });

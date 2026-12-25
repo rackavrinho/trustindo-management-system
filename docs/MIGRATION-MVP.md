@@ -39,7 +39,7 @@ npm run build
 php artisan serve
 ```
 
-Untuk instalasi baru, ikuti README untuk `.env`, APP_KEY dan database terlebih dahulu. Setelah seeder, bootstrap akun awal dengan `php artisan app:bootstrap-super-admin` (nama command yang terdaftar pada backend saat migrasi). Command hanya menerima database yang belum memiliki akun. Jangan jalankan `DatabaseSeeder` bawaan untuk membuat admin; itu menghasilkan Test User.
+Untuk instalasi baru, ikuti README untuk `.env`, APP_KEY dan database terlebih dahulu. Setelah seeder, bootstrap akun awal dengan `php artisan trustindo:bootstrap-superadmin`. Command hanya menerima database yang belum memiliki akun. `DatabaseSeeder` tidak membuat akun demo atau fixture.
 
 SMTP harus dikonfigurasi untuk mengirim email sungguhan. `MAIL_MAILER=log` hanya merekam email lokal; jangan menyebutnya pengiriman email produksi. Build memerlukan `php` tersedia untuk generator Wayfinder. Bila menjalankan typecheck sebelum build, jalankan `php artisan wayfinder:generate --with-form`.
 

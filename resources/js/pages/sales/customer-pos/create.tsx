@@ -13,7 +13,26 @@ type Quotation = {
     currency: string;
     total_amount: string;
 };
+type QuotationAmountConfirmation = {
+    order_amount: string;
+    currency: string;
+    quotations: { id: number; currency: string; total_amount: string }[];
+};
 type Props = { customers: Customer[]; quotations: Quotation[]; today: string };
+
+function amountToCents(amount: string): bigint | null {
+    const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(amount);
+    if (!match) return null;
+    return BigInt(match[1]) * 100n + BigInt((match[2] ?? '').padEnd(2, '0'));
+}
+
+function formatCents(cents: bigint): string {
+    const negative = cents < 0n;
+    const absolute = negative ? -cents : cents;
+    const whole = absolute / 100n;
+    const fraction = (absolute % 100n).toString().padStart(2, '0');
+    return `${negative ? '-' : ''}${whole}.${fraction}`;
+}
 export default function CustomerPoCreate({
     customers,
     quotations,
@@ -27,6 +46,8 @@ export default function CustomerPoCreate({
         currency: 'IDR',
         order_amount: '',
         quotation_ids: [] as number[],
+        quotation_amount_confirmation:
+            null as QuotationAmountConfirmation | null,
     });
     const customerQuotations = quotations.filter(
         (quotation) => String(quotation.customer_id) === form.data.customer_id,
@@ -38,9 +59,67 @@ export default function CustomerPoCreate({
                 ? [...form.data.quotation_ids, id]
                 : form.data.quotation_ids.filter((item) => item !== id),
         );
+    const comparableQuotations = customerQuotations
+        .filter(
+            (quotation) =>
+                form.data.quotation_ids.includes(quotation.id) &&
+                quotation.currency === form.data.currency,
+        )
+        .sort((left, right) => left.id - right.id);
+    const orderAmountCents = amountToCents(form.data.order_amount);
+    const differentQuotations = comparableQuotations.filter((quotation) => {
+        const quotationAmountCents = amountToCents(quotation.total_amount);
+        return (
+            orderAmountCents !== null &&
+            quotationAmountCents !== null &&
+            orderAmountCents !== quotationAmountCents
+        );
+    });
     const submit = (event: FormEvent) => {
         event.preventDefault();
-        form.post('/sales/customer-pos', { preserveScroll: true });
+        const confirmation: QuotationAmountConfirmation | null =
+            differentQuotations.length > 0
+                ? {
+                      order_amount: form.data.order_amount,
+                      currency: form.data.currency,
+                      quotations: comparableQuotations.map((quotation) => ({
+                          id: quotation.id,
+                          currency: quotation.currency,
+                          total_amount: quotation.total_amount,
+                      })),
+                  }
+                : null;
+
+        if (confirmation) {
+            const details = differentQuotations
+                .map((quotation) => {
+                    const quoteCents = amountToCents(quotation.total_amount);
+                    const poCents = orderAmountCents;
+                    const difference =
+                        quoteCents !== null && poCents !== null
+                            ? formatCents(poCents - quoteCents)
+                            : '—';
+                    return `${quotation.quotation_uuid}: Quotation ${quotation.currency} ${quotation.total_amount}; PO ${form.data.currency} ${form.data.order_amount}; selisih ${form.data.currency} ${difference}`;
+                })
+                .join('\n');
+
+            if (
+                !window.confirm(
+                    `Nominal PO berbeda dari Quotation berikut. Periksa nominal dan selisihnya sebelum melanjutkan:\n\n${details}\n\nLanjutkan menyimpan Customer PO dengan nominal yang dicatat?`,
+                )
+            ) {
+                return;
+            }
+        }
+
+        form.transform((data) => ({
+            ...data,
+            quotation_amount_confirmation: confirmation,
+        }));
+        form.post('/sales/customer-pos', {
+            preserveScroll: true,
+            onFinish: () => form.transform((data) => data),
+        });
     };
     return (
         <div className="min-w-0 space-y-6">
@@ -48,7 +127,7 @@ export default function CustomerPoCreate({
             <div className="flex items-start justify-between gap-3">
                 <PageTitle
                     title="Catat PO Customer"
-                    description="Catat dokumen PO yang diterima. Draft Quotation tidak otomatis dianggap telah dikirim."
+                    description="Catat dokumen PO yang diterima. Hanya Quotation released yang dapat dipilih sebagai referensi."
                 />
                 <Button asChild variant="outline">
                     <Link href="/sales/customer-pos">Daftar</Link>
@@ -192,8 +271,8 @@ export default function CustomerPoCreate({
                         ))
                     ) : (
                         <p className="text-sm text-muted-foreground">
-                            Tidak ada Quotation untuk Customer ini dalam scope
-                            Anda.
+                            Tidak ada Quotation released untuk Customer ini
+                            dalam scope Anda.
                         </p>
                     )}
                 </fieldset>

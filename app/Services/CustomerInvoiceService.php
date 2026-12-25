@@ -26,9 +26,21 @@ class CustomerInvoiceService
         Gate::forUser($actor)->authorize('create', CustomerInvoice::class);
 
         return DB::transaction(function () use ($data, $actor, $request): CustomerInvoice {
-            $purchaseOrder = CustomerPurchaseOrder::query()->whereKey((int) $data['customer_purchase_order_id'])->firstOrFail();
+            $purchaseOrder = CustomerPurchaseOrder::query()->whereKey((int) $data['customer_purchase_order_id'])->lockForUpdate()->firstOrFail();
             if (! $this->authorization->canAccessPurchaseOrder($actor, $purchaseOrder)) {
                 abort(403);
+            }
+
+            if (DB::table('customer_invoice_purchase_order')->where('customer_purchase_order_id', $purchaseOrder->getKey())->exists()) {
+                throw ValidationException::withMessages([
+                    'customer_purchase_order_id' => 'PO ini sudah digunakan oleh Customer Invoice dan tidak dapat ditagihkan kembali.',
+                ]);
+            }
+
+            if (! $this->authorization->hasValidDeliveryEvidence($purchaseOrder)) {
+                throw ValidationException::withMessages([
+                    'customer_purchase_order_id' => 'PO belum memiliki bukti pengiriman recorded yang valid untuk Trading atau Trucking.',
+                ]);
             }
 
             if ((int) $purchaseOrder->customer_id !== (int) $data['customer_id']) {

@@ -79,17 +79,13 @@ it('shows real Unit count and draft schedules without fabricating telematics or 
         ->assertInertia(fn ($page) => $page->component('operational/monitoring/index')
             ->where('auth.canViewOperationalMonitoring', true)
             ->where('metrics.total_units', 1)
-            ->where('metrics.moving', null)
-            ->where('metrics.stopped', null)
-            ->where('metrics.completed_jobs', null)
+            ->where('metrics.scheduled_units', 1)
+            ->where('metrics.unscheduled_units', 0)
+            ->where('metrics.schedule_count', 1)
             ->where('schedules.data.0.id', $schedule->id)
             ->where('schedules.data.0.status', 'draft')
-            ->where('schedules.data.0.attended_at', null)
-            ->where('schedules.data.0.departed_at', null)
-            ->where('schedules.data.0.arrived_at', null)
-            ->where('schedules.data.0.completed_at', null)
-            ->where('cartrack.connected', false)
-            ->where('cartrack.message', 'Integrasi Cartrack belum terhubung.')
+            ->where('schedules.data.0.license_plate', $unit->license_plate)
+            ->where('schedules.data.0.delivery_notes', [])
             ->missing('schedules.data.0.customer_notes')
             ->missing('purchase_orders')
             ->missing('delivery_notes'));
@@ -162,6 +158,6 @@ it('shows honest empty metrics when there are no units or draft schedules', func
 
     $this->actingAs($actor)->get(route('operational.monitoring.index'))
         ->assertOk()->assertInertia(fn ($page) => $page->where('metrics.total_units', 0)
-        ->where('metrics.moving', null)->where('metrics.stopped', null)
-        ->where('metrics.completed_jobs', null)->has('schedules.data', 0));
+        ->where('metrics.scheduled_units', 0)->where('metrics.unscheduled_units', 0)
+        ->where('metrics.schedule_count', 0)->has('schedules.data', 0));
 });

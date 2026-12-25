@@ -155,3 +155,19 @@ it('grants the explicit Accounting invoice read permission to Super Admin', func
     $this->actingAs($admin)->get(route('accounting.customer-invoices.index'))->assertOk();
     $this->actingAs($admin)->get(route('accounting.customer-invoices.show', $invoice))->assertOk();
 });
+
+it('allows an Accounting scoped Admin to read eligible Customer Invoices', function (): void {
+    $creator = accountingInvoiceActor(['customer_invoices.view'], 'SALES');
+    $invoice = accountingInvoiceFixture($creator, 'ADMIN-ACCOUNTING-READ');
+    $accounting = Department::query()->firstOrCreate(['code' => 'ACC'], ['name' => 'Accounting', 'is_active' => true]);
+    $adminRole = Role::query()->where('slug', 'admin')->firstOrFail();
+    $admin = User::factory()->create(['is_active' => true]);
+    $admin->roles()->attach($adminRole);
+    $admin->configureModuleAccess(['accounting']);
+    $admin->departmentAccessScopes()->sync([$accounting->id]);
+
+    expect($admin->hasPermission('customer_invoices.accounting_view'))->toBeTrue();
+    $this->actingAs($admin)->get(route('accounting.customer-invoices.index', ['search' => 'ADMIN-ACCOUNTING-READ']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('invoices.total', 1));
+});

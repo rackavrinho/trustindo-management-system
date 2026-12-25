@@ -633,32 +633,53 @@ export default function AppLayout({
             <aside
                 className={`brand-sidebar fixed inset-y-0 left-0 z-50 flex w-[286px] flex-col transition-[width,transform] duration-200 ease-in-out lg:translate-x-0 ${isSidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[286px]'} ${open ? 'translate-x-0' : '-translate-x-full'}`}
             >
-                <Link
-                    href="/perusahaan/profil"
-                    prefetch="hover"
-                    aria-label={`Profil Perusahaan — ${companyName}`}
-                    title={
-                        isSidebarCollapsed
-                            ? `Profil Perusahaan — ${companyName}`
-                            : undefined
-                    }
-                    onClick={() => setOpen(false)}
-                    className={`mx-3 mt-4 mb-5 flex items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-accent/40 px-3 py-3 transition-colors hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring ${isSidebarCollapsed ? 'lg:justify-center lg:px-1' : ''}`}
-                >
-                    <img
-                        src={appIconUrl}
-                        alt=""
-                        className="size-10 shrink-0 object-contain"
-                    />
-                    <span
-                        className={`min-w-0 flex-1 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                {auth.canViewSettings ? (
+                    <Link
+                        href="/perusahaan/profil"
+                        prefetch="hover"
+                        aria-label={`Profil Perusahaan — ${companyName}`}
+                        title={
+                            isSidebarCollapsed
+                                ? `Profil Perusahaan — ${companyName}`
+                                : undefined
+                        }
+                        onClick={() => setOpen(false)}
+                        className={`mx-3 mt-4 mb-5 flex items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-accent/40 px-3 py-3 transition-colors hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring ${isSidebarCollapsed ? 'lg:justify-center lg:px-1' : ''}`}
                     >
-                        <b className="block truncate text-[13px] text-sidebar-foreground">
-                            {sidebarBrandText}
-                        </b>
-                    </span>
-                    {!isSidebarCollapsed && <ChevronRight size={14} />}
-                </Link>
+                        <img
+                            src={appIconUrl}
+                            alt=""
+                            className="size-10 shrink-0 object-contain"
+                        />
+                        <span
+                            className={`min-w-0 flex-1 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                        >
+                            <b className="block truncate text-[13px] text-sidebar-foreground">
+                                {sidebarBrandText}
+                            </b>
+                        </span>
+                        {!isSidebarCollapsed && <ChevronRight size={14} />}
+                    </Link>
+                ) : (
+                    <div
+                        aria-label={companyName}
+                        title={isSidebarCollapsed ? companyName : undefined}
+                        className={`mx-3 mt-4 mb-5 flex items-center gap-3 rounded-xl border border-sidebar-border bg-sidebar-accent/40 px-3 py-3 ${isSidebarCollapsed ? 'lg:justify-center lg:px-1' : ''}`}
+                    >
+                        <img
+                            src={appIconUrl}
+                            alt=""
+                            className="size-10 shrink-0 object-contain"
+                        />
+                        <span
+                            className={`min-w-0 flex-1 ${isSidebarCollapsed ? 'lg:hidden' : ''}`}
+                        >
+                            <b className="block truncate text-[13px] text-sidebar-foreground">
+                                {sidebarBrandText}
+                            </b>
+                        </span>
+                    </div>
+                )}
                 <nav
                     aria-label="Navigasi utama"
                     className={`flex-1 overflow-y-auto ${isSidebarCollapsed ? 'px-3 lg:px-2' : 'px-3'}`}

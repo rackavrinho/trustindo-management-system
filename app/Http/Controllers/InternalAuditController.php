@@ -53,7 +53,9 @@ class InternalAuditController extends Controller
 
         $records = $query->orderByDesc('scheduled_date')->orderByDesc('id')
             ->paginate(10)->withQueryString()
-            ->through(fn (InternalAudit $audit) => $this->listRow($audit));
+            ->through(fn (InternalAudit $audit) => $this->listRow($audit) + [
+                'canUpdate' => $actor->can('update', $audit),
+            ]);
 
         return Inertia::render('qms/internal-audits/index', [
             'records' => $records,

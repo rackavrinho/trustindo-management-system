@@ -20,11 +20,11 @@ Laravel Fortify owns the login, forgot-password, reset-password, rate-limiting, 
 
 ## Password recovery mode and public flow
 
-`config/password_recovery.php` centralizes `PASSWORD_RECOVERY_MODE` with `email` and `admin_assisted` modes. An invalid value resolves to `admin_assisted` and is marked invalid in config; middleware treats every value except `email` as fail-closed. The development-only `.env` and `.env.local` now both select `admin_assisted`. `.env.example` defaults to `email`, leaving production defaults unchanged. PHPUnit explicitly sets email mode so the preserved Fortify tests continue to exercise email recovery independently of the developer's local mode. Recovery mode is independent from `EMAIL_VERIFICATION_ENABLED`.
+Current policy: password recovery is restricted to the administrative Super Admin flow. The prior `PASSWORD_RECOVERY_MODE` environment switch has been removed from `.env.example` and is ignored by the fixed `admin_assisted` configuration. Recovery is independent from `EMAIL_VERIFICATION_ENABLED`.
 
-The login page keeps its existing password field, show/hide behavior, and authentication layout, and exposes “Lupa Password?”. Admin-assisted mode displays “Lupa Password?”, the specified Super Admin guidance, the temporary-password/required-change explanation, and “Kembali ke Login”, with no email field or account lookup. Email mode keeps the existing Fortify form. Fortify success and failure response contracts now use one generic public response, avoiding account enumeration while preserving reset notifications and broker behavior in email mode.
+The login page keeps its existing password field, show/hide behavior, and authentication layout, and exposes “Lupa Password?”. The information page displays Super Admin guidance, the temporary-password/required-change explanation, and “Kembali ke Login”, with no email field or account lookup. The email-send POST and token reset GET/POST routes return 404 even if a stale token exists or runtime configuration is changed. Fortify's broker remains available internally for token revocation used by account security operations.
 
-In admin-assisted mode, backend middleware allows the forgot-password information GET and returns 404 for email-send POST, reset-token GET, and reset POST. This prevents stale links and direct HTTP requests from bypassing the configured mode; hiding the form alone is not relied on. Email mode retains Fortify token expiry, broker throttling, single-use semantics, and reset handling.
+Backend middleware allows the forgot-password information GET and returns 404 for email-send POST, reset-token GET, and reset POST. This prevents stale links and direct HTTP requests from bypassing the administrative-only recovery policy; hiding the form alone is not relied on. Email verification and the internal password broker remain separate mechanisms.
 
 ## Administrative reset and authorization
 

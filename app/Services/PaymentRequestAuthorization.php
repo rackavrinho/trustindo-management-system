@@ -27,7 +27,7 @@ class PaymentRequestAuthorization
         }
 
         if (! $user->hasRole('admin') && $this->departmentAuthorization->activeDepartment($user) !== null) {
-            return true;
+            return $this->departmentAuthorization->activeDepartment($user)->code === 'ACC';
         }
 
         return $this->departmentResolver->canCreateInPurchasing(
@@ -67,7 +67,6 @@ class PaymentRequestAuthorization
             'payment_requests.create',
             'payment_requests.assign_department',
             'ACC',
-            true,
         );
     }
 

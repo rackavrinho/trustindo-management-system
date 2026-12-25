@@ -3,7 +3,6 @@
 
 use App\Models\Customer;
 use App\Models\Department;
-use App\Models\Permission;
 use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
@@ -47,6 +46,7 @@ test('super admin can view customer list', function () {
             ->component('sales/customers/index', false)
             ->has('customers.data', 1)
             ->where('customers.data.0.name', 'PT Contoh Abadi')
+            ->where('customers.data.0.canUpdate', true)
             ->has('filters.search')
             ->has('canCreate')
         );
@@ -123,7 +123,17 @@ test('super admin can view customer detail', function () {
             ->component('sales/customers/show', false)
             ->where('customer.id', $customer->id)
             ->where('customer.name', 'PT Trustindo Customer')
-            ->has('canUpdate')
+            ->where('canUpdate', true)
+            ->where('openEdit', false)
+        );
+
+    $this->actingAs($admin)
+        ->get(route('sales.customers.show', $customer).'?action=edit')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('sales/customers/show', false)
+            ->where('canUpdate', true)
+            ->where('openEdit', true)
         );
 });
 
@@ -153,41 +163,37 @@ test('customer list and detail preserve a nullable customer code in Inertia prop
 });
 
 test('customer viewers without update permission do not receive edit options', function () {
-    $permission = Permission::query()
-        ->where('slug', 'customers.view')
-        ->firstOrFail();
-    $role = Role::query()->create([
-        'name' => 'Customer Viewer',
-        'slug' => 'customer_viewer',
-    ]);
-    $role->permissions()->attach($permission->id);
+    $role = Role::query()->where('slug', 'user')->firstOrFail();
     $viewer = User::factory()->create([
         'is_active' => true,
         'email_verified_at' => now(),
     ]);
     $viewer->roles()->attach($role->id);
-    $picRole = Role::query()->create([
-        'name' => 'PIC Customer',
-        'slug' => 'pic',
-    ]);
-    $viewer->roles()->attach($picRole->id);
     $department = Department::query()->create([
-        'code' => 'OPS',
-        'name' => 'Operasional',
+        'code' => 'SALES',
+        'name' => 'Sales & Marketing',
         'is_active' => true,
     ]);
     $position = Position::query()->create([
         'department_id' => $department->id,
-        'code' => 'OPS-PIC',
-        'name' => 'PIC Operasional',
+        'code' => 'SALES-VIEWER',
+        'name' => 'Sales Viewer',
         'is_active' => true,
     ]);
     $viewer->forceFill(['position_id' => $position->id])->save();
+    $viewer->configureModuleAccess(['sales']);
     $customer = Customer::query()->create([
         'customer_code' => 'CUST-VIEWER-001',
         'name' => 'PT Viewer Customer',
         'responsible_user_id' => $viewer->id,
     ]);
+
+    $this->actingAs($viewer)
+        ->get(route('sales.customers.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('customers.data.0.canUpdate', false)
+        );
 
     $this->actingAs($viewer)
         ->get(route('sales.customers.show', $customer))

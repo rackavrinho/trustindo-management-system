@@ -69,22 +69,20 @@ if ($fortifySource === false
     $abort('Fortify 2FA or public-registration policy differs from the reviewed configuration.');
 }
 
-$rbacSource = file_get_contents($root.'/database/seeders/RbacSeeder.php');
-if ($rbacSource === false
-    || ! preg_match('/\$permissions\s*=\s*\[(.*?)\n\s{12}\];/s', $rbacSource, $permissionBlock)
-    || ! preg_match('/in_array\(\$data\[\'module\'\],\s*\[(.*?)\],\s*true\)/s', $rbacSource, $excludedBlock)) {
-    $abort('Could not parse the reviewed RbacSeeder rule set.');
-}
+$permissionDefinitions = require $root.'/config/permissions.php';
+$rbac = require $root.'/config/rbac.php';
 $permissionRows = [];
-preg_match_all("/\[\s*'name'\s*=>\s*'([^']*)',\s*'slug'\s*=>\s*'([^']+)',\s*'module'\s*=>\s*'([^']+)',\s*'description'\s*=>\s*'[^']*',\s*\]/s", $permissionBlock[1], $permissionMatches, PREG_SET_ORDER);
-foreach ($permissionMatches as $permissionMatch) {
-    $permissionRows[$permissionMatch[2]] = $permissionMatch[3];
+foreach ($permissionDefinitions as $definition) {
+    if (! is_array($definition) || ! is_string($definition['slug'] ?? null) || ! is_string($definition['module'] ?? null)) {
+        $abort('The permission catalog contains an invalid definition.');
+    }
+    if (isset($permissionRows[$definition['slug']])) {
+        $abort('The permission catalog contains duplicate slugs.');
+    }
+    $permissionRows[$definition['slug']] = $definition['module'];
 }
-if (count($permissionRows) < 1) {
-    $abort('No permission definitions were found in RbacSeeder.');
-}
-if (count($permissionMatches) !== 109 || count($permissionRows) !== 109) {
-    $abort('Expected exactly 109 unique RbacSeeder permission definitions; audit the seeder before provisioning.');
+if (count($permissionRows) !== 119) {
+    $abort('Expected exactly 119 unique configured permissions; audit the permission catalog before provisioning.');
 }
 $departmentAssignmentPermissions = [
     'vendor_purchase_orders.assign_department' => 'vendor_purchase_orders',
@@ -124,25 +122,13 @@ foreach ($purchaseRequestWorkflowPermissions as $slug) {
         $abort('A Purchase Request workflow permission is not mapped to Accounting.');
     }
 }
-$excludedModules = [];
-preg_match_all("/'([^']+)'/", $excludedBlock[1], $excludedMatches);
-$excludedModules = $excludedMatches[1];
-$explicitGrantSlugs = [];
-foreach (['superAdminSalesPermissionSlugs', 'superAdminAccountingPermissionSlugs', 'superAdminPurchasingPermissionSlugs', 'superAdminOperationalPermissionSlugs', 'superAdminHrgaPermissionSlugs'] as $grantList) {
-    if (! preg_match('/\$'.preg_quote($grantList, '/').'\s*=\s*\[(.*?)\n\s{12}\];/s', $rbacSource, $grantBlock)) {
-        $abort('Could not parse an explicit Super Admin permission list.');
-    }
-    preg_match_all("/'([^']+)'/", $grantBlock[1], $grantMatches);
-    $explicitGrantSlugs = [...$explicitGrantSlugs, ...$grantMatches[1]];
+$expectedPermissionSlugs = $rbac['default_role_permissions']['super_admin'] ?? null;
+if (! is_array($expectedPermissionSlugs) || ! array_is_list($expectedPermissionSlugs) || array_filter($expectedPermissionSlugs, 'is_string') !== $expectedPermissionSlugs) {
+    $abort('Could not read the configured Super Admin permission list.');
 }
-$expectedPermissionSlugs = [];
-foreach ($permissionRows as $slug => $module) {
-    if (! in_array($module, $excludedModules, true) || in_array($slug, $explicitGrantSlugs, true)) {
-        $expectedPermissionSlugs[] = $slug;
-    }
-}
+$explicitGrantSlugs = $expectedPermissionSlugs;
 if (array_diff($explicitGrantSlugs, array_keys($permissionRows)) !== []) {
-    $abort('RbacSeeder references a Super Admin grant without a permission definition.');
+    $abort('A Super Admin grant has no permission definition.');
 }
 if (array_intersect($purchaseRequestWorkflowPermissions, $explicitGrantSlugs) !== []) {
     $abort('Purchase Request workflow permissions must not be granted automatically.');
@@ -150,17 +136,15 @@ if (array_intersect($purchaseRequestWorkflowPermissions, $explicitGrantSlugs) !=
 if (array_intersect(array_keys($departmentAssignmentPermissions), $explicitGrantSlugs) !== []) {
     $abort('Department-assignment permissions must remain explicitly granted, not default-granted.');
 }
-foreach ($explicitGrantSlugs as $slug) {
-    if (preg_match('/^(qms\\.|internal_audits\\.|problem_records\\.|medical_records\\.)/', $slug)) {
-        $abort('QMS and Medical permissions must not be added to automatic Super Admin grants.');
-    }
-}
-$requiredExcludedModules = ['vendor_purchase_orders', 'goods_receipts', 'hr_ga', 'qms'];
-if (array_diff($requiredExcludedModules, $excludedModules) !== []) {
-    $abort('A restricted module is no longer excluded from broad automatic Super Admin grants.');
-}
-if (count(array_unique($explicitGrantSlugs)) !== count($explicitGrantSlugs) || count($expectedPermissionSlugs) !== 85) {
-    $abort('Expected exactly 85 unique default Super Admin grants; audit the seeder before provisioning.');
+$qmsReadGrants = ['qms.access', 'internal_audits.view', 'problem_records.view'];
+$qmsAndMedicalGrants = array_values(array_filter($explicitGrantSlugs, fn (string $slug): bool => preg_match('/^(qms\\.|internal_audits\\.|problem_records\\.|medical_records\\.)/', $slug) === 1));
+sort($qmsAndMedicalGrants, SORT_STRING);
+$expectedQmsReadGrants = $qmsReadGrants;
+sort($expectedQmsReadGrants, SORT_STRING);
+if (count(array_unique($explicitGrantSlugs)) !== count($explicitGrantSlugs)
+    || $qmsAndMedicalGrants !== $expectedQmsReadGrants
+    || count($expectedPermissionSlugs) !== 88) {
+    $abort('Expected 88 reviewed Super Admin grants including only the QMS read permissions.');
 }
 
 // This repository has no config/hashing.php, so Laravel HashManager defaults to bcrypt.

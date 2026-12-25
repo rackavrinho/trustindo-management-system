@@ -31,10 +31,9 @@ class QuotationController extends Controller
         abort_unless($actor instanceof User, 401);
         $validated = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'view' => ['nullable', 'in:active,deleted']]);
         $view = $validated['view'] ?? 'active';
-        abort_if($view === 'deleted' && ! $lifecycle->enabled(), 404);
+        abort_if($view === 'deleted', 404);
         $search = trim((string) ($validated['search'] ?? ''));
         $query = $authorization->visibleQuery($actor);
-        $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
         $quotations = $query
             ->with(['customer:id,name', 'creator:id,name'])
             ->when($ownership->enabled(), fn ($query) => $query->with('department:id,name,code'))
@@ -51,16 +50,14 @@ class QuotationController extends Controller
             })
             ->latest('id')->paginate(15)->withQueryString()
             ->through(fn (Quotation $quotation) => $this->summary($quotation, $authorization->canViewSensitiveDetails($actor, $quotation), $ownership->enabled()) + [
-                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $quotation),
-                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $quotation),
+                'canDelete' => $lifecycle->canDelete($actor, $quotation),
             ]);
 
         return Inertia::render('sales/quotations/index', [
             'quotations' => $quotations,
             'canCreate' => $actor->can('create', Quotation::class),
             'departmentOwnershipEnabled' => $ownership->enabled(),
-            'canManageDeleted' => $lifecycle->enabled(),
-            'filters' => ['search' => $search, 'view' => $view],
+            'filters' => ['search' => $search, 'view' => 'active'],
             'status' => ['draft' => 'Draft'],
             'quotation_contract' => [
                 'quotation_uuid' => 'stable quotation identifier',
@@ -77,10 +74,12 @@ class QuotationController extends Controller
         $actor = $request->user();
 
         return Inertia::render('sales/quotations/create', [
-            'truckingSources' => $actor instanceof User ? $trucking->visibleQuery($actor)->whereNotNull('customer_id')->with('customer:id,name')->latest('id')->get()->map(fn (TruckingCalculation $item) => [
-                'id' => $item->id, 'calculation_uuid' => $item->calculation_uuid, 'customer_id' => $item->customer_id,
-                'customer' => $item->customer?->name, 'currency' => $item->currency, 'total_amount' => $item->selling_price,
-            ]) : [],
+            'truckingSources' => $actor instanceof User ? $trucking->visibleQuery($actor)->whereNotNull('customer_id')->with('customer:id,name')->latest('id')->get()
+                ->filter(fn (TruckingCalculation $item) => $item->hasPositiveCalculatedValues())
+                ->map(fn (TruckingCalculation $item) => [
+                    'id' => $item->id, 'calculation_uuid' => $item->calculation_uuid, 'customer_id' => $item->customer_id,
+                    'customer' => $item->customer?->name, 'currency' => $item->currency, 'total_amount' => $item->selling_price,
+                ])->values() : [],
             'tradingSources' => $actor instanceof User ? $trading->visibleQuery($actor)->whereNotNull('customer_id')->with('customer:id,name')->latest('id')->get()->map(fn (TradingCalculation $item) => [
                 'id' => $item->id, 'calculation_uuid' => $item->calculation_uuid, 'transaction_name' => $item->transaction_name,
                 'customer_id' => $item->customer_id, 'customer' => $item->customer?->name, 'currency' => $item->currency, 'total_amount' => $item->selling_price,

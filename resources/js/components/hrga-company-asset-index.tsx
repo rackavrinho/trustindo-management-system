@@ -1,10 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus } from 'lucide-react';
+import { Eye, Pencil, Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { TableRowAction } from '@/components/table-row-action';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 
@@ -21,7 +21,6 @@ type AssetRow = {
 };
 type Props = {
     records: Paginated<AssetRow>;
-    summary: { total: number; active: number; inactive: number };
     filters: {
         search: string;
         department_id: number | '';
@@ -36,7 +35,6 @@ type Props = {
 
 export function HrgaCompanyAssetIndex({
     records,
-    summary,
     filters,
     departments,
     assetTypes,
@@ -80,16 +78,6 @@ export function HrgaCompanyAssetIndex({
                 title="Barang Perusahaan"
                 description="Inventaris administratif non-armada. Status active/inactive tidak menyatakan kondisi akuntansi atau pelepasan aset."
             />
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <Summary
-                    title="Total Barang Perusahaan"
-                    value={summary.total}
-                />
-                <Summary title="Aktif" value={summary.active} />
-                <Summary title="Perlu dilengkapi" value={null} />
-                <Summary title="Baru" value={null} />
-                <Summary title="Tidak aktif" value={summary.inactive} />
-            </div>
             <section className="panel p-4 sm:p-5">
                 <div className="mb-5 flex flex-col justify-end gap-2 border-b border-divider pb-4 sm:flex-row">
                     <FilterSheet
@@ -194,7 +182,7 @@ export function HrgaCompanyAssetIndex({
                                     <th className="p-3">Penanggung jawab</th>
                                     <th className="p-3">Lokasi</th>
                                     <th className="p-3">Status</th>
-                                    <th className="p-3">Aksi</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -207,12 +195,7 @@ export function HrgaCompanyAssetIndex({
                                             {asset.asset_number}
                                         </td>
                                         <td className="p-3 font-medium">
-                                            <Link
-                                                href={`/hr-ga/company-assets/${asset.id}`}
-                                                className="text-primary hover:underline"
-                                            >
-                                                {asset.name}
-                                            </Link>
+                                            <span>{asset.name}</span>
                                         </td>
                                         <td className="p-3">
                                             {asset.asset_type}
@@ -236,22 +219,20 @@ export function HrgaCompanyAssetIndex({
                                             </span>
                                         </td>
                                         <td className="p-3">
-                                            <Link
-                                                href={`/hr-ga/company-assets/${asset.id}`}
-                                            >
-                                                Detail
-                                            </Link>
-                                            {canUpdate && (
-                                                <>
-                                                    {' '}
-                                                    ·{' '}
-                                                    <Link
+                                            <div className="flex items-center justify-end gap-1">
+                                                <TableRowAction
+                                                    href={`/hr-ga/company-assets/${asset.id}`}
+                                                    label={`Lihat ${asset.name}`}
+                                                    icon={Eye}
+                                                />
+                                                {canUpdate && (
+                                                    <TableRowAction
                                                         href={`/hr-ga/company-assets/${asset.id}/edit`}
-                                                    >
-                                                        Edit
-                                                    </Link>
-                                                </>
-                                            )}
+                                                        label={`Edit ${asset.name}`}
+                                                        icon={Pencil}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
@@ -273,25 +254,5 @@ export function HrgaCompanyAssetIndex({
                 <Pagination page={records} />
             </section>
         </div>
-    );
-}
-function Summary({ title, value }: { title: string; value: number | null }) {
-    return (
-        <Card className="gap-2 py-4">
-            <CardHeader className="px-4 pb-0">
-                <CardTitle className="text-sm font-normal text-muted-foreground">
-                    {title}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="px-4 text-lg font-semibold">
-                {value === null ? (
-                    <span className="text-sm font-normal text-muted-foreground">
-                        Belum ditentukan
-                    </span>
-                ) : (
-                    value
-                )}
-            </CardContent>
-        </Card>
     );
 }

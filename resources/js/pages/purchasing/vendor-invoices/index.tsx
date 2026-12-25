@@ -1,8 +1,10 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { FileText, Search } from 'lucide-react';
+import { Eye, FileText, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { TableRowAction } from '@/components/table-row-action';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate, formatMoney } from '@/lib/sales-format';
 
@@ -21,6 +23,7 @@ type Props = {
     filters: { search: string };
     sharingPolicyAvailable: boolean;
     canCreate: boolean;
+    positionAssignmentRequired: boolean;
 };
 
 export default function PurchasingVendorInvoicesIndex({
@@ -28,6 +31,7 @@ export default function PurchasingVendorInvoicesIndex({
     filters,
     sharingPolicyAvailable,
     canCreate,
+    positionAssignmentRequired,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
@@ -46,6 +50,16 @@ export default function PurchasingVendorInvoicesIndex({
                 title="Invoice Vendor"
                 description="Tampilan read-only atas draft Invoice Vendor yang tersedia dalam scope Accounting."
             />
+            {positionAssignmentRequired && (
+                <Alert>
+                    <AlertDescription>
+                        Super Admin memerlukan jabatan aktif pada Department
+                        Purchasing untuk mencatat Invoice Vendor di modul ini.
+                        Hubungi Super Admin pengelola akun untuk memperbarui
+                        penempatan.
+                    </AlertDescription>
+                </Alert>
+            )}
             {canCreate && (
                 <div className="flex justify-end">
                     <Link
@@ -113,6 +127,7 @@ export default function PurchasingVendorInvoicesIndex({
                                     <th className="p-3">Tanggal</th>
                                     <th className="p-3">Nominal</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -122,12 +137,9 @@ export default function PurchasingVendorInvoicesIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/purchasing/vendor-invoices/${invoice.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {invoice.vendor_name}
-                                            </Link>
+                                            </span>
                                             <div className="text-xs text-muted-foreground">
                                                 {invoice.invoice_uuid}
                                             </div>
@@ -148,6 +160,15 @@ export default function PurchasingVendorInvoicesIndex({
                                             <span className="rounded-full border border-divider px-2.5 py-1 text-xs">
                                                 Draft
                                             </span>
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/purchasing/vendor-invoices/${invoice.id}`}
+                                                    label="Lihat Invoice Vendor"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

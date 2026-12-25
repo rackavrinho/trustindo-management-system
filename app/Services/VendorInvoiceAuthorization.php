@@ -17,7 +17,12 @@ class VendorInvoiceAuthorization
 
     public function canCreate(User $user): bool
     {
-        return $this->hasAccess($user, 'vendor_invoices.create');
+        if (! $this->hasAccess($user, 'vendor_invoices.create')) {
+            return false;
+        }
+
+        return ! $user->hasRole('super_admin')
+            || $this->departmentAuthorization->activeDepartment($user)?->code === 'ACC';
     }
 
     public function canView(User $user, VendorInvoice $invoice): bool
@@ -48,6 +53,13 @@ class VendorInvoiceAuthorization
 
     /** @return Builder<VendorInvoice> */
     public function paymentRequestSelectableQuery(User $user): Builder
+    {
+        return $this->paymentRequestReferenceQuery($user)
+            ->whereDoesntHave('paymentRequests');
+    }
+
+    /** @return Builder<VendorInvoice> */
+    public function paymentRequestReferenceQuery(User $user): Builder
     {
         if (! $user->is_active || ! $user->hasPermission('payment_requests.create')) {
             return VendorInvoice::query()->whereRaw('1 = 0');

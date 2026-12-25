@@ -177,6 +177,13 @@ export function HrgaRecordForm({
                                 />
                             </Field>
                         </div>
+                        {mode === 'create' && (
+                            <p className="text-xs text-muted-foreground">
+                                Satu karyawan hanya dapat memiliki satu presensi
+                                per tanggal. Untuk koreksi, gunakan Edit
+                                Presensi.
+                            </p>
+                        )}
                         <p className="text-xs text-muted-foreground">
                             Check-out boleh berada di tanggal berikutnya. Sistem
                             tidak menghitung keterlambatan, lembur, atau

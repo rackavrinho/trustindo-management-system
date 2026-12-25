@@ -2,9 +2,32 @@ import { Head } from '@inertiajs/react';
 import { PageTitle } from '@/components/workspace';
 import type { Audit } from './index';
 type AuditDetail = Audit & {
-    subject: { type: string; id: number };
     user_agent: string | null;
 };
+
+const fieldLabels: Record<string, string> = {
+    name: 'Nama',
+    email: 'Email',
+    position_id: 'ID Jabatan',
+    position_title: 'Jabatan',
+    role_ids: 'Role',
+    module_access_configured: 'Pengaturan Module Access',
+    module_access: 'Module Access',
+    department_access: 'Department Scope',
+    is_active: 'Status aktif',
+    customer_code: 'Kode Customer',
+    responsible_user_id: 'Penanggung jawab',
+    notes: 'Catatan',
+    result: 'Hasil',
+    sessions_invalidated: 'Sesi dibatalkan',
+    password_reset_tokens_invalidated: 'Token reset password dibatalkan',
+    initial_password_change_required: 'Wajib mengganti password awal',
+};
+
+function formatValue(value: unknown): string {
+    if (typeof value === 'string') return JSON.stringify(value);
+    return JSON.stringify(value, null, 2) ?? 'undefined';
+}
 
 export default function AuditShow({ log }: { log: AuditDetail }) {
     const module = log.action.split('.')[0].replaceAll('_', ' ');
@@ -34,7 +57,7 @@ export default function AuditShow({ log }: { log: AuditDetail }) {
                 <div>
                     <p className="text-muted-foreground">Referensi</p>
                     <p className="mt-1 font-medium">
-                        {log.subject.type.split('\\').pop()} #{log.subject.id}
+                        {log.subject.label} ({log.subject.type})
                     </p>
                 </div>
                 <div>
@@ -65,9 +88,24 @@ export default function AuditShow({ log }: { log: AuditDetail }) {
                 ).map(([title, values]) => (
                     <section className="panel min-w-0 p-6" key={title}>
                         <h2 className="font-semibold">{title}</h2>
-                        <pre className="mt-4 overflow-auto text-sm break-all whitespace-pre-wrap">
-                            {JSON.stringify(values, null, 2)}
-                        </pre>
+                        {Object.keys(values).length === 0 ? (
+                            <p className="mt-4 text-sm text-muted-foreground">
+                                Tidak ada perubahan tercatat.
+                            </p>
+                        ) : (
+                            <dl className="mt-4 space-y-4">
+                                {Object.entries(values).map(([key, value]) => (
+                                    <div className="min-w-0" key={key}>
+                                        <dt className="text-sm font-medium text-muted-foreground">
+                                            {fieldLabels[key] ?? key}
+                                        </dt>
+                                        <dd className="mt-1 overflow-auto rounded bg-muted/30 p-2 font-mono text-sm break-all whitespace-pre-wrap">
+                                            {formatValue(value)}
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                        )}
                     </section>
                 ))}
             </div>

@@ -28,12 +28,8 @@ class FleetUnitController extends Controller
         ]);
         $search = trim((string) ($validated['search'] ?? ''));
         $view = $validated['view'] ?? 'active';
-        $canManageDeleted = $lifecycle->canViewDeleted($actor, 'fleet-unit');
-        abort_if($view === 'deleted' && ! $canManageDeleted, 403);
+        abort_if($view === 'deleted', 404);
         $query = $authorization->visibleQuery($actor);
-        if ($view === 'deleted') {
-            $query->withTrashed()->onlyTrashed();
-        }
         $units = $query
             ->when($search !== '', function ($query) use ($search): void {
                 $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search);
@@ -53,12 +49,10 @@ class FleetUnitController extends Controller
                 'license_plate' => $unit->license_plate,
                 'unit_name' => $unit->unit_name,
                 'created_at' => $unit->created_at,
-                'canDelete' => $view === 'active' && $lifecycle->canDelete($actor, $unit),
-                'canRestore' => $view === 'deleted' && $lifecycle->canRestore($actor, $unit),
+                'canDelete' => $lifecycle->canDelete($actor, $unit),
             ]),
-            'filters' => ['search' => $search, 'view' => $view],
+            'filters' => ['search' => $search, 'view' => 'active'],
             'canCreate' => $actor->can('create', FleetUnit::class),
-            'canManageDeleted' => $canManageDeleted,
         ]);
     }
 

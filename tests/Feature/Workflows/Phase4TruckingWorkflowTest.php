@@ -9,7 +9,6 @@ use App\Models\Department;
 use App\Models\FleetUnit;
 use App\Models\OperationalReconciliation;
 use App\Models\OperationalSchedule;
-use App\Models\Permission;
 use App\Models\Quotation;
 use App\Models\Role;
 use App\Models\TruckingCalculation;
@@ -32,9 +31,24 @@ function phase4cTruckingActor(string $departmentCode, array $permissions): User
         'is_active' => true,
     ]);
     $actor = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'position_id' => $position->id]);
-    $role = Role::query()->create(['name' => "Phase 4C {$departmentCode} role", 'slug' => 'p4t_'.Str::lower(Str::random(16))]);
-    $role->permissions()->sync(Permission::query()->whereIn('slug', $permissions)->pluck('id'));
-    $actor->roles()->attach($role->id);
+    $roleSlug = $departmentCode === 'SALES' ? 'admin' : 'user';
+    $businessRole = Role::query()->where('slug', $roleSlug)->firstOrFail();
+    $actor->roles()->attach($businessRole->id);
+    $actor->configureModuleAccess(match ($departmentCode) {
+        'SALES' => ['sales'],
+        'ACC' => ['accounting'],
+        'PURCHASING' => ['purchasing'],
+        'OPS' => ['operational'],
+        default => [],
+    });
+    if ($roleSlug === 'admin') {
+        $actor->departmentAccessScopes()->sync([$department->id]);
+    }
+    foreach ($permissions as $permission) {
+        if (! $actor->hasPermission($permission)) {
+            throw new LogicException("Seeded {$roleSlug} role is missing required {$permission} permission for the workflow fixture.");
+        }
+    }
 
     return $actor;
 }
@@ -52,14 +66,17 @@ it('connects a released Trucking Quotation to Schedule, Operational Delivery Not
     ]);
 
     $customer = Customer::query()->create(['customer_code' => 'P4CTK-'.Str::upper(Str::random(6)), 'name' => 'Phase 4C Trucking Customer']);
-    $this->actingAs($sales)->post(route('sales.trucking.store'), [
+    $ownershipDepartment = config('business_data_lifecycle.quotation_department_ownership_enabled')
+        ? ['department_id' => Department::query()->where('code', 'SALES')->value('id')]
+        : [];
+    $this->actingAs($sales)->post(route('sales.trucking.store'), $ownershipDepartment + [
         'customer_id' => $customer->id, 'vehicle_unit' => 'CDD 6 Roda', 'pickup' => ['name' => 'Warehouse Jakarta'],
         'destinations' => [['name' => 'Destination Bandung', 'distance_km' => '150.0']], 'toll_cost' => '25000.00',
         'costs' => [['code' => 'fuel', 'label' => 'Fuel', 'amount' => '100000.00']],
-    ])->assertRedirect();
+    ])->assertRedirect()->assertSessionHasNoErrors();
     $calculation = TruckingCalculation::query()->where('created_by', $sales->id)->firstOrFail();
 
-    $this->actingAs($sales)->post(route('sales.quotations.store'), [
+    $this->actingAs($sales)->post(route('sales.quotations.store'), $ownershipDepartment + [
         'source_type' => 'trucking', 'source_id' => $calculation->id, 'customer_id' => $customer->id, 'title' => 'Phase 4C Trucking Quotation',
     ])->assertRedirect();
     $quotation = Quotation::query()->where('created_by', $sales->id)->firstOrFail();

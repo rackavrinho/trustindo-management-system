@@ -25,10 +25,9 @@ class VendorQuotationController extends Controller
         Gate::authorize('viewAny', VendorQuotation::class);
         $validated = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'view' => ['nullable', 'in:active,deleted']]);
         $view = $validated['view'] ?? 'active';
-        abort_if($view === 'deleted' && ! $lifecycle->enabled(), 404);
+        abort_if($view === 'deleted', 404);
         $search = trim((string) ($validated['search'] ?? ''));
         $query = $authorization->visibleQuery($actor);
-        $query = $view === 'deleted' ? $query->onlyTrashed() : $query;
         if ($search !== '') {
             $query->where(function ($query) use ($search): void {
                 $query->whereLike('supplier_name_snapshot', "%{$search}%")
@@ -38,19 +37,17 @@ class VendorQuotationController extends Controller
         }
 
         return Inertia::render('purchasing/vendor-quotations/index', [
-            'quotations' => $query->select(['id', 'quotation_uuid', 'supplier_id', 'supplier_name_snapshot', 'vendor_reference_number', 'quotation_date', 'currency', 'amount', 'status', 'department_id', 'department_code_snapshot', 'created_by', 'created_at', 'deleted_at'])
+            'quotations' => $query->select(['id', 'quotation_uuid', 'supplier_id', 'supplier_name_snapshot', 'vendor_reference_number', 'quotation_date', 'currency', 'amount', 'status', 'department_id', 'department_code_snapshot', 'created_by', 'created_at'])
                 ->orderByDesc('quotation_date')->orderByDesc('id')->paginate(10)->withQueryString()
-                ->through(function (VendorQuotation $quotation) use ($actor, $view, $lifecycle): array {
-                    $canDelete = $view === 'active' && $lifecycle->canDelete($actor, $quotation);
-                    $canRestore = $view === 'deleted' && $lifecycle->canRestore($actor, $quotation);
+                ->through(function (VendorQuotation $quotation) use ($actor, $lifecycle): array {
+                    $canDelete = $lifecycle->canDelete($actor, $quotation);
                     $data = $quotation->toArray();
-                    unset($data['created_by'], $data['supplier_id'], $data['department_code_snapshot'], $data['deleted_at']);
+                    unset($data['created_by'], $data['supplier_id'], $data['department_code_snapshot']);
 
-                    return $data + ['canDelete' => $canDelete, 'canRestore' => $canRestore];
+                    return $data + ['canDelete' => $canDelete];
                 }),
-            'filters' => ['search' => $search, 'view' => $view],
+            'filters' => ['search' => $search, 'view' => 'active'],
             'canCreate' => $actor->can('create', VendorQuotation::class),
-            'canManageDeleted' => $lifecycle->enabled(),
         ]);
     }
 

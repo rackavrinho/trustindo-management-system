@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\VendorInvoices\StoreVendorInvoiceRequest;
 use App\Models\User;
 use App\Models\VendorInvoice;
+use App\Services\PurchaseRequestAuthorization;
 use App\Services\PurchasingVendorInvoiceAuthorization;
 use App\Services\SupplierAuthorization;
 use App\Services\VendorGoodsReceiptAuthorization;
@@ -18,7 +19,7 @@ use Inertia\Response;
 
 class PurchasingVendorInvoiceController extends Controller
 {
-    public function index(Request $request, PurchasingVendorInvoiceAuthorization $authorization): Response
+    public function index(Request $request, PurchasingVendorInvoiceAuthorization $authorization, PurchaseRequestAuthorization $departmentAuthorization): Response
     {
         Gate::authorize('viewAnyPurchasing', VendorInvoice::class);
 
@@ -44,6 +45,8 @@ class PurchasingVendorInvoiceController extends Controller
             'filters' => ['search' => $search],
             'sharingPolicyAvailable' => $hasAccountingDataScope,
             'canCreate' => $actor?->can('createPurchasingVendorInvoice') ?? false,
+            'positionAssignmentRequired' => $actor?->hasRole('super_admin')
+                && $departmentAuthorization->activeDepartment($actor)?->code !== 'PURCHASING',
         ]);
     }
 
@@ -57,7 +60,7 @@ class PurchasingVendorInvoiceController extends Controller
         $receiptRows = $receipts->visibleQuery($actor)->whereIn('vendor_purchase_order_id', $orderIds)->with('purchaseOrder:id,purchase_order_uuid')->get(['id', 'receipt_uuid', 'vendor_purchase_order_id', 'status']);
 
         return Inertia::render('purchasing/vendor-invoices/create', [
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
             'purchaseOrders' => $orders,
             'goodsReceipts' => $receiptRows->map(fn ($receipt) => ['id' => $receipt->id, 'receipt_uuid' => $receipt->receipt_uuid, 'purchase_order_id' => $receipt->vendor_purchase_order_id, 'status' => $receipt->status]),
             'suppliers' => $supplierAuthorization->visibleQuery($actor)->orderBy('name')->get(['id', 'name']),

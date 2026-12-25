@@ -251,6 +251,11 @@ it('shares effective module permissions with Inertia navigation after module res
         'is_active' => true,
         'position_id' => $position->getKey(),
     ])->save();
+    $businessRole = Role::query()->firstOrCreate(
+        ['slug' => 'user'],
+        ['name' => 'User'],
+    );
+    $user->roles()->attach($businessRole->getKey());
 
     $this->actingAs($user)
         ->get('/dashboard')

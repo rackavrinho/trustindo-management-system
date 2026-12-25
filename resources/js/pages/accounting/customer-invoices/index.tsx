@@ -1,7 +1,9 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
+import { Eye } from 'lucide-react';
 
 import { type FormEvent, useState } from 'react';
 import { Amount, RecordEmpty, StatusBadge } from '@/components/sales-records';
+import { TableRowAction } from '@/components/table-row-action';
 import { FilterSheet } from '@/components/filter-sheet';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
@@ -94,6 +96,7 @@ export default function AccountingCustomerInvoicesIndex({
                                     <th className="p-3">Nominal referensi</th>
                                     <th className="p-3">Pembuat</th>
                                     <th className="p-3">Status</th>
+                                    <th className="p-3 text-right">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -103,16 +106,13 @@ export default function AccountingCustomerInvoicesIndex({
                                         className="border-t border-divider"
                                     >
                                         <td className="p-3">
-                                            <Link
-                                                className="font-semibold text-primary hover:underline"
-                                                href={`/accounting/customer-invoices/${invoice.id}`}
-                                            >
+                                            <span className="font-semibold">
                                                 {invoice.invoice_uuid.slice(
                                                     0,
                                                     12,
                                                 )}
                                                 …
-                                            </Link>
+                                            </span>
                                         </td>
                                         <td className="p-3">
                                             {invoice.customer ?? '—'}
@@ -133,6 +133,15 @@ export default function AccountingCustomerInvoicesIndex({
                                             <StatusBadge
                                                 status={invoice.status}
                                             />
+                                        </td>
+                                        <td className="p-3">
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/accounting/customer-invoices/${invoice.id}`}
+                                                    label="Lihat Draft Invoice"
+                                                    icon={Eye}
+                                                />
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}

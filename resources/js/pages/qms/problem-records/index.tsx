@@ -1,12 +1,12 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Plus, Search } from 'lucide-react';
+import { Eye, Pencil, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { FilterSheet } from '@/components/filter-sheet';
+import { TableRowAction } from '@/components/table-row-action';
 import { ProblemRecordStatus } from '@/components/qms/problem-record-status';
 import { RecordEmpty } from '@/components/sales-records';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { PageTitle, Pagination, type Paginated } from '@/components/workspace';
 import { formatDate } from '@/lib/sales-format';
@@ -22,16 +22,10 @@ type Row = {
     due_date: string | null;
     status: string;
     overdue: boolean;
+    canUpdate: boolean;
 };
 type Props = {
     records: Paginated<Row>;
-    summary: {
-        total: number;
-        open: number;
-        in_progress: number;
-        completed: number;
-        overdue: number;
-    };
     filters: {
         search: string;
         department_id: number | '';
@@ -51,7 +45,6 @@ const statuses = [
 
 export default function ProblemRecordsIndex({
     records,
-    summary,
     filters,
     departments,
     canCreate,
@@ -108,13 +101,6 @@ export default function ProblemRecordsIndex({
                         </Link>
                     </Button>
                 )}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <Summary title="Total Problem Record" value={summary.total} />
-                <Summary title="Terbuka" value={summary.open} />
-                <Summary title="Ditangani" value={summary.in_progress} />
-                <Summary title="Selesai" value={summary.completed} />
-                <Summary title="Terlambat" value={summary.overdue} />
             </div>
             <section className="panel min-w-0 p-4 sm:p-5">
                 <div className="mb-4 flex flex-col gap-3 border-b border-divider pb-4 sm:flex-row sm:items-center">
@@ -257,12 +243,7 @@ export default function ProblemRecordsIndex({
                                             {record.problem_number}
                                         </td>
                                         <td className="px-3 py-3">
-                                            <Link
-                                                className="text-primary hover:underline"
-                                                href={`/qms/problem-records/${record.id}`}
-                                            >
-                                                {record.title}
-                                            </Link>
+                                            <span>{record.title}</span>
                                             <p className="mt-1 text-xs text-muted-foreground">
                                                 {record.department}
                                             </p>
@@ -291,12 +272,20 @@ export default function ProblemRecordsIndex({
                                             />
                                         </td>
                                         <td className="px-3 py-3 text-right">
-                                            <Link
-                                                className="text-primary hover:underline"
-                                                href={`/qms/problem-records/${record.id}`}
-                                            >
-                                                Detail
-                                            </Link>
+                                            <div className="flex justify-end">
+                                                <TableRowAction
+                                                    href={`/qms/problem-records/${record.id}`}
+                                                    label={`Lihat masalah ${record.problem_number}`}
+                                                    icon={Eye}
+                                                />
+                                                {record.canUpdate && (
+                                                    <TableRowAction
+                                                        href={`/qms/problem-records/${record.id}/edit`}
+                                                        label={`Edit masalah ${record.problem_number}`}
+                                                        icon={Pencil}
+                                                    />
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
@@ -307,20 +296,5 @@ export default function ProblemRecordsIndex({
                 <Pagination page={records} />
             </section>
         </div>
-    );
-}
-
-function Summary({ title, value }: { title: string; value: number }) {
-    return (
-        <Card className="gap-2 py-4">
-            <CardHeader className="px-4">
-                <CardTitle className="text-sm font-normal text-muted-foreground">
-                    {title}
-                </CardTitle>
-            </CardHeader>
-            <CardContent className="px-4 text-lg font-semibold">
-                {value}
-            </CardContent>
-        </Card>
     );
 }
