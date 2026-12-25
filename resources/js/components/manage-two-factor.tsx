@@ -295,7 +295,7 @@ export default function ManageTwoFactor(props: Props) {
                             Authenticator, atau Authy di perangkat Anda.
                         </li>
                         <li>
-                            Aktifkan 2FA dan pindai QR code yang ditampilkan
+                            Aktifkan 2FA dan pindai kode QR yang ditampilkan
                             pada proses pengaturan.
                         </li>
                         <li>

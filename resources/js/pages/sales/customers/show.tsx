@@ -74,7 +74,7 @@ export default function CustomerShow({
                 Kembali ke Customer
             </Link>
 
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+            <div className="flex min-w-0 flex-col justify-between gap-3 [overflow-wrap:anywhere] sm:flex-row sm:items-start">
                 <PageTitle
                     title={customer.name}
                     description={`Kode Customer: ${

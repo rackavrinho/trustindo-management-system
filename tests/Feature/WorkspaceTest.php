@@ -243,6 +243,18 @@ test('company profile rejects invalid WhatsApp and document logo uploads without
     $this->assertDatabaseMissing('audit_logs', ['action' => 'company.updated', 'actor_id' => $admin->id]);
 });
 
+test('oversized document logo explains the two megabyte limit', function () {
+    $admin = workspaceUser('super_admin');
+
+    $this->actingAs($admin)->put('/perusahaan/profil', [
+        'name' => 'PT Trustindo Abadi Makmur',
+        'version' => 0,
+        'document_logo' => UploadedFile::fake()->image('logo.png', 100, 100)->size(2049),
+    ])->assertSessionHasErrors([
+        'document_logo' => 'Ukuran logo maksimal 2 MB.',
+    ]);
+});
+
 test('replacing the company document logo deletes the previous unreferenced file', function () {
     $admin = workspaceUser('super_admin');
     Storage::fake('public');

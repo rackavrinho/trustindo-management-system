@@ -18,8 +18,8 @@ export function Breadcrumbs({
     return (
         <>
             {breadcrumbs.length > 0 && (
-                <Breadcrumb>
-                    <BreadcrumbList className="text-[13px] text-muted-foreground">
+                <Breadcrumb className="min-w-0">
+                    <BreadcrumbList className="min-w-0 flex-wrap text-[13px] text-muted-foreground">
                         {breadcrumbs.map((item, index) => {
                             const isLast = index === breadcrumbs.length - 1;
 

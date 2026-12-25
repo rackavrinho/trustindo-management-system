@@ -264,7 +264,7 @@ export default function TwoFactorSetupModal({
             return {
                 title: 'Autentikasi dua faktor aktif',
                 description:
-                    'Autentikasi dua faktor telah aktif. Pindai QR code atau masukkan kunci pengaturan di aplikasi autentikator Anda.',
+                    'Autentikasi dua faktor telah aktif. Pindai kode QR atau masukkan kunci pengaturan di aplikasi autentikator Anda.',
                 buttonText: 'Tutup',
             };
         }
@@ -281,7 +281,7 @@ export default function TwoFactorSetupModal({
         return {
             title: 'Aktifkan autentikasi dua faktor',
             description:
-                'Pindai QR code atau masukkan kunci pengaturan ke aplikasi autentikator Anda.',
+                'Pindai kode QR atau masukkan kunci pengaturan ke aplikasi autentikator Anda.',
             buttonText: 'Lanjutkan',
         };
     }, [twoFactorEnabled, showVerificationStep]);

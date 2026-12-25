@@ -130,22 +130,22 @@ export default function CustomerIndex({
                 {customers.data.length ? (
                     <>
                         <div className="hidden min-w-0 overflow-x-auto md:block">
-                            <table className="w-full min-w-[680px] text-left text-sm">
+                            <table className="w-full min-w-[680px] table-fixed text-left text-sm">
                                 <thead>
                                     <tr className="text-muted-foreground">
-                                        <th className="px-3 py-3 font-medium">
+                                        <th className="w-[17%] px-3 py-3 font-medium">
                                             Kode Customer
                                         </th>
-                                        <th className="px-3 py-3 font-medium">
+                                        <th className="w-[32%] px-3 py-3 font-medium">
                                             Nama Perusahaan
                                         </th>
-                                        <th className="px-3 py-3 font-medium">
+                                        <th className="w-[21%] px-3 py-3 font-medium">
                                             Penanggung Jawab
                                         </th>
-                                        <th className="px-3 py-3 font-medium">
+                                        <th className="w-[20%] px-3 py-3 font-medium">
                                             Tanggal Dibuat
                                         </th>
-                                        <th className="px-3 py-3 text-right font-medium">
+                                        <th className="w-[10%] px-3 py-3 text-right font-medium">
                                             Aksi
                                         </th>
                                     </tr>
@@ -160,15 +160,15 @@ export default function CustomerIndex({
                                                 {customer.customer_code ||
                                                     'Belum tersedia'}
                                             </td>
-                                            <td className="px-3 py-3 font-medium">
+                                            <td className="px-3 py-3 font-medium [overflow-wrap:anywhere]">
                                                 {customer.name}
                                             </td>
-                                            <td className="px-3 py-3 text-muted-foreground">
+                                            <td className="px-3 py-3 [overflow-wrap:anywhere] text-muted-foreground">
                                                 {customer.responsible_user
                                                     ?.name ??
                                                     'Belum ditentukan'}
                                             </td>
-                                            <td className="px-3 py-3 text-muted-foreground">
+                                            <td className="px-3 py-3 [overflow-wrap:anywhere] text-muted-foreground">
                                                 {formatDate(
                                                     customer.created_at,
                                                 )}
@@ -209,7 +209,7 @@ export default function CustomerIndex({
                                                 {customer.customer_code ||
                                                     'Belum tersedia'}
                                             </p>
-                                            <span className="mt-1 block font-semibold">
+                                            <span className="mt-1 block font-semibold [overflow-wrap:anywhere]">
                                                 {customer.name}
                                             </span>
                                         </div>
