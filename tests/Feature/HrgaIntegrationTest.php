@@ -141,6 +141,9 @@ it('validates Company Asset assignment and status lifecycle without creating cro
     $this->actingAs($actor)->post(route('hr-ga.company-assets.store'), hrgaIntegrationAssetPayload($department, null))->assertRedirect();
     $asset = CompanyAsset::query()->firstOrFail();
     $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $first->id])->assertRedirect();
+    $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $second->id])
+        ->assertSessionHasErrors('custodian_employee_id');
+    $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => null])->assertRedirect();
     $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $second->id])->assertRedirect();
     $this->patch(route('hr-ga.company-assets.deactivate', $asset))->assertRedirect();
     $this->patch(route('hr-ga.company-assets.deactivate', $asset))->assertRedirect();
@@ -150,10 +153,12 @@ it('validates Company Asset assignment and status lifecycle without creating cro
     $assignmentAudits = DB::table('audit_logs')->where('action', 'company_asset.assigned')->orderBy('id')->get();
     expect($asset->fresh()->status)->toBe('active')
         ->and($asset->fresh()->custodian_employee_id)->toBe($second->id)
-        ->and($assignmentAudits)->toHaveCount(2)
+        ->and($assignmentAudits)->toHaveCount(3)
         ->and(json_decode($assignmentAudits[0]->new_values, true)['custodian_employee_id'])->toBe($first->id)
         ->and(json_decode($assignmentAudits[1]->old_values, true)['custodian_employee_id'])->toBe($first->id)
-        ->and(json_decode($assignmentAudits[1]->new_values, true)['custodian_employee_id'])->toBe($second->id)
+        ->and(json_decode($assignmentAudits[1]->new_values, true)['custodian_employee_id'])->toBeNull()
+        ->and(json_decode($assignmentAudits[2]->old_values, true)['custodian_employee_id'])->toBeNull()
+        ->and(json_decode($assignmentAudits[2]->new_values, true)['custodian_employee_id'])->toBe($second->id)
         ->and(DB::table('audit_logs')->whereIn('action', ['company_asset.deactivated', 'company_asset.reactivated'])->count())->toBe(2)
         ->and(FleetUnit::query()->count())->toBe($fleetBefore)
         ->and(OperationalSchedule::query()->count())->toBe($schedulesBefore)
