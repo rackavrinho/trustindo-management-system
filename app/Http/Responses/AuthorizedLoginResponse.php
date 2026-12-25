@@ -20,7 +20,7 @@ class AuthorizedLoginResponse implements LoginResponse
         $user = $request->user();
 
         return $user instanceof User
-            ? redirect()->route($this->landingPage->routeName($user))
+            ? redirect()->intended(route($this->landingPage->routeName($user)))
             : redirect()->route('login');
     }
 }

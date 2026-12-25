@@ -63,7 +63,7 @@ class DeliveryNoteController extends Controller
                     'currency' => $purchaseOrder->currency,
                     'order_amount' => $purchaseOrder->order_amount,
                 ]) : [],
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
         ]);
     }
 
@@ -98,7 +98,7 @@ class DeliveryNoteController extends Controller
         return Inertia::render('operational/delivery-notes/create', [
             'schedules' => $schedules,
             'selectedScheduleId' => $selectedScheduleId,
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
         ]);
     }
 

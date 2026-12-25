@@ -49,7 +49,7 @@ class VendorInvoiceController extends Controller
     {
         Gate::authorize('create', VendorInvoice::class);
 
-        return Inertia::render('accounting/vendor-invoices/create', ['today' => now()->toDateString()]);
+        return Inertia::render('accounting/vendor-invoices/create', ['today' => now('Asia/Jakarta')->toDateString()]);
     }
 
     public function show(VendorInvoice $vendorInvoice): Response

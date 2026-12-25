@@ -18,9 +18,11 @@ use App\Models\ProblemRecord;
 use App\Models\PurchaseRequest;
 use App\Models\Quotation;
 use App\Models\Supplier;
+use App\Models\TruckingCalculation;
 use App\Models\User;
 use App\Models\VendorGoodsReceipt;
 use App\Models\VendorInvoice;
+use App\Models\VendorQuotation;
 use App\Models\VendorPurchaseOrder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -54,16 +56,32 @@ class WorkspaceService
         $add('Sales & Marketing', 'Customer', Customer::class, app(CustomerAuthorization::class)->visibleQuery($user));
         $add('Sales & Marketing', 'Quotation', Quotation::class, app(QuotationAuthorization::class)->visibleQuery($user), 'Quotation');
         $add('Sales & Marketing', 'PO Customer', CustomerPurchaseOrder::class, app(CustomerPurchaseOrderAuthorization::class)->visibleQuery($user), 'PO Customer');
+        $add('Sales & Marketing', 'Trucking', TruckingCalculation::class, app(TruckingCalculationAuthorization::class)->visibleQuery($user), 'Trucking');
+        $deliveryAuthorization = app(DeliveryNoteAuthorization::class);
+        if (Gate::forUser($user)->allows('viewAny', DeliveryNote::class)) {
+            $salesDeliveryNotes = (clone $deliveryAuthorization->visibleQuery($user))->whereNull('operational_schedule_id');
+            $add('Sales & Marketing', 'Surat Jalan', DeliveryNote::class, $salesDeliveryNotes, 'Surat Jalan');
+        }
+        if (Gate::forUser($user)->allows('viewAny', CustomerInvoice::class)) {
+            $salesInvoices = app(CustomerInvoiceAuthorization::class)->visibleQuery($user);
+            $add('Sales & Marketing', 'Invoice Customer', CustomerInvoice::class, $salesInvoices, 'Invoice Customer');
+        }
 
         $add('Purchasing', 'Supplier', Supplier::class, app(SupplierAuthorization::class)->visibleQuery($user));
+        $add('Purchasing', 'Quotation Vendor', VendorQuotation::class, app(VendorQuotationAuthorization::class)->visibleQuery($user), 'Quotation Vendor');
         $add('Purchasing', 'Vendor PO', VendorPurchaseOrder::class, app(VendorPurchaseOrderAuthorization::class)->visibleQuery($user), 'Vendor PO');
         $add('Purchasing', 'Penerimaan Barang', VendorGoodsReceipt::class, app(VendorGoodsReceiptAuthorization::class)->visibleQuery($user), 'Penerimaan Barang');
+        $purchasingInvoiceAuthorization = app(PurchasingVendorInvoiceAuthorization::class);
+        if ($purchasingInvoiceAuthorization->canOpen($user)) {
+            $purchasingInvoices = $purchasingInvoiceAuthorization->visibleQuery($user);
+            $summary['Purchasing'][] = ['label' => 'Invoice Vendor', 'count' => (clone $purchasingInvoices)->count()];
+            array_push($activities, ...$this->recentActivities($purchasingInvoices, 'Invoice Vendor', 'Purchasing'));
+        }
 
         $add('Operasional', 'Unit', FleetUnit::class, app(FleetUnitAuthorization::class)->visibleQuery($user));
         $scheduleAuthorization = app(OperationalScheduleAuthorization::class);
         $scheduleQuery = $scheduleAuthorization->visibleQuery($user);
         $add('Operasional', 'Schedule', OperationalSchedule::class, $scheduleQuery, 'Schedule');
-        $deliveryAuthorization = app(DeliveryNoteAuthorization::class);
         if ($deliveryAuthorization->canViewOperationalAny($user)) {
             $operationalDeliveryNotes = DeliveryNote::query()->whereIn(
                 'operational_schedule_id',
@@ -101,38 +119,6 @@ class WorkspaceService
             }
         }
         $add('Accounting', 'Payment Request', PaymentRequest::class, app(PaymentRequestAuthorization::class)->visibleQuery($user), 'Payment Request');
-
-        $customerInvoiceAuthorization = app(CustomerInvoiceAuthorization::class);
-        $customerInvoiceQuery = null;
-        if (Gate::forUser($user)->allows('viewAnyForAccounting', CustomerInvoice::class)) {
-            $customerInvoiceQuery = $customerInvoiceAuthorization->accountingVisibleQuery($user);
-        } elseif ($user->hasRole('super_admin') && Gate::forUser($user)->allows('viewAny', CustomerInvoice::class)) {
-            $customerInvoiceQuery = $customerInvoiceAuthorization->visibleQuery($user);
-        }
-        $vendorInvoiceAuthorization = app(VendorInvoiceAuthorization::class);
-        $vendorInvoiceQuery = Gate::forUser($user)->allows('viewAny', VendorInvoice::class)
-            ? $vendorInvoiceAuthorization->visibleQuery($user)
-            : null;
-        if ($customerInvoiceQuery !== null || $vendorInvoiceQuery !== null) {
-            $summary['Accounting'] ??= [];
-            $invoiceCount = $customerInvoiceQuery?->count() ?? 0;
-            $invoiceCount += $vendorInvoiceQuery?->count() ?? 0;
-            $summary['Accounting'][] = ['label' => 'Invoice', 'count' => $invoiceCount];
-            if ($customerInvoiceQuery !== null) {
-                array_push($activities, ...$this->recentActivities($customerInvoiceQuery, 'Invoice Pelanggan', 'Accounting'));
-            }
-            if ($vendorInvoiceQuery !== null) {
-                array_push($activities, ...$this->recentActivities($vendorInvoiceQuery, 'Invoice Vendor', 'Accounting'));
-            }
-        }
-        if ($customerInvoiceQuery === null
-            && Gate::forUser($user)->allows('viewAny', CustomerInvoice::class)) {
-            array_push($activities, ...$this->recentActivities(
-                $customerInvoiceAuthorization->visibleQuery($user),
-                'Invoice Pelanggan',
-                'Accounting',
-            ));
-        }
 
         $add('QMS', 'Internal Audit', InternalAudit::class, app(InternalAuditAuthorization::class)->visibleQuery($user), 'Internal Audit');
         $add('QMS', 'Problem Record', ProblemRecord::class, app(ProblemRecordAuthorization::class)->visibleQuery($user), 'Problem Record');

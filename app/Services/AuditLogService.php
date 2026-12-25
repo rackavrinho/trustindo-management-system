@@ -104,6 +104,8 @@ class AuditLogService
         ?Request $request = null,
         ?string $oldStatus = null,
         ?string $newStatus = null,
+        array $oldFieldValues = [],
+        array $newFieldValues = [],
     ): AuditLog {
         if (! $subject->exists || ! in_array($action, ['created', 'updated', 'status_changed'], true)) {
             throw new InvalidArgumentException('Unsupported action or unsaved Problem Record subject.');
@@ -118,6 +120,10 @@ class AuditLogService
             $oldValues = ['status' => $oldStatus];
             $newValues['status'] = $newStatus;
         } else {
+            if ($action === 'updated') {
+                $oldValues = $oldFieldValues;
+                $newValues = array_merge($newValues, $newFieldValues);
+            }
             $newValues['changed_fields'] = array_values(array_unique($changedFields));
         }
 

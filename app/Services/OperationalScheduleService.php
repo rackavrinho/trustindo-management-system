@@ -58,9 +58,20 @@ class OperationalScheduleService
                 throw ValidationException::withMessages(['fleet_unit_id' => 'Unit tidak tersedia untuk Schedule ini.']);
             }
 
+            $scheduledAt = CarbonImmutable::parse((string) $data['scheduled_at'])->utc();
+            $conflictExists = OperationalSchedule::query()
+                ->where('fleet_unit_id', $fleetUnit->getKey())
+                ->where('scheduled_at', $scheduledAt)
+                ->exists();
+            if ($conflictExists) {
+                throw ValidationException::withMessages([
+                    'fleet_unit_id' => 'Unit ini sudah memiliki jadwal pada waktu tersebut. Pilih unit atau waktu lain.',
+                ]);
+            }
+
             $schedule = OperationalSchedule::query()->create([
                 'schedule_reference' => 'SCH-'.strtoupper((string) Str::uuid()),
-                'scheduled_at' => CarbonImmutable::parse((string) $data['scheduled_at'])->utc(),
+                'scheduled_at' => $scheduledAt,
                 'customer_id' => $customerId,
                 'quotation_id' => $quotation?->getKey(),
                 'fleet_unit_id' => $fleetUnit->getKey(),
