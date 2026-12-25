@@ -156,7 +156,7 @@ export default function CustomerIndex({
                                             key={customer.id}
                                             className="border-t border-divider"
                                         >
-                                            <td className="px-3 py-3 font-medium">
+                                            <td className="px-3 py-3 font-medium [overflow-wrap:anywhere]">
                                                 {customer.customer_code ||
                                                     'Belum tersedia'}
                                             </td>
@@ -205,7 +205,7 @@ export default function CustomerIndex({
                                 >
                                     <div className="mb-3 flex items-start justify-between gap-3">
                                         <div className="min-w-0">
-                                            <p className="text-xs text-muted-foreground">
+                                            <p className="text-xs [overflow-wrap:anywhere] text-muted-foreground">
                                                 {customer.customer_code ||
                                                     'Belum tersedia'}
                                             </p>

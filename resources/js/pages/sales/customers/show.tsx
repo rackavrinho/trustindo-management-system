@@ -49,7 +49,9 @@ function DetailItem({ label, value }: { label: string; value: string }) {
     return (
         <div className="min-w-0">
             <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="mt-1 font-medium break-words">{value}</dd>
+            <dd className="mt-1 font-medium [overflow-wrap:anywhere]">
+                {value}
+            </dd>
         </div>
     );
 }

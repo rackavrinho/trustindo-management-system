@@ -25,9 +25,15 @@ export function Breadcrumbs({
 
                             return (
                                 <Fragment key={index}>
-                                    <BreadcrumbItem>
+                                    <BreadcrumbItem
+                                        className={
+                                            isLast
+                                                ? 'h-auto max-w-full min-w-0 shrink [overflow-wrap:anywhere]'
+                                                : undefined
+                                        }
+                                    >
                                         {isLast ? (
-                                            <BreadcrumbPage className="font-medium text-foreground">
+                                            <BreadcrumbPage className="h-auto min-w-0 font-medium [overflow-wrap:anywhere] text-foreground">
                                                 {item.title}
                                             </BreadcrumbPage>
                                         ) : (
