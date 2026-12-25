@@ -661,13 +661,17 @@ export default function Company({
                                                 type="file"
                                                 accept="image/png,image/jpeg,image/webp"
                                                 disabled={!canEdit}
-                                                onChange={(event) =>
-                                                    form.setData(
-                                                        'document_logo',
-                                                        event.target
-                                                            .files?.[0] ?? null,
-                                                    )
-                                                }
+                                                onChange={(event) => {
+                                                    const file = event.target.files?.[0] ?? null;
+                                                    if (file && file.size > 2 * 1024 * 1024) {
+                                                        form.setData('document_logo', null);
+                                                        form.setError('document_logo', 'Ukuran logo maksimal 2 MB.');
+                                                        event.target.value = '';
+                                                        return;
+                                                    }
+                                                    form.clearErrors('document_logo');
+                                                    form.setData('document_logo', file);
+                                                }}
                                             />
                                             <FieldError
                                                 message={

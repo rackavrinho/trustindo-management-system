@@ -234,7 +234,11 @@ it('updates records without changing status and audits only changed field names'
     unset($payload['submission_token']);
     $this->actingAs($actor)->put(route('qms.problem-records.update', $record), $payload)->assertRedirect();
     $log = AuditLog::query()->where('action', 'problem_record.updated')->firstOrFail();
-    expect($record->fresh()->status)->toBe('open')->and($log->new_values['changed_fields'])->toContain('description')->and(json_encode($log->new_values))->not->toContain('new sensitive body');
+    expect($record->fresh()->status)->toBe('open')
+        ->and($log->new_values['changed_fields'])->toContain('description')
+        ->and($log->old_values['title'])->toBe('Fixture problem')
+        ->and($log->new_values['title'])->toBe('Revised title')
+        ->and(json_encode($log->new_values))->not->toContain('new sensitive body');
 });
 
 it('changes status manually, records old and new values, and makes repeat status requests idempotent', function (): void {

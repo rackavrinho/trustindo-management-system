@@ -75,6 +75,10 @@ class ProblemRecordService
                     $locked->responsible_employee_id === null ? null : (int) $locked->responsible_employee_id,
                     (int) $locked->department_id,
                 );
+                $oldValues = $locked->only([
+                    'problem_number', 'title', 'problem_type', 'description', 'department_id',
+                    'responsible_employee_id', 'reported_date', 'due_date', 'follow_up',
+                ]);
                 $locked->fill([
                     'problem_number' => $this->normalizeNumber((string) $data['problem_number']),
                     'title' => trim((string) $data['title']),
@@ -91,8 +95,14 @@ class ProblemRecordService
                     array_keys($locked->getDirty()),
                 ));
                 if ($changed !== []) {
+                    $auditedFields = array_values(array_intersect($changed, [
+                        'problem_number', 'title', 'problem_type', 'department_id',
+                        'responsible_employee_id', 'reported_date', 'due_date',
+                    ]));
+                    $newValues = $locked->only($auditedFields);
                     $locked->save();
-                    $this->audit->recordProblemRecordAction($locked, $actor, 'updated', $changed, $request);
+                    $this->audit->recordProblemRecordAction($locked, $actor, 'updated', $changed, $request, null, null,
+                        array_intersect_key($oldValues, array_flip($auditedFields)), $newValues);
                 }
 
                 return $locked;

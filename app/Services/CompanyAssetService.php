@@ -85,6 +85,11 @@ class CompanyAssetService
             if ((int) $previousEmployeeId === (int) $employeeId || ($previousEmployeeId === null && $employeeId === null)) {
                 return $locked;
             }
+            if ($previousEmployeeId !== null && $employeeId !== null) {
+                throw ValidationException::withMessages([
+                    'custodian_employee_id' => 'Barang masih dipinjamkan kepada karyawan lain. Kembalikan barang terlebih dahulu sebelum mengalihkannya.',
+                ]);
+            }
             $locked->custodian_employee_id = $employeeId;
             $locked->save();
             $this->audit->recordCompanyAssetAction(

@@ -242,6 +242,7 @@ it('links a released Trucking Quotation manually without changing quotation data
         $this->actingAs($actor)->post(route('operational.schedules.store'), operationalSchedulePayload($customer, $unit, [
             'quotation_id' => $quotation->id,
             'driver_name' => 'Driver '.$trip,
+            'scheduled_at' => $trip === 1 ? '2026-11-15T03:30:00.000Z' : '2026-11-15T04:30:00.000Z',
         ]))->assertRedirect();
     }
 
@@ -257,6 +258,19 @@ it('links a released Trucking Quotation manually without changing quotation data
     $this->actingAs($viewer)->get(route('operational.schedules.show', $schedules->first()))
         ->assertOk()->assertInertia(fn ($page) => $page->where('schedule.quotation.id', $quotation->id)
         ->where('schedule.quotation.quotation_uuid', $quotation->quotation_uuid));
+});
+
+it('rejects a second schedule for the same fleet unit at the same time', function (): void {
+    $actor = operationalScheduleActor(operationalSchedulePermissions());
+    $customer = operationalScheduleCustomer();
+    $unit = operationalScheduleUnit($actor);
+    $payload = operationalSchedulePayload($customer, $unit);
+
+    $this->actingAs($actor)->post(route('operational.schedules.store'), $payload)->assertRedirect();
+    $this->actingAs($actor)->post(route('operational.schedules.store'), $payload)
+        ->assertSessionHasErrors('fleet_unit_id');
+
+    expect(OperationalSchedule::query()->count())->toBe(1);
 });
 
 it('rejects draft, Trading, and mismatched-customer Quotation references', function () {

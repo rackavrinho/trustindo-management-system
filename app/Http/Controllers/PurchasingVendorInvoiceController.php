@@ -60,7 +60,7 @@ class PurchasingVendorInvoiceController extends Controller
         $receiptRows = $receipts->visibleQuery($actor)->whereIn('vendor_purchase_order_id', $orderIds)->with('purchaseOrder:id,purchase_order_uuid')->get(['id', 'receipt_uuid', 'vendor_purchase_order_id', 'status']);
 
         return Inertia::render('purchasing/vendor-invoices/create', [
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
             'purchaseOrders' => $orders,
             'goodsReceipts' => $receiptRows->map(fn ($receipt) => ['id' => $receipt->id, 'receipt_uuid' => $receipt->receipt_uuid, 'purchase_order_id' => $receipt->vendor_purchase_order_id, 'status' => $receipt->status]),
             'suppliers' => $supplierAuthorization->visibleQuery($actor)->orderBy('name')->get(['id', 'name']),

@@ -67,7 +67,7 @@ class CustomerInvoiceController extends Controller
                     'currency' => $purchaseOrder->currency,
                     'order_amount' => $purchaseOrder->order_amount,
                 ])->values(),
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
             'operationalReconciliations' => $reconciliationAuthorization->canReferenceInInvoice($actor)
                 ? $reconciliationAuthorization->invoiceReferenceQuery($actor, $authorization->accessiblePurchaseOrdersQuery($actor)->distinct()->pluck('customer_id')->map(static fn ($id): int => (int) $id)->values()->all())->get(['id', 'reconciliation_uuid', 'customer_id'])->map(fn ($r) => ['id' => $r->id, 'reconciliation_uuid' => $r->reconciliation_uuid, 'customer_id' => $r->customer_id])->values()
                 : [],

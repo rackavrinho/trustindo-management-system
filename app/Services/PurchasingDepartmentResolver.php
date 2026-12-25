@@ -121,7 +121,11 @@ class PurchasingDepartmentResolver
             return $assignedDepartment;
         }
 
-        abort_if($user->position_id !== null, 403, 'Akun dengan Position atau Department nonaktif tidak dapat menetapkan Department dokumen.');
+        if ($user->position_id !== null) {
+            throw ValidationException::withMessages([
+                'department_id' => 'Akun Anda memiliki Position yang tidak terhubung ke Department aktif. Minta Super Admin memperbarui penempatan Department sebelum membuat dokumen.',
+            ]);
+        }
         abort_unless($this->canAssignDepartment($user, $createPermission, $assignPermission, $departmentCode), 403);
 
         if ($departmentId === null) {

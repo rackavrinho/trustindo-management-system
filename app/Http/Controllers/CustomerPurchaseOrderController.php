@@ -63,7 +63,7 @@ class CustomerPurchaseOrderController extends Controller
                     'currency' => $quotation->currency,
                     'total_amount' => $quotation->total_amount,
                 ]) : [],
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
         ]);
     }
 

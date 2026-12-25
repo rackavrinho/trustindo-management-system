@@ -54,7 +54,7 @@ class PaymentRequestController extends Controller
             : collect();
 
         return Inertia::render('accounting/payment-requests/create', [
-            'today' => now()->toDateString(),
+            'today' => now('Asia/Jakarta')->toDateString(),
             'vendorInvoices' => $invoices,
             'purchaseRequests' => $purchaseRequests->map(fn ($purchaseRequest) => [
                 'id' => $purchaseRequest->id,
