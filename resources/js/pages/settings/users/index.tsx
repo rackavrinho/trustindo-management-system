@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Eye,
     Filter,
@@ -67,7 +67,6 @@ export default function Users({
     const [filterOpen, setFilterOpen] = useState(false);
     const [resetTarget, setResetTarget] = useState<Employee | null>(null);
     const [resetError, setResetError] = useState('');
-    const page = usePage<{ flash?: { status?: string } }>();
     const resetForm = useForm({
         password: '',
         password_confirmation: '',
@@ -128,14 +127,6 @@ export default function Users({
                 description="Kelola akun, Department, jabatan, role, dan status pengguna."
             />
             <section className="panel min-w-0 overflow-hidden">
-                {page.props.flash?.status && (
-                    <p
-                        role="status"
-                        className="border-b border-divider bg-muted/40 px-4 py-3 text-sm text-foreground"
-                    >
-                        {page.props.flash.status}
-                    </p>
-                )}
                 <div className="flex flex-wrap justify-end gap-2 border-b border-divider p-4">
                     <Sheet open={filterOpen} onOpenChange={setFilterOpen}>
                         <SheetTrigger asChild>

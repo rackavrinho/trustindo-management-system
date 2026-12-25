@@ -8,7 +8,8 @@ type AuditDetail = Audit & {
 const fieldLabels: Record<string, string> = {
     name: 'Nama',
     email: 'Email',
-    position_id: 'ID Jabatan',
+    position_id: 'Jabatan',
+    department_id: 'Departemen',
     position_title: 'Jabatan',
     role_ids: 'Role',
     module_access_configured: 'Pengaturan Module Access',

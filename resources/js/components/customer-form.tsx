@@ -110,7 +110,7 @@ export function CustomerForm({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
+            <DialogContent className="max-h-[calc(100dvh-2rem)] min-w-0 overflow-y-auto sm:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>
                         {isEditing ? 'Edit Customer' : 'Tambah Customer'}
@@ -122,9 +122,9 @@ export function CustomerForm({
                     </DialogDescription>
                 </DialogHeader>
 
-                <form className="space-y-4" onSubmit={submit}>
+                <form className="min-w-0 space-y-4" onSubmit={submit}>
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <div>
+                        <div className="min-w-0">
                             <Field label="Kode Customer">
                                 <input
                                     id="customer-code"
@@ -150,7 +150,7 @@ export function CustomerForm({
                             />
                         </div>
 
-                        <div>
+                        <div className="min-w-0">
                             <Field label="Nama Perusahaan *">
                                 <input
                                     id="customer-name"
