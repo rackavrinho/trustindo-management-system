@@ -62,6 +62,7 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::loginView(fn (Request $request) => Inertia::render('auth/login', [
             'canResetPassword' => Features::enabled(Features::resetPasswords()),
             'status' => $request->session()->get('status'),
+            'loginThrottleSeconds' => $request->session()->get('login_throttle_seconds'),
         ]));
 
         Fortify::resetPasswordView(fn (Request $request) => Inertia::render('auth/reset-password', [
@@ -97,7 +98,21 @@ class FortifyServiceProvider extends ServiceProvider
         RateLimiter::for('login', function (Request $request) {
             $throttleKey = Str::transliterate(Str::lower($request->input(Fortify::username())).'|'.$request->ip());
 
-            return Limit::perMinute(5)->by($throttleKey);
+            return Limit::perMinute(5)
+                ->by($throttleKey)
+                ->response(function (Request $request, array $headers) {
+                    $retryAfter = max(1, (int) ($headers['Retry-After'] ?? 60));
+                    $message = "Terlalu banyak percobaan login. Silakan coba lagi dalam {$retryAfter} detik.";
+                    $response = redirect()->route('login')
+                        ->withErrors(['email' => $message])
+                        ->with('login_throttle_seconds', $retryAfter);
+
+                    foreach ($headers as $name => $value) {
+                        $response->headers->set($name, (string) $value);
+                    }
+
+                    return $response;
+                });
         });
 
     }

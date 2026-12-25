@@ -60,13 +60,18 @@ function getSearchItems(auth: Auth): SearchItem[] {
                   },
               ]
             : []),
-        {
-            id: 'settings-home',
-            title: 'Settings',
-            description: 'Buka lima kategori pengaturan.',
-            section: 'Workspace',
-            href: '/dashboard?panel=settings',
-        },
+        ...(settingsItems.length > 0
+            ? [
+                  {
+                      id: 'settings-home',
+                      title: 'Settings',
+                      description:
+                          'Buka pengaturan yang tersedia untuk akun Anda.',
+                      section: 'Workspace',
+                      href: '/dashboard?panel=settings',
+                  },
+              ]
+            : []),
         ...settingsItems,
         {
             id: 'account-profile',
