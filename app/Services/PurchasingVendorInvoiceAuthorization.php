@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Department;
 use App\Models\User;
 use App\Models\VendorInvoice;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,6 +29,29 @@ class PurchasingVendorInvoiceAuthorization
 
         return ($user->hasPermission('purchasing.vendor_invoices.view') || $user->hasPermission('purchasing.vendor_invoices.create'))
             && $user->hasDepartmentAccess('PURCHASING');
+    }
+
+    public function hasPurchasingDepartmentAssignment(User $user): bool
+    {
+        $departmentId = Department::query()
+            ->where('code', 'PURCHASING')
+            ->where('is_active', true)
+            ->value('id');
+
+        if ($departmentId === null) {
+            return false;
+        }
+
+        if ($user->position_id !== null) {
+            return $user->position()
+                ->where('is_active', true)
+                ->where('department_id', $departmentId)
+                ->whereHas('department', fn (Builder $query) => $query->where('is_active', true))
+                ->exists();
+        }
+
+        return $user->hasRole('super_admin')
+            && $user->departmentAccessScopes()->whereKey($departmentId)->exists();
     }
 
     /** @return Builder<VendorInvoice> */

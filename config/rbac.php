@@ -131,6 +131,8 @@ return [
             'goods_receipts.create',
             'goods_receipts.view',
             'hr_ga.access',
+            'medical_records.create',
+            'medical_records.view',
             'internal_audits.create',
             'internal_audits.update',
             'internal_audits.view',
@@ -244,6 +246,15 @@ return [
         ],
     ],
 
+    // Reviewed additive grants for roles that already exist. Existing grants
+    // remain intact; only these specific permission-role pairs are attached.
+    'existing_role_additive_permissions' => [
+        'admin' => [
+            'medical_records.create',
+            'medical_records.view',
+        ],
+    ],
+
     'protected_super_admin_permissions' => [
         'users.view',
         'users.create',
@@ -266,12 +277,16 @@ return [
         'quotations.assign_historical_department',
     ],
 
-    // These features are explicitly excluded from bulk selection and need a
-    // dedicated authorization model before they can be granted to shared roles.
+    // Permissions that cannot be granted to any business role.
     'role_unassignable_permissions' => [
-        'medical_records.view',
-        'medical_records.create',
-        'medical_records.update',
+    ],
+
+    // Explicit Medical grants are available to administrators only. User remains
+    // unable to receive access to employee Medical records through role grants.
+    'permission_role_allowlist' => [
+        'medical_records.view' => ['super_admin', 'admin'],
+        'medical_records.create' => ['super_admin', 'admin'],
+        'medical_records.update' => ['super_admin', 'admin'],
     ],
 
     'permission_dependencies' => [

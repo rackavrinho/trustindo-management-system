@@ -103,33 +103,64 @@ it('requires Super Admin to have an active Accounting Position before creating a
     $this->actingAs($assigned)->post(route('accounting.vendor-invoices.store'), vendorInvoicePayload())->assertRedirect();
 });
 
-it('requires Super Admin to have an active Purchasing Position before creating a Purchasing Vendor Invoice', function () {
+it('allows only a Super Admin assigned to Purchasing with complete effective access to create a Purchasing Vendor Invoice', function () {
     $superAdminRole = Role::query()->where('slug', 'super_admin')->firstOrFail();
-    $unassigned = User::factory()->create(['is_active' => true, 'position_id' => null]);
-    $unassigned->roles()->attach($superAdminRole);
+    $superAdminRole->permissions()->syncWithoutDetaching(Permission::query()->whereIn('slug', [
+        'vendor_invoices.view',
+        'purchasing.vendor_invoices.create',
+        'suppliers.view',
+    ])->pluck('id'));
+
     $supplierOwner = User::factory()->create(['is_active' => true]);
     $supplier = Supplier::query()->create(['name' => 'KAN-88 Purchasing Supplier', 'created_by' => $supplierOwner->id]);
     $payload = vendorInvoicePayload(['supplier_id' => $supplier->id]);
+    $modules = ['accounting', 'purchasing'];
+
+    $unassigned = User::factory()->create(['is_active' => true, 'position_id' => null, 'module_access_configured' => true]);
+    $unassigned->roles()->attach($superAdminRole);
+    $unassigned->configureModuleAccess($modules);
 
     $this->actingAs($unassigned)->get(route('purchasing.vendor-invoices.index'))
         ->assertOk()->assertInertia(fn ($page) => $page
         ->where('canCreate', false)
-        ->where('positionAssignmentRequired', true));
+        ->where('departmentAssignmentRequired', true));
     $this->actingAs($unassigned)->get(route('purchasing.vendor-invoices.create'))
         ->assertRedirect(route('purchasing.vendor-invoices.index'))
-        ->assertSessionHas('warning', 'Super Admin harus memiliki jabatan aktif pada Department Purchasing untuk membuat Invoice Vendor.');
+        ->assertSessionHas('warning', 'Super Admin memerlukan penempatan pada departemen Purchasing untuk membuat Invoice Vendor. Hubungi pengelola akun untuk memperbarui departemen.');
     $this->actingAs($unassigned)->post(route('purchasing.vendor-invoices.store'), $payload)->assertForbidden();
 
     $sales = Department::query()->firstOrCreate(['code' => 'SALES'], ['name' => 'Sales & Marketing', 'is_active' => true]);
     $salesPosition = $sales->positions()->create(['name' => 'Sales Position', 'code' => 'KAN88-SA-'.Str::random(8), 'is_active' => true]);
-    $misplaced = User::factory()->create(['is_active' => true, 'position_id' => $salesPosition->id]);
+    $misplaced = User::factory()->create(['is_active' => true, 'position_id' => $salesPosition->id, 'module_access_configured' => true]);
     $misplaced->roles()->attach($superAdminRole);
+    $misplaced->configureModuleAccess($modules);
+    $this->actingAs($misplaced)->get(route('purchasing.vendor-invoices.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('canCreate', false)
+        ->where('departmentAssignmentRequired', true));
     $this->actingAs($misplaced)->get(route('purchasing.vendor-invoices.create'))
         ->assertRedirect(route('purchasing.vendor-invoices.index'))
-        ->assertSessionHas('warning', 'Super Admin harus memiliki jabatan aktif pada Department Purchasing untuk membuat Invoice Vendor.');
+        ->assertSessionHas('warning', 'Super Admin memerlukan penempatan pada departemen Purchasing untuk membuat Invoice Vendor. Hubungi pengelola akun untuk memperbarui departemen.');
     $this->actingAs($misplaced)->post(route('purchasing.vendor-invoices.store'), $payload)->assertForbidden();
 
     $purchasing = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $withoutPosition = User::factory()->create(['is_active' => true, 'position_id' => null, 'module_access_configured' => true]);
+    $withoutPosition->roles()->attach($superAdminRole);
+    $withoutPosition->departmentAccessScopes()->attach($purchasing->id);
+    $withoutPosition->configureModuleAccess($modules);
+    expect($withoutPosition->hasPermission('problem_records.change_status'))->toBeFalse();
+
+    $this->actingAs($withoutPosition)->get(route('purchasing.vendor-invoices.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('canCreate', true)
+        ->where('departmentAssignmentRequired', false)
+        ->where('createAccessRequired', false));
+    $this->actingAs($withoutPosition)->get(route('purchasing.vendor-invoices.create'))->assertOk();
+    $this->actingAs($withoutPosition)->post(route('purchasing.vendor-invoices.store'), array_replace($payload, [
+        'vendor_invoice_number' => 'INV-KAN88-NO-POSITION',
+    ]))->assertRedirect();
+    expect(VendorInvoice::query()->where('requester_id', $withoutPosition->id)->where('department_code_snapshot', 'PURCHASING')->exists())->toBeTrue();
+
     $purchasingPosition = $purchasing->positions()->create(['name' => 'Purchasing Position', 'code' => 'KAN88-PUR-'.Str::random(8), 'is_active' => true]);
     $missingModule = User::factory()->create(['is_active' => true, 'position_id' => $purchasingPosition->id, 'module_access_configured' => true]);
     $missingModule->roles()->attach($superAdminRole);
@@ -142,16 +173,34 @@ it('requires Super Admin to have an active Purchasing Position before creating a
         ->assertSessionHas('warning', 'Akses modul Purchasing dan izin membuat Invoice Vendor belum tersedia untuk akun ini.');
     $this->actingAs($missingModule)->post(route('purchasing.vendor-invoices.store'), $payload)->assertForbidden();
 
+    $missingPermission = User::factory()->create(['is_active' => true, 'position_id' => null, 'module_access_configured' => true]);
+    $missingPermission->roles()->attach($superAdminRole);
+    $missingPermission->departmentAccessScopes()->attach($purchasing->id);
+    $missingPermission->configureModuleAccess($modules);
+    $superAdminRole->permissions()->detach(Permission::query()->where('slug', 'purchasing.vendor_invoices.create')->value('id'));
+    $this->actingAs($missingPermission)->get(route('purchasing.vendor-invoices.index'))
+        ->assertOk()->assertInertia(fn ($page) => $page
+        ->where('canCreate', false)
+        ->where('departmentAssignmentRequired', false)
+        ->where('createAccessRequired', true));
+    $this->actingAs($missingPermission)->get(route('purchasing.vendor-invoices.create'))
+        ->assertRedirect(route('purchasing.vendor-invoices.index'));
+    $this->actingAs($missingPermission)->post(route('purchasing.vendor-invoices.store'), $payload)->assertForbidden();
+
+    $superAdminRole->permissions()->syncWithoutDetaching(Permission::query()->where('slug', 'purchasing.vendor_invoices.create')->pluck('id'));
+
     $assigned = User::factory()->create(['is_active' => true, 'position_id' => $purchasingPosition->id, 'module_access_configured' => true]);
     $assigned->roles()->attach($superAdminRole);
     $assigned->configureModuleAccess(['accounting', 'purchasing']);
     $this->actingAs($assigned)->get(route('purchasing.vendor-invoices.index'))
         ->assertOk()->assertInertia(fn ($page) => $page
         ->where('canCreate', true)
-        ->where('positionAssignmentRequired', false)
+        ->where('departmentAssignmentRequired', false)
         ->where('createAccessRequired', false));
     $this->actingAs($assigned)->get(route('purchasing.vendor-invoices.create'))->assertOk();
-    $this->actingAs($assigned)->post(route('purchasing.vendor-invoices.store'), $payload)->assertRedirect();
+    $this->actingAs($assigned)->post(route('purchasing.vendor-invoices.store'), array_replace($payload, [
+        'vendor_invoice_number' => 'INV-KAN88-WITH-POSITION',
+    ]))->assertRedirect();
 });
 
 it('validates invoice number, date, positive precision amount, and currency', function () {

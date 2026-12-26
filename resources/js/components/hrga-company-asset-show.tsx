@@ -170,6 +170,14 @@ export function HrgaCompanyAssetShow({
                                     ))}
                                 </select>
                             </Field>
+                            {assignment.errors.custodian_employee_id && (
+                                <p
+                                    className="text-sm text-destructive sm:max-w-64"
+                                    role="alert"
+                                >
+                                    {assignment.errors.custodian_employee_id}
+                                </p>
+                            )}
                             <Button
                                 type="submit"
                                 variant="outline"

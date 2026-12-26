@@ -57,7 +57,7 @@ class StoreEmployeeRequest extends FormRequest
                 Rule::exists('departments', 'id')->where('is_active', true),
                 Rule::requiredIf(fn (): bool => $this->input('role_slug') === 'user'),
             ],
-            'position' => ['nullable', 'string', 'max:100', Rule::requiredIf(fn (): bool => in_array($this->input('role_slug'), ['admin', 'user'], true) || filled($this->input('department_id')))],
+            'position' => ['nullable', 'string', 'max:100', Rule::requiredIf(fn (): bool => in_array($this->input('role_slug'), ['admin', 'user'], true) || ($this->input('role_slug') !== 'super_admin' && filled($this->input('department_id'))))],
             'role_ids' => ['prohibited'],
             'position_id' => ['prohibited'],
             'module_access' => ['sometimes', 'array'],
@@ -93,7 +93,7 @@ class StoreEmployeeRequest extends FormRequest
                 $validator->errors()->add(! $hasDepartment ? 'department_id' : 'position', 'User wajib memiliki Department dan jabatan.');
             } elseif ($roleSlug === 'admin' && ! $hasPosition) {
                 $validator->errors()->add('position', 'Jabatan wajib diisi untuk role Admin.');
-            } elseif ($hasDepartment && ! $hasPosition) {
+            } elseif ($roleSlug !== 'super_admin' && $hasDepartment && ! $hasPosition) {
                 $validator->errors()->add('position', 'Department dan jabatan harus diisi bersama.');
             } elseif ($roleSlug === 'super_admin' && ! $hasDepartment && $hasPosition) {
                 $validator->errors()->add('department_id', 'Pilih Department jika akun Super Admin memiliki jabatan.');

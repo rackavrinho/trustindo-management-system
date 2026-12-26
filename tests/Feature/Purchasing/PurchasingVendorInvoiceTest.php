@@ -4,6 +4,7 @@ use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\Permission;
 use App\Models\Role;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Models\VendorInvoice;
 use Database\Seeders\RbacSeeder;
@@ -78,15 +79,16 @@ it('requires explicit Purchasing permission active user and Purchasing departmen
     $this->actingAs($inactive)->get(route('purchasing.vendor-invoices.index'))->assertRedirect(route('login'));
 });
 
-it('requires an active Purchasing assignment for a Super Admin to create a Vendor Invoice', function () {
+it('requires Purchasing placement without a Position and allows an active Purchasing Position for Super Admin Vendor Invoice creation', function () {
     $department = Department::query()->firstOrCreate(
         ['code' => 'PURCHASING'],
         ['name' => 'Purchasing', 'is_active' => true],
     );
-    $admin = User::factory()->create([
+    $superAdmin = User::factory()->create([
         'is_active' => true,
         'email_verified_at' => now(),
         'position_id' => null,
+        'module_access_configured' => true,
     ]);
     $role = Role::query()->where('slug', 'super_admin')->firstOrFail();
     $role->permissions()->syncWithoutDetaching(
@@ -95,24 +97,24 @@ it('requires an active Purchasing assignment for a Super Admin to create a Vendo
     $role->permissions()->syncWithoutDetaching(
         Permission::query()->where('slug', 'suppliers.view')->value('id'),
     );
-    $admin->roles()->attach($role);
+    $superAdmin->roles()->attach($role);
+    $superAdmin->configureModuleAccess(['accounting', 'purchasing']);
 
-    expect($admin->can('createPurchasingVendorInvoice'))->toBeFalse();
+    expect($superAdmin->can('createPurchasingVendorInvoice'))->toBeFalse();
 
-    $this->actingAs($admin)->get(route('purchasing.vendor-invoices.create'))
+    $this->actingAs($superAdmin)->get(route('purchasing.vendor-invoices.create'))
         ->assertRedirect(route('purchasing.vendor-invoices.index'))
-        ->assertSessionHas('warning', fn (string $warning): bool => str_contains($warning, 'jabatan aktif pada Department Purchasing'));
+        ->assertSessionHas('warning', 'Super Admin memerlukan penempatan pada departemen Purchasing untuk membuat Invoice Vendor. Hubungi pengelola akun untuk memperbarui departemen.');
 
     $position = $department->positions()->create([
         'name' => 'Purchasing Super Admin',
         'code' => 'PSA-'.Str::upper(Str::random(8)),
         'is_active' => true,
     ]);
-    $admin->forceFill(['position_id' => $position->id])->save();
+    $superAdmin->forceFill(['position_id' => $position->id])->save();
 
-    expect($admin->fresh()->can('createPurchasingVendorInvoice'))->toBeTrue();
-
-    $this->actingAs($admin)->get(route('purchasing.vendor-invoices.create'))
+    expect($superAdmin->fresh()->can('createPurchasingVendorInvoice'))->toBeTrue();
+    $this->actingAs($superAdmin)->get(route('purchasing.vendor-invoices.create'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('purchasing/vendor-invoices/create'));
 });
@@ -172,10 +174,52 @@ it('requires the Purchasing Vendor Invoice create permission for the seeded Admi
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('canCreate', true));
     $this->get(route('purchasing.vendor-invoices.create'))->assertOk();
+    $supplierOwner = User::factory()->create(['is_active' => true]);
+    $supplier = Supplier::query()->create(['name' => 'KAN-88 Admin Supplier', 'created_by' => $supplierOwner->id]);
+    $this->post(route('purchasing.vendor-invoices.store'), [
+        'supplier_id' => $supplier->id,
+        'vendor_name' => 'Client supplied name is ignored',
+        'vendor_invoice_number' => 'INV-KAN88-ADMIN',
+        'invoice_date' => '2026-12-26',
+        'amount' => '125.00',
+        'currency' => 'IDR',
+        'description' => 'Regression Admin Purchasing',
+    ])->assertRedirect();
 
     $adminRole->permissions()->detach(Permission::query()->where('slug', 'purchasing.vendor_invoices.create')->value('id'));
     $this->get(route('purchasing.vendor-invoices.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('canCreate', false));
     $this->get(route('purchasing.vendor-invoices.create'))->assertForbidden();
+});
+
+it('allows a User with the existing Purchasing permission and matching Position and Module Access to create an invoice', function () {
+    $department = Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $position = $department->positions()->create([
+        'name' => 'Purchasing User',
+        'code' => 'KAN88-USER-'.Str::upper(Str::random(8)),
+        'is_active' => true,
+    ]);
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'position_id' => $position->id,
+        'module_access_configured' => true,
+    ]);
+    $user->roles()->attach(Role::query()->where('slug', 'user')->firstOrFail());
+    $user->configureModuleAccess(['dashboard', 'purchasing']);
+    $supplierOwner = User::factory()->create(['is_active' => true]);
+    $supplier = Supplier::query()->create(['name' => 'KAN-88 User Supplier', 'created_by' => $supplierOwner->id]);
+
+    expect($user->hasPermission('purchasing.vendor_invoices.create'))->toBeTrue();
+    $this->actingAs($user)->get(route('purchasing.vendor-invoices.create'))->assertOk();
+    $this->post(route('purchasing.vendor-invoices.store'), [
+        'supplier_id' => $supplier->id,
+        'vendor_name' => 'Client supplied name is ignored',
+        'vendor_invoice_number' => 'INV-KAN88-USER',
+        'invoice_date' => '2026-12-26',
+        'amount' => '125.00',
+        'currency' => 'IDR',
+        'description' => 'Regression User Purchasing',
+    ])->assertRedirect();
 });

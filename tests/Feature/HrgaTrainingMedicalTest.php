@@ -33,6 +33,34 @@ function hrgaTrainingMedicalActor(array $permissions, bool $configured = false):
     return $user;
 }
 
+/** @param list<string> $permissions @param list<int> $departmentIds */
+function hrgaBusinessMedicalActor(string $roleSlug, array $permissions, array $departmentIds = []): User
+{
+    $role = Role::query()->firstOrCreate(['slug' => $roleSlug], ['name' => str($roleSlug)->headline()->toString(), 'is_system' => true]);
+    $permissionIds = collect($permissions)->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug], ['name' => $slug, 'module' => 'hr_ga'],
+    )->getKey());
+    $role->permissions()->sync($permissionIds);
+    $user = User::factory()->create(['email_verified_at' => now(), 'is_active' => true, 'module_access_configured' => true]);
+    $user->roles()->attach($role);
+    $user->configureModuleAccess(['hr_ga', 'dashboard']);
+    if ($roleSlug === 'admin') {
+        $user->departmentAccessScopes()->sync($departmentIds);
+    }
+
+    return $user;
+}
+
+function hrgaBusinessEmployee(int $departmentId, User $creator, string $name): Employee
+{
+    return Employee::query()->create([
+        'name' => $name,
+        'department_id' => $departmentId,
+        'employment_status' => 'active',
+        'created_by' => $creator->id,
+    ]);
+}
+
 function hrgaTrainingMedicalEmployee(User $creator, string $status = 'active'): Employee
 {
     $code = 'TM'.strtoupper(substr(bin2hex(random_bytes(4)), 0, 6));
@@ -126,6 +154,99 @@ it('keeps Medical authorization separate from Training, Employee, Attendance and
     $role = Role::query()->create(['name' => 'Super Admin', 'slug' => 'super_admin', 'is_system' => true]);
     $superAdmin->roles()->attach($role);
     $this->actingAs($superAdmin)->get(route('hr-ga.medical.index'))->assertForbidden();
+});
+
+it('requires an explicit Medical grant for Super Admin and exposes Medical only after that grant', function (): void {
+    $department = Department::query()->create(['code' => 'HRGA', 'name' => 'HR & GA', 'is_active' => true]);
+    $withoutMedical = hrgaBusinessMedicalActor('super_admin', ['hr_ga.access']);
+    $this->actingAs($withoutMedical)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.canViewMedicalRecords', false));
+    $this->get(route('hr-ga.medical.index'))->assertForbidden();
+
+    $withMedical = hrgaBusinessMedicalActor('super_admin', ['hr_ga.access', 'medical_records.view', 'medical_records.create'], [$department->id]);
+    $employee = hrgaBusinessEmployee($department->id, $withMedical, 'Super Admin scoped medical employee');
+    $record = MedicalAdministrationRecord::query()->create(['submission_token' => (string) Str::uuid(), 'employee_id' => $employee->id, 'scheduled_date' => '2026-12-10', 'created_by' => $withMedical->id]);
+
+    $this->actingAs($withMedical)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.canViewMedicalRecords', true));
+    $this->get(route('hr-ga.medical.index'))->assertOk();
+    $this->get(route('hr-ga.medical.show', $record))->assertOk();
+    $this->post(route('hr-ga.medical.store'), medicalPayload($employee, ['scheduled_date' => '2026-12-11', 'completed_date' => null]))->assertRedirect();
+    expect(MedicalAdministrationRecord::query()->where('employee_id', $employee->id)->count())->toBe(2);
+});
+
+it('seeds Admin Medical view and create while keeping Department Scope and update permission checks', function (): void {
+    app(RbacSeeder::class)->run();
+    $hrga = Department::query()->create(['code' => 'HRGA', 'name' => 'HR & GA', 'is_active' => true]);
+    $sales = Department::query()->create(['code' => 'SALES', 'name' => 'Sales & Marketing', 'is_active' => true]);
+    $adminRole = Role::query()->where('slug', 'admin')->firstOrFail();
+    $admin = User::factory()->create(['is_active' => true, 'email_verified_at' => now(), 'module_access_configured' => true]);
+    $admin->roles()->attach($adminRole);
+    $admin->configureModuleAccess(['hr_ga', 'dashboard']);
+    $admin->departmentAccessScopes()->sync([$hrga->id]);
+    $inScope = hrgaBusinessEmployee($hrga->id, $admin, 'Admin HR scoped employee');
+    $outOfScope = hrgaBusinessEmployee($sales->id, $admin, 'Admin out of scope employee');
+
+    expect($admin->fresh()->hasPermission('medical_records.view'))->toBeTrue()
+        ->and($admin->fresh()->hasPermission('medical_records.create'))->toBeTrue()
+        ->and($admin->fresh()->hasPermission('medical_records.update'))->toBeFalse();
+
+    $this->actingAs($admin)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.canViewMedicalRecords', true));
+    $this->get(route('hr-ga.medical.index'))->assertOk()->assertInertia(fn (Assert $page) => $page->where('canCreate', true));
+    $this->get(route('hr-ga.medical.create'))->assertOk()->assertInertia(fn (Assert $page) => $page->has('employees', 1)->where('employees.0.id', $inScope->id));
+    $this->post(route('hr-ga.medical.store'), medicalPayload($inScope))->assertRedirect();
+    $this->post(route('hr-ga.medical.store'), medicalPayload($outOfScope, ['scheduled_date' => '2026-12-11', 'completed_date' => null]))->assertSessionHasErrors('employee_id');
+    expect(MedicalAdministrationRecord::query()->count())->toBe(1);
+});
+
+it('limits Admin Medical records, employee choices and direct writes to Department Scope', function (): void {
+    $hrga = Department::query()->create(['code' => 'HRGA', 'name' => 'HR & GA', 'is_active' => true]);
+    $sales = Department::query()->create(['code' => 'SALES', 'name' => 'Sales & Marketing', 'is_active' => true]);
+    $admin = hrgaBusinessMedicalActor('admin', ['hr_ga.access', 'medical_records.view', 'medical_records.create', 'medical_records.update'], [$hrga->id]);
+    $inScope = hrgaBusinessEmployee($hrga->id, $admin, 'HR scoped employee');
+    $outOfScope = hrgaBusinessEmployee($sales->id, $admin, 'Sales out of scope employee');
+    $visibleRecord = MedicalAdministrationRecord::query()->create(['submission_token' => (string) Str::uuid(), 'employee_id' => $inScope->id, 'scheduled_date' => '2026-12-10', 'created_by' => $admin->id]);
+    $hiddenRecord = MedicalAdministrationRecord::query()->create(['submission_token' => (string) Str::uuid(), 'employee_id' => $outOfScope->id, 'scheduled_date' => '2026-12-11', 'created_by' => $admin->id]);
+
+    $this->actingAs($admin)->get(route('hr-ga.medical.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('summary.total', 1)
+        ->has('employees', 1)
+        ->where('employees.0.id', $inScope->id)
+        ->has('departments', 1)
+        ->where('departments.0.id', $hrga->id));
+    $this->get(route('hr-ga.medical.create'))->assertOk()->assertInertia(fn (Assert $page) => $page->has('employees', 1)->where('employees.0.id', $inScope->id));
+    $this->get(route('hr-ga.medical.show', $visibleRecord))->assertOk();
+    $this->get(route('hr-ga.medical.show', $hiddenRecord))->assertForbidden();
+    $this->post(route('hr-ga.medical.store'), medicalPayload($outOfScope))->assertSessionHasErrors('employee_id');
+    $this->put(route('hr-ga.medical.update', $hiddenRecord), ['scheduled_date' => '2026-12-12', 'completed_date' => null])->assertForbidden();
+    expect($hiddenRecord->fresh()->scheduled_date->toDateString())->toBe('2026-12-11');
+});
+
+it('keeps Admin Medical view permission separate from create and update permissions', function (): void {
+    $hrga = Department::query()->create(['code' => 'HRGA', 'name' => 'HR & GA', 'is_active' => true]);
+    $admin = hrgaBusinessMedicalActor('admin', ['hr_ga.access', 'medical_records.view'], [$hrga->id]);
+    $employee = hrgaBusinessEmployee($hrga->id, $admin, 'Read only medical employee');
+    $record = MedicalAdministrationRecord::query()->create(['submission_token' => (string) Str::uuid(), 'employee_id' => $employee->id, 'scheduled_date' => '2026-12-10', 'created_by' => $admin->id]);
+
+    $this->actingAs($admin)->get(route('hr-ga.medical.index'))->assertOk();
+    $this->get(route('hr-ga.medical.show', $record))->assertOk()->assertInertia(fn (Assert $page) => $page->where('canUpdate', false));
+    $this->get(route('hr-ga.medical.create'))->assertForbidden();
+    $this->post(route('hr-ga.medical.store'), medicalPayload($employee))->assertForbidden();
+    $this->put(route('hr-ga.medical.update', $record), ['scheduled_date' => '2026-12-11', 'completed_date' => null])->assertForbidden();
+    expect($record->fresh()->scheduled_date->toDateString())->toBe('2026-12-10');
+});
+
+it('keeps User access to Medical denied even if legacy grants are attached', function (): void {
+    $department = Department::query()->create(['code' => 'HRGA', 'name' => 'HR & GA', 'is_active' => true]);
+    $position = $department->positions()->create(['code' => 'HRGA-USER', 'name' => 'HR User', 'is_active' => true]);
+    $user = hrgaBusinessMedicalActor('user', ['hr_ga.access', 'medical_records.view', 'medical_records.create'], [$department->id]);
+    $user->forceFill(['position_id' => $position->id])->save();
+    $employee = hrgaBusinessEmployee($department->id, $user, 'HR employee');
+    $record = MedicalAdministrationRecord::query()->create(['submission_token' => (string) Str::uuid(), 'employee_id' => $employee->id, 'scheduled_date' => '2026-12-10', 'created_by' => $user->id]);
+
+    expect($user->fresh()->hasPermission('medical_records.view'))->toBeFalse();
+    $this->actingAs($user)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page->where('auth.canViewMedicalRecords', false));
+    $this->get(route('hr-ga.medical.index'))->assertForbidden();
+    $this->get(route('hr-ga.medical.show', $record))->assertForbidden();
+    $this->get(route('hr-ga.medical.create'))->assertForbidden();
 });
 
 it('does not put Medical data in Employee pages, shared props, or default Super Admin grants', function (): void {

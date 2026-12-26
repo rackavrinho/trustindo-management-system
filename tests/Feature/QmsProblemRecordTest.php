@@ -239,9 +239,9 @@ it('updates records without changing status and audits changed values including 
     expect($record->fresh()->status)->toBe('open')
         ->and($log->new_values['changed_fields'])->toContain('description')
         ->and($log->old_values['description'])->toBe('Fixture description')
-        ->and($log->new_values['description'])->toBe('Revised problem description')
         ->and($log->old_values['title'])->toBe('Fixture problem')
         ->and($log->new_values['title'])->toBe('Revised title')
+        ->and($log->new_values['description'])->toBe('Revised problem description')
         ->and($log->old_values['follow_up'])->toBeNull()
         ->and($log->new_values['follow_up'])->toBe('Revised follow-up note');
 });

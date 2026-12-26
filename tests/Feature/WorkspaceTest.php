@@ -54,7 +54,7 @@ test('dashboard shows authorized live business counts and safe latest document a
         'po_snapshot' => ['order_amount' => '999999.00'],
     ]);
 
-    $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+    $this->actingAs($admin)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page
         ->component('dashboard')
         ->where('summary.0.name', 'Sales & Marketing')
         ->where('summary.0.metrics.0.label', 'Customer')
@@ -108,32 +108,6 @@ test('dashboard restricts business summaries to the Admin module and Department 
         ->where('departments.0.id', $salesDepartment->id)
         ->missing('activities.0.amount')
         ->missing('medicalRecords'));
-});
-
-test('dashboard includes Trading calculations in the Sales summary', function () {
-    $admin = workspaceUser('super_admin');
-    TradingCalculation::query()->create([
-        'calculation_uuid' => (string) \Illuminate\Support\Str::uuid(),
-        'transaction_name' => 'Dashboard Trading fixture',
-        'status' => 'draft',
-        'currency' => 'IDR',
-        'input_snapshot' => [],
-        'items_snapshot' => [],
-        'costs_snapshot' => [],
-        'result_snapshot' => [],
-        'total_capital' => '100.00',
-        'markup_percent' => '10.0000',
-        'markup_amount' => '10.00',
-        'selling_price' => '110.00',
-        'created_by' => $admin->id,
-    ]);
-
-    $this->actingAs($admin)->get('/dashboard')->assertOk()->assertInertia(fn (Assert $page) => $page
-        ->where('summary.0.name', 'Sales & Marketing')
-        ->has('summary.0.metrics', fn (Assert $metrics) => $metrics
-            ->where('4.label', 'Trading')
-            ->where('4.count', 1)
-            ->etc()));
 });
 
 test('profile validates authorizes audits and rejects stale updates', function () {

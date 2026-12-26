@@ -60,6 +60,7 @@ class UserManagementController extends Controller
             ->with([
                 'position:id,name,department_id,is_active',
                 'position.department:id,name',
+                'departmentAccessScopes:id,name,code',
                 'roles:id,name,slug',
                 'roles.permissions:id,name,slug',
             ])
@@ -72,7 +73,9 @@ class UserManagementController extends Controller
                         ->orWhereHas('roles.permissions', fn ($permissions) => $permissions->whereLike('name', "%{$search}%")->orWhereLike('slug', "%{$search}%"));
                 });
             })
-            ->when($department, fn ($query) => $query->whereHas('position.department', fn ($departments) => $departments->whereKey($department)))
+            ->when($department, fn ($query) => $query->where(fn ($query) => $query
+                ->whereHas('position.department', fn ($departments) => $departments->whereKey($department))
+                ->orWhereHas('departmentAccessScopes', fn ($departments) => $departments->whereKey($department))))
             ->when($roleId, fn ($query) => $query->whereHas('roles', fn ($roles) => $roles->whereKey($roleId)))
             ->when($status !== '', fn ($query) => $query->where('is_active', $status === 'active'))
             ->orderByDesc('id')
@@ -83,7 +86,8 @@ class UserManagementController extends Controller
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
-                    'department' => $user->position?->department?->name,
+                    'department' => $user->position?->department->name
+                        ?? ($user->hasRole('super_admin') ? $user->departmentAccessScopes->first()->name ?? null : null),
                     'position' => $this->positionTitle($user),
                     'roles' => $user->roles->map(fn ($role) => [
                         'id' => $role->id,
@@ -157,7 +161,7 @@ class UserManagementController extends Controller
             abort_unless(in_array($role->slug, array_keys(config('rbac.business_roles', [])), true), 422);
 
             $position = null;
-            if (isset($data['department_id'])) {
+            if (filled($data['department_id'] ?? null) && filled($data['position'] ?? null)) {
                 $position = $positions->resolve((int) $data['department_id'], $data['position']);
             }
 
@@ -181,6 +185,8 @@ class UserManagementController extends Controller
             }
             if ($role->slug === 'admin') {
                 $user->departmentAccessScopes()->sync($data['department_access']);
+            } elseif ($role->slug === 'super_admin' && $position === null && filled($data['department_id'] ?? null)) {
+                $user->departmentAccessScopes()->sync([(int) $data['department_id']]);
             }
 
             $auditLogService->recordUserAction(
@@ -232,6 +238,7 @@ class UserManagementController extends Controller
         $user->load([
             'position:id,name,department_id,is_active',
             'position.department:id,name',
+            'departmentAccessScopes:id,name,code',
             'roles:id,name,slug',
             'creator:id,name,email',
         ]);
@@ -249,10 +256,12 @@ class UserManagementController extends Controller
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'department' => $user->position?->department?->name,
+                'department' => $user->position?->department->name
+                    ?? ($user->hasRole('super_admin') ? $user->departmentAccessScopes->first()->name ?? null : null),
                 'position' => $this->positionTitle($user),
                 'position_id' => $user->position_id,
-                'department_id' => $user->position?->department_id,
+                'department_id' => $user->position->department_id
+                    ?? ($user->hasRole('super_admin') ? $user->departmentAccessScopes->first()->id ?? null : null),
                 'roles' => $user->roles->map(fn ($role) => [
                     'id' => $role->id,
                     'name' => config('rbac.business_roles.'.$role->slug.'.name', $role->name),
@@ -308,7 +317,7 @@ class UserManagementController extends Controller
             ];
 
             $emailChanged = $user->email !== $data['email'];
-            $position = filled($data['department_id'] ?? null)
+            $position = filled($data['department_id'] ?? null) && filled($data['position'] ?? null)
                 ? $positions->resolve((int) $data['department_id'], $data['position'])
                 : null;
             $positionChanged = $user->position_id !== $position?->id

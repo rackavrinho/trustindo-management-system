@@ -266,7 +266,7 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function hasPermission(string $slug): bool
     {
-        if (str_starts_with($slug, 'medical_records.') && ! $this->hasRole('super_admin') && $this->roles()->whereIn('roles.slug', ['admin', 'user'])->exists()) {
+        if (str_starts_with($slug, 'medical_records.') && $this->hasRole('user')) {
             return false;
         }
 

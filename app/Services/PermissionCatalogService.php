@@ -54,6 +54,12 @@ class PermissionCatalogService
                 throw ValidationException::withMessages(['permission_slugs' => 'Permission Medical tidak dapat diberikan pada role bersama.']);
             }
 
+            $roleAllowlist = config('rbac.permission_role_allowlist', []);
+            $allowedRoles = is_array($roleAllowlist) ? ($roleAllowlist[$slug] ?? null) : null;
+            if (is_array($allowedRoles) && ! in_array($role->slug, $allowedRoles, true)) {
+                throw ValidationException::withMessages(['permission_slugs' => 'Permission Medical hanya dapat diberikan kepada role Super Admin atau Admin.']);
+            }
+
             if ($role->slug !== 'super_admin' && in_array($slug, config('rbac.non_super_admin_forbidden_permissions', []), true)) {
                 throw ValidationException::withMessages(['permission_slugs' => 'Permission administratif hanya dapat diberikan kepada Super Admin.']);
             }
@@ -83,6 +89,7 @@ class PermissionCatalogService
     public function isSensitive(string $slug): bool
     {
         return in_array($slug, config('rbac.role_unassignable_permissions', []), true)
+            || str_starts_with($slug, 'medical_records.')
             || in_array($slug, config('rbac.non_super_admin_forbidden_permissions', []), true)
             || str_ends_with($slug, '.approve')
             || str_ends_with($slug, '.reject')

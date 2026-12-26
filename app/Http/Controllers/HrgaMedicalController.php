@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\Medical\StoreMedicalRecordRequest;
 use App\Http\Requests\Medical\UpdateMedicalRecordRequest;
 use App\Models\Department;
-use App\Models\Employee;
 use App\Models\MedicalAdministrationRecord;
 use App\Models\User;
 use App\Services\MedicalAdministrationService;
@@ -53,19 +52,21 @@ class HrgaMedicalController extends Controller
             'records' => $records,
             'summary' => ['total' => $authorization->visibleQuery($actor)->count()],
             'filters' => ['search' => $search, 'employee_id' => $filters['employee_id'] ?? '', 'department_id' => $filters['department_id'] ?? '', 'from' => $filters['from'] ?? '', 'to' => $filters['to'] ?? ''],
-            'employees' => Employee::query()->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
-            'departments' => Department::query()->orderBy('name')->get(['id', 'name']),
+            'employees' => $authorization->visibleEmployeeQuery($actor)->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
+            'departments' => Department::query()->whereIn('id', $authorization->visibleEmployeeQuery($actor)->select('department_id'))->orderBy('name')->get(['id', 'name']),
             'canCreate' => $actor->can('create', MedicalAdministrationRecord::class),
             'canUpdate' => $authorization->can($actor, 'update'),
         ]);
     }
 
-    public function create(MedicalRecordAuthorization $authorization): Response
+    public function create(Request $request, MedicalRecordAuthorization $authorization): Response
     {
+        $actor = $request->user();
+        abort_unless($actor instanceof User, 401);
         Gate::authorize('create', MedicalAdministrationRecord::class);
 
         return Inertia::render('hrga/medical/create', [
-            'employees' => $authorization->availableEmployees()->with('department:id,name')->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
+            'employees' => $authorization->availableEmployees($actor)->with('department:id,name')->orderBy('name')->get(['id', 'employee_number', 'name', 'department_id']),
             'submissionToken' => (string) Str::uuid(),
         ]);
     }

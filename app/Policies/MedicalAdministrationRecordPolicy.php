@@ -17,7 +17,7 @@ class MedicalAdministrationRecordPolicy
 
     public function view(User $user, MedicalAdministrationRecord $record): bool
     {
-        return $this->authorization->can($user, 'view');
+        return $this->authorization->canViewRecord($user, $record);
     }
 
     public function create(User $user): bool
@@ -27,6 +27,6 @@ class MedicalAdministrationRecordPolicy
 
     public function update(User $user, MedicalAdministrationRecord $record): bool
     {
-        return $this->authorization->can($user, 'update');
+        return $this->authorization->canUpdateRecord($user, $record);
     }
 }

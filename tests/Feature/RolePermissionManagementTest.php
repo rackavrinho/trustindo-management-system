@@ -63,14 +63,17 @@ it('updates internal role grants transactionally, invalidates affected sessions,
     $this->assertDatabaseHas('audit_logs', ['action' => 'role.permissions_updated', 'subject_id' => $admin->id]);
 });
 
-it('protects Medical grants and rejects stale internal role grant versions', function (): void {
+it('allows explicit Medical grants for Admin and rejects them for User', function (): void {
     [$actor] = roleManagementActor();
     $admin = Role::query()->create(['name' => 'Administrator', 'slug' => 'admin']);
-    Permission::query()->firstOrCreate(['slug' => 'medical_records.view'], ['name' => 'Lihat Medical', 'module' => 'medical_records']);
+    $user = Role::query()->create(['name' => 'User', 'slug' => 'user']);
+    Permission::query()->firstOrCreate(['slug' => 'medical_records.view'], ['name' => 'Lihat Medical', 'module' => 'hr_ga']);
     $service = app(RolePermissionManagementService::class);
     $request = Request::create('/internal/rbac/roles/admin', 'PUT');
 
-    expect(fn () => $service->update($admin, 1, ['medical_records.view'], $actor, $request))
+    expect($service->update($admin, 1, ['medical_records.view'], $actor, $request))->toBeTrue()
+        ->and($admin->fresh()->permissions()->where('slug', 'medical_records.view')->exists())->toBeTrue()
+        ->and(fn () => $service->update($user, 1, ['medical_records.view'], $actor, $request))
         ->toThrow(ValidationException::class);
     expect(fn () => $service->update($admin, 99, [], $actor, $request))
         ->toThrow(ValidationException::class);
@@ -108,6 +111,23 @@ it('seeds a limited operational User baseline only when the business role is fir
     expect($userRole->fresh()->permissions()->where('permissions.slug', 'quotations.release')->exists())->toBeTrue();
 });
 
+it('adds only approved Medical view and create grants to existing Admin without removing grants', function (): void {
+    $admin = Role::query()->create(['name' => 'Administrator', 'slug' => 'admin']);
+    $existingPermission = Permission::query()->firstOrCreate(
+        ['slug' => 'customers.view'],
+        ['name' => 'Lihat Customer', 'module' => 'customers'],
+    );
+    $admin->permissions()->attach($existingPermission);
+
+    app(RbacSeeder::class)->run();
+    app(RbacSeeder::class)->run();
+
+    $grants = $admin->fresh()->permissions()->pluck('slug')->all();
+    expect($grants)->toContain('customers.view', 'medical_records.view', 'medical_records.create')
+        ->not->toContain('medical_records.update')
+        ->and(count($grants))->toBe(3);
+});
+
 it('maps only the confirmed Admin workflow grants in the fresh baseline', function (): void {
     app(RbacSeeder::class)->run();
     $superAdmin = Role::query()->where('slug', 'super_admin')->firstOrFail();
@@ -121,7 +141,8 @@ it('maps only the confirmed Admin workflow grants in the fresh baseline', functi
             'problem_records.change_status', 'customer_invoices.accounting_view',
             'customer_invoices.operational_reconciliation_reference',
         ])->count())->toBe(6)
-        ->and($admin->permissions()->whereIn('slug', ['purchase_requests.assign_department', 'problem_records.cross_department', 'medical_records.view'])->exists())->toBeFalse()
+        ->and($admin->permissions()->whereIn('slug', ['medical_records.view', 'medical_records.create'])->count())->toBe(2)
+        ->and($admin->permissions()->whereIn('slug', ['purchase_requests.assign_department', 'problem_records.cross_department', 'medical_records.update'])->exists())->toBeFalse()
         ->and($user->permissions()->whereIn('slug', [
             'purchase_requests.review', 'purchase_requests.approve', 'purchase_requests.reject',
             'problem_records.change_status',
