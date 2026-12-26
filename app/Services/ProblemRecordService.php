@@ -97,7 +97,7 @@ class ProblemRecordService
                 if ($changed !== []) {
                     $auditedFields = array_values(array_intersect($changed, [
                         'problem_number', 'title', 'problem_type', 'department_id',
-                        'responsible_employee_id', 'reported_date', 'due_date', 'description',
+                        'responsible_employee_id', 'reported_date', 'due_date', 'description', 'follow_up',
                     ]));
                     $newValues = $locked->only($auditedFields);
                     $locked->save();
