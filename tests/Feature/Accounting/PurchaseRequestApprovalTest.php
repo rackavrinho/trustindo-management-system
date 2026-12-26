@@ -61,6 +61,36 @@ it('submits a draft for review and records server actor and status audit', funct
     expect(AuditLog::query()->where('action', 'purchase_request.submitted')->where('subject_id', $request->id)->count())->toBe(1);
 });
 
+it('passes submit eligibility to the detail page only for an authorized draft requester', function (): void {
+    $owner = approvalActor(['purchase_requests.view', 'purchase_requests.create', 'purchase_requests.submit']);
+    $request = approvalPurchaseRequest($owner);
+
+    $this->actingAs($owner)->get(route('accounting.purchase-requests.show', $request))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('canSubmit', true));
+
+    $this->actingAs($owner)->post(route('accounting.purchase-requests.submit', $request))
+        ->assertRedirect(route('accounting.purchase-requests.show', $request));
+    expect($request->fresh()->status)->toBe('submitted');
+
+    $this->actingAs($owner)->get(route('accounting.purchase-requests.show', $request))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('canSubmit', false));
+});
+
+it('does not expose or accept submission for a requester without submit permission', function (): void {
+    $owner = approvalActor(['purchase_requests.view', 'purchase_requests.create']);
+    $request = approvalPurchaseRequest($owner);
+
+    $this->actingAs($owner)->get(route('accounting.purchase-requests.show', $request))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('canSubmit', false));
+
+    $this->actingAs($owner)->post(route('accounting.purchase-requests.submit', $request))
+        ->assertForbidden();
+    expect($request->fresh()->status)->toBe('draft');
+});
+
 it('allows only a different active Accounting reviewer with both review and action permissions', function (): void {
     $owner = approvalActor(['purchase_requests.view', 'purchase_requests.create', 'purchase_requests.submit']);
     $request = approvalPurchaseRequest($owner);
