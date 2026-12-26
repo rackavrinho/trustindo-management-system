@@ -78,6 +78,29 @@ it('requires explicit Purchasing permission active user and Purchasing departmen
     $this->actingAs($inactive)->get(route('purchasing.vendor-invoices.index'))->assertRedirect(route('login'));
 });
 
+it('requires an active Purchasing Position for a Super Admin to open the Purchasing Vendor Invoice form', function () {
+    Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+    $superAdmin = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+        'position_id' => null,
+    ]);
+    $role = Role::query()->where('slug', 'super_admin')->firstOrFail();
+    $role->permissions()->syncWithoutDetaching(
+        Permission::query()->where('slug', 'purchasing.vendor_invoices.create')->value('id'),
+    );
+    $role->permissions()->syncWithoutDetaching(
+        Permission::query()->where('slug', 'suppliers.view')->value('id'),
+    );
+    $superAdmin->roles()->attach($role);
+
+    expect($superAdmin->can('createPurchasingVendorInvoice'))->toBeFalse();
+
+    $this->actingAs($superAdmin)->get(route('purchasing.vendor-invoices.create'))
+        ->assertRedirect(route('purchasing.vendor-invoices.index'))
+        ->assertSessionHas('warning', 'Super Admin harus memiliki jabatan aktif pada Department Purchasing untuk membuat Invoice Vendor.');
+});
+
 it('allows Super Admin under existing Accounting permission and requester scope only', function () {
     $admin = purchasingInvoiceActor(['vendor_invoices.view'], 'OPS', true);
     $own = purchasingInvoiceRecord($admin, 'Admin-owned invoice');

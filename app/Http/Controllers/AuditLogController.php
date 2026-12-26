@@ -283,7 +283,8 @@ class AuditLogController extends Controller
             if (str_starts_with($log->action, 'problem_record.updated')) {
                 return Arr::only($values, [
                     'problem_record_id', 'problem_number', 'title', 'problem_type',
-                    'department_id', 'responsible_employee_id', 'reported_date', 'due_date', 'description', 'changed_fields',
+                    'department_id', 'responsible_employee_id', 'reported_date', 'due_date',
+                    'description', 'follow_up', 'changed_fields',
                 ]);
             }
 

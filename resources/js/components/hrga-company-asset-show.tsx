@@ -45,12 +45,15 @@ export function HrgaCompanyAssetShow({
     canDeactivate: boolean;
     canReactivate: boolean;
 }) {
-    const form = useForm({
-        custodian_employee_id: asset.custodian_employee_id,
+    const assignment = useForm({
+        custodian_employee_id: String(asset.custodian_employee_id ?? ''),
     });
     const submitAssignment = (event: FormEvent) => {
         event.preventDefault();
-        form.patch(`/hr-ga/company-assets/${asset.id}/custodian`, {
+        assignment.transform((data) => ({
+            custodian_employee_id: data.custodian_employee_id || null,
+        }));
+        assignment.patch(`/hr-ga/company-assets/${asset.id}/custodian`, {
             preserveScroll: true,
         });
     };
@@ -133,19 +136,17 @@ export function HrgaCompanyAssetShow({
                         >
                             <Field
                                 label="Ubah penanggung jawab"
-                                error={form.errors.custodian_employee_id}
+                                error={assignment.errors.custodian_employee_id}
                             >
                                 <select
                                     className="field min-h-10 w-full rounded-md px-3 sm:min-w-80"
                                     value={
-                                        form.data.custodian_employee_id ?? ''
+                                        assignment.data.custodian_employee_id
                                     }
                                     onChange={(event) =>
-                                        form.setData(
+                                        assignment.setData(
                                             'custodian_employee_id',
-                                            event.target.value === ''
-                                                ? null
-                                                : Number(event.target.value),
+                                            event.target.value,
                                         )
                                     }
                                 >
@@ -169,10 +170,18 @@ export function HrgaCompanyAssetShow({
                                     ))}
                                 </select>
                             </Field>
+                            {assignment.errors.custodian_employee_id && (
+                                <p
+                                    className="text-sm text-destructive sm:max-w-64"
+                                    role="alert"
+                                >
+                                    {assignment.errors.custodian_employee_id}
+                                </p>
+                            )}
                             <Button
                                 type="submit"
                                 variant="outline"
-                                disabled={form.processing}
+                                disabled={assignment.processing}
                             >
                                 Simpan penanggung jawab
                             </Button>
@@ -199,18 +208,22 @@ export function HrgaCompanyAssetShow({
                 )}
             </div>
             <p className="text-xs text-muted-foreground">
-                Dicatat oleh {asset.creator} · {formatDate(asset.created_at)}
+                Dicatat oleh {asset.creator} ·{' '}
+                {formatJakartaDateTime(asset.created_at)} WIB
             </p>
         </div>
     );
 }
-function formatDate(value: string): string {
+function formatJakartaDateTime(value: string): string {
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '—';
+    if (Number.isNaN(date.getTime())) return 'Waktu tidak tersedia';
 
-    return date.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+    return new Intl.DateTimeFormat('id-ID', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Jakarta',
+    }).format(date);
 }
-
 function Item({ label, value }: { label: string; value?: string | null }) {
     return (
         <div>
