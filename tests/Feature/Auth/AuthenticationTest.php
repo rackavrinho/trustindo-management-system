@@ -175,14 +175,39 @@ test('logout clears Inertia history and a different account cannot recover the p
 });
 
 test('users are rate limited', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create([
+        'is_active' => true,
+        'email_verified_at' => now(),
+    ]);
 
-    RateLimiter::increment(md5('login'.implode('|', [$user->email, '127.0.0.1'])), amount: 5);
+    $throttleKey = md5('login'.implode('|', [$user->email, '127.0.0.1']));
+    RateLimiter::increment($throttleKey, amount: 5);
 
     $response = $this->post(route('login.store'), [
         'email' => $user->email,
-        'password' => 'wrong-password',
+        'password' => 'password',
     ]);
+    $retryAfter = (int) $response->headers->get('Retry-After');
 
-    $response->assertTooManyRequests();
+    $response->assertRedirect(route('login', absolute: false))
+        ->assertSessionHasErrors([
+            'email' => "Terlalu banyak percobaan login. Silakan coba lagi dalam {$retryAfter} detik.",
+        ])
+        ->assertSessionHas('login_throttle_seconds', $retryAfter)
+        ->assertHeader('Retry-After');
+    expect($retryAfter)->toBeGreaterThan(0)
+        ->and($retryAfter)->toBeLessThanOrEqual(60);
+
+    $this->get(route('login'))
+        ->assertInertia(fn ($page) => $page
+            ->component('auth/login')
+            ->where('loginThrottleSeconds', $retryAfter));
+
+    $this->travel($retryAfter + 1)->seconds();
+    $this->post(route('login.store'), [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertRedirect(route('dashboard', absolute: false));
+
+    $this->assertAuthenticatedAs($user);
 });

@@ -98,7 +98,10 @@ export default function ShowProblemRecord({
                         value={formatDate(record.created_at)}
                     />
                     <div className="sm:col-span-2">
-                        <Detail label="Deskripsi" value={record.description} />
+                        <Detail
+                            label="Deskripsi"
+                            value={record.description ?? null}
+                        />
                     </div>
                     <div className="sm:col-span-2">
                         <Detail
@@ -159,12 +162,12 @@ export default function ShowProblemRecord({
         </div>
     );
 }
-function Detail({ label, value }: { label: string; value: string }) {
+function Detail({ label, value }: { label: string; value?: string | null }) {
     return (
         <div className="min-w-0">
             <p className="text-xs text-muted-foreground">{label}</p>
             <p className="mt-1 text-sm break-words whitespace-pre-wrap">
-                {value}
+                {value ?? '—'}
             </p>
         </div>
     );

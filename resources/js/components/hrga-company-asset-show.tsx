@@ -134,7 +134,10 @@ export function HrgaCompanyAssetShow({
                             onSubmit={submitAssignment}
                             className="flex flex-col gap-3 sm:flex-row sm:items-end"
                         >
-                            <Field label="Ubah penanggung jawab">
+                            <Field
+                                label="Ubah penanggung jawab"
+                                error={form.errors.custodian_employee_id}
+                            >
                                 <select
                                     className="field min-h-10 w-full rounded-md px-3 sm:min-w-80"
                                     value={

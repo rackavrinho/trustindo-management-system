@@ -78,8 +78,8 @@ it('requires explicit Purchasing permission active user and Purchasing departmen
     $this->actingAs($inactive)->get(route('purchasing.vendor-invoices.index'))->assertRedirect(route('login'));
 });
 
-it('allows an unassigned Super Admin to open the Purchasing Vendor Invoice form', function () {
-    Department::query()->firstOrCreate(
+it('requires an active Purchasing assignment for a Super Admin to create a Vendor Invoice', function () {
+    $department = Department::query()->firstOrCreate(
         ['code' => 'PURCHASING'],
         ['name' => 'Purchasing', 'is_active' => true],
     );
@@ -97,7 +97,20 @@ it('allows an unassigned Super Admin to open the Purchasing Vendor Invoice form'
     );
     $admin->roles()->attach($role);
 
-    expect($admin->can('createPurchasingVendorInvoice'))->toBeTrue();
+    expect($admin->can('createPurchasingVendorInvoice'))->toBeFalse();
+
+    $this->actingAs($admin)->get(route('purchasing.vendor-invoices.create'))
+        ->assertRedirect(route('purchasing.vendor-invoices.index'))
+        ->assertSessionHas('warning', fn (string $warning): bool => str_contains($warning, 'jabatan aktif pada Department Purchasing'));
+
+    $position = $department->positions()->create([
+        'name' => 'Purchasing Super Admin',
+        'code' => 'PSA-'.Str::upper(Str::random(8)),
+        'is_active' => true,
+    ]);
+    $admin->forceFill(['position_id' => $position->id])->save();
+
+    expect($admin->fresh()->can('createPurchasingVendorInvoice'))->toBeTrue();
 
     $this->actingAs($admin)->get(route('purchasing.vendor-invoices.create'))
         ->assertOk()

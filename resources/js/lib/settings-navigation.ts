@@ -53,25 +53,25 @@ const settingsCategories = [
 ] as const;
 
 export function getSettingsNavigation(auth: Auth, pathname: string) {
-    return settingsCategories.map((category) => {
+    return settingsCategories.flatMap((category) => {
         const allowed =
             !('permission' in category) ||
             auth[category.permission as SettingsPermission];
-        const href = allowed && 'href' in category ? category.href : undefined;
+        if (!allowed) return [];
+
+        const href = 'href' in category ? category.href : undefined;
         const active =
             href !== undefined &&
             (pathname === href || pathname.startsWith(`${href}/`));
 
-        return {
-            ...category,
-            href,
-            active,
-            status: !('href' in category)
-                ? 'Belum tersedia.'
-                : allowed
-                  ? undefined
-                  : 'Akses dibatasi untuk akun ini.',
-        };
+        return [
+            {
+                ...category,
+                href,
+                active,
+                status: !('href' in category) ? 'Belum tersedia.' : undefined,
+            },
+        ];
     });
 }
 

@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\Customer;
+use App\Models\CustomerPurchaseOrder;
+use App\Models\Department;
+use App\Models\Position;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -284,6 +287,7 @@ class AuditLogController extends Controller
                     'description', 'follow_up', 'changed_fields',
                 ]);
             }
+
             return Arr::only($values, ['problem_record_id', 'internal_audit_id', 'status', 'changed_fields']);
         }
 
@@ -342,6 +346,7 @@ class AuditLogController extends Controller
             return Arr::only($values, [
                 'name',
                 'email',
+                'department_id',
                 'position_id',
                 'position_title',
                 'role_ids',
@@ -397,6 +402,24 @@ class AuditLogController extends Controller
             $id = (int) $values['responsible_user_id'];
             $name = User::withTrashed()->whereKey($id)->value('name');
             $values['responsible_user_id'] = is_string($name) ? $name : "ID {$values['responsible_user_id']}";
+        }
+
+        foreach (['department_id', 'position_id', 'customer_id', 'purchase_order_id', 'customer_purchase_order_id'] as $field) {
+            $id = $values[$field] ?? null;
+            if (! (is_int($id) || (is_string($id) && ctype_digit($id)))) {
+                continue;
+            }
+
+            $name = match ($field) {
+                'department_id' => Department::query()->whereKey($id)->value('name'),
+                'position_id' => is_string($values['position_title'] ?? null) && $values['position_title'] !== ''
+                    ? $values['position_title']
+                    : Position::query()->whereKey($id)->value('name'),
+                'customer_id' => Customer::withTrashed()->whereKey($id)->value('name'),
+                'purchase_order_id', 'customer_purchase_order_id' => CustomerPurchaseOrder::query()->whereKey($id)->value('external_po_number'),
+            };
+
+            $values[$field] = is_string($name) && $name !== '' ? $name : "ID {$id}";
         }
 
         return $values;

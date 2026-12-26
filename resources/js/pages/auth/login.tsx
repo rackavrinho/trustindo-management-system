@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Form, Head } from '@inertiajs/react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
@@ -13,9 +14,36 @@ import { request } from '@/routes/password';
 type Props = {
     status?: string;
     canResetPassword: boolean;
+    loginThrottleSeconds?: number | null;
 };
 
-export default function Login({ status, canResetPassword }: Props) {
+export default function Login({
+    status,
+    canResetPassword,
+    loginThrottleSeconds,
+}: Props) {
+    const [cooldownSeconds, setCooldownSeconds] = useState(
+        loginThrottleSeconds ?? 0,
+    );
+
+    useEffect(() => {
+        const seconds = Math.max(0, loginThrottleSeconds ?? 0);
+        setCooldownSeconds(seconds);
+        if (seconds === 0) return;
+
+        const unlockAt = Date.now() + seconds * 1000;
+        const timer = window.setInterval(() => {
+            const remaining = Math.max(
+                0,
+                Math.ceil((unlockAt - Date.now()) / 1000),
+            );
+            setCooldownSeconds(remaining);
+            if (remaining === 0) window.clearInterval(timer);
+        }, 250);
+
+        return () => window.clearInterval(timer);
+    }, [loginThrottleSeconds]);
+
     return (
         <>
             <Head title="Login" />
@@ -124,14 +152,16 @@ export default function Login({ status, canResetPassword }: Props) {
                             <Button
                                 type="submit"
                                 className="h-14 w-full rounded-lg text-base font-semibold shadow-sm"
-                                disabled={processing}
+                                disabled={processing || cooldownSeconds > 0}
                                 data-test="login-button"
                             >
                                 {processing && <Spinner />}
                                 <span aria-live="polite">
-                                    {processing
-                                        ? 'Sedang masuk…'
-                                        : 'Masuk Sekarang'}
+                                    {cooldownSeconds > 0
+                                        ? `Tunggu ${cooldownSeconds} detik`
+                                        : processing
+                                          ? 'Sedang masuk…'
+                                          : 'Masuk Sekarang'}
                                 </span>
                             </Button>
                         </fieldset>

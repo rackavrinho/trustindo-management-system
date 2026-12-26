@@ -52,6 +52,30 @@ test('super admin can view customer list', function () {
         );
 });
 
+test('customer names with 200 unspaced characters remain available on list and detail pages', function () {
+    $admin = createCustomerViewAdmin();
+    $name = str_repeat('C', 200);
+    $longCode = str_repeat('C', 40);
+    $customer = Customer::query()->create([
+        'customer_code' => $longCode,
+        'name' => $name,
+        'created_by' => $admin->id,
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('sales.customers.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('customers.data.0.name', $name)
+            ->where('customers.data.0.customer_code', $longCode));
+
+    $this->get(route('sales.customers.show', $customer))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('customer.name', $name)
+            ->where('customer.customer_code', $longCode));
+});
+
 test('customer form options expose only active users with minimal fields', function () {
     $admin = createCustomerViewAdmin();
     $admin->forceFill(['name' => 'Zebra Admin'])->save();

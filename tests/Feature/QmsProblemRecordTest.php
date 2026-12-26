@@ -143,6 +143,7 @@ it('preserves the original Problem Record department when its responsible Employ
         ->assertInertia(fn (Assert $page) => $page
             ->where('record.department.id', $department->id)
             ->where('record.department.name', $department->name)
+            ->where('record.description', $record->description)
             ->where('record.responsible_employee.name', $employee->name));
 
     $this->get(route('qms.problem-records.edit', $record))->assertInertia(fn (Assert $page) => $page
@@ -237,10 +238,10 @@ it('updates records without changing status and audits changed values including 
     $log = AuditLog::query()->where('action', 'problem_record.updated')->firstOrFail();
     expect($record->fresh()->status)->toBe('open')
         ->and($log->new_values['changed_fields'])->toContain('description')
-        ->and($log->old_values['title'])->toBe('Fixture problem')
-        ->and($log->new_values['title'])->toBe('Revised title')
         ->and($log->old_values['description'])->toBe('Fixture description')
         ->and($log->new_values['description'])->toBe('Revised problem description')
+        ->and($log->old_values['title'])->toBe('Fixture problem')
+        ->and($log->new_values['title'])->toBe('Revised title')
         ->and($log->old_values['follow_up'])->toBeNull()
         ->and($log->new_values['follow_up'])->toBe('Revised follow-up note');
 });

@@ -12,6 +12,7 @@ use Database\Seeders\WorkspaceSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -67,6 +68,30 @@ test('dashboard shows authorized live business counts and safe latest document a
         ->missing('activities.0.po_snapshot')
         ->missing('items')
         ->missing('stats'));
+});
+
+test('dashboard includes visible Trading calculations in the Sales document count', function () {
+    $admin = workspaceUser('super_admin');
+    TradingCalculation::query()->create([
+        'calculation_uuid' => (string) Str::uuid(),
+        'created_by' => $admin->id,
+        'transaction_name' => 'Trading dashboard test',
+        'status' => 'draft',
+        'currency' => 'IDR',
+        'input_snapshot' => [],
+        'items_snapshot' => ['items' => []],
+        'costs_snapshot' => ['additional_costs' => []],
+        'result_snapshot' => [],
+        'total_capital' => '100.00',
+        'markup_percent' => '25.0000',
+        'markup_amount' => '25.00',
+        'selling_price' => '125.00',
+    ]);
+
+    $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->where('summary.0.name', 'Sales & Marketing')
+        ->where('summary.0.metrics.4.label', 'Trading')
+        ->where('summary.0.metrics.4.count', 1));
 });
 
 test('dashboard restricts business summaries to the Admin module and Department scopes', function () {
@@ -270,6 +295,18 @@ test('company profile rejects invalid WhatsApp and document logo uploads without
     $this->assertDatabaseMissing('audit_logs', ['action' => 'company.updated', 'actor_id' => $admin->id]);
 });
 
+test('oversized document logo explains the two megabyte limit', function () {
+    $admin = workspaceUser('super_admin');
+
+    $this->actingAs($admin)->put('/perusahaan/profil', [
+        'name' => 'PT Trustindo Abadi Makmur',
+        'version' => 0,
+        'document_logo' => UploadedFile::fake()->image('logo.png', 100, 100)->size(2049),
+    ])->assertSessionHasErrors([
+        'document_logo' => 'Ukuran logo maksimal 2 MB.',
+    ]);
+});
+
 test('replacing the company document logo deletes the previous unreferenced file', function () {
     $admin = workspaceUser('super_admin');
     Storage::fake('public');
@@ -351,6 +388,7 @@ test('template versions remain intact and stale or unauthorized writes fail', fu
 
 test('all administrative Inertia components exist and unauthorized reads fail', function () {
     $admin = workspaceUser('super_admin');
+    $departmentAdmin = workspaceUser('admin');
     $staff = workspaceUser('user');
     foreach (['/settings/users' => 'settings/users/index', '/settings/users/'.$staff->id => 'settings/users/show', '/settings/audit-logs' => 'settings/audit-logs/index', '/settings/system' => 'settings/system/index'] as $url => $component) {
         $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->component($component));
@@ -358,9 +396,18 @@ test('all administrative Inertia components exist and unauthorized reads fail', 
     }
     $this->actingAs($admin)->get('/perusahaan/profil')->assertOk()->assertInertia(fn (Assert $page) => $page->component('company'));
     $this->actingAs($admin)->get('/dokumen/template')->assertOk()->assertInertia(fn (Assert $page) => $page->component('templates/index'));
+    $this->actingAs($departmentAdmin)->get('/perusahaan/profil')->assertForbidden()->assertDontSee('PT Trustindo Abadi Makmur');
+    $this->actingAs($departmentAdmin)->get('/dokumen/template')->assertForbidden()->assertDontSee('Quotation');
     $this->actingAs($staff)->get('/perusahaan/profil')->assertForbidden();
     $this->actingAs($staff)->get('/dokumen/template')->assertForbidden();
     $this->actingAs($staff)->get('/ai')->assertNotFound();
+
+    $this->actingAs($admin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->where('auth.canViewSettings', true));
+    $this->actingAs($departmentAdmin)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->where('auth.canViewSettings', false));
+    $this->actingAs($staff)->get('/dashboard')->assertInertia(fn (Assert $page) => $page
+        ->where('auth.canViewSettings', false));
 });
 
 test('company update rolls back when audit cannot be written', function () {
