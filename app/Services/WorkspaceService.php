@@ -126,9 +126,7 @@ class WorkspaceService
 
         $sections = [];
         foreach ($summary as $name => $metrics) {
-            if ($metrics !== []) {
-                $sections[] = ['name' => $name, 'metrics' => $metrics];
-            }
+            $sections[] = ['name' => $name, 'metrics' => $metrics];
         }
 
         $activities = collect($activities)
