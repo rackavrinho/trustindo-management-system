@@ -15,7 +15,7 @@ const workspace: BreadcrumbItem = {
     href: '/dashboard',
 };
 const settings: BreadcrumbItem = {
-    title: 'Settings',
+    title: 'Pengaturan',
     href: '/dashboard?panel=settings',
 };
 
@@ -33,7 +33,7 @@ export function getPageBreadcrumbs(
             workspace,
             page(
                 new URLSearchParams(query).get('panel') === 'settings'
-                    ? 'Settings'
+                    ? 'Pengaturan'
                     : 'Dashboard',
                 new URLSearchParams(query).get('panel') === 'settings'
                     ? '/dashboard?panel=settings'
