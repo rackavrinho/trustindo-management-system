@@ -229,7 +229,7 @@ export default function Integrations({
             <Head title="Integrasi & API" />
             <div className="mb-2 flex flex-wrap items-center justify-between gap-4">
                 <div>
-                    <p className="text-xs text-muted-foreground">Settings</p>
+                    <p className="text-xs text-muted-foreground">Pengaturan</p>
                     <PageTitle
                         title="Integrasi & API"
                         description="Kelola koneksi pihak ketiga dari satu tempat"

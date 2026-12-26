@@ -52,6 +52,10 @@ it('lists all three business roles and marks a missing Admin database role as aw
             ->where('roles.1.slug', 'admin')
             ->where('roles.1.available', false)
             ->where('roles.2.slug', 'user')
+            ->where('passwordRules', fn ($rules) => is_string($rules)
+                && str_starts_with($rules, 'Password harus terdiri dari minimal ')
+                && str_ends_with($rules, ' karakter.')
+                && ! str_contains($rules, 'minlength'))
             ->where('roles', fn ($roles) => collect($roles)->pluck('slug')->all() === ['super_admin', 'admin', 'user'])
             ->has('roles', 3));
 });

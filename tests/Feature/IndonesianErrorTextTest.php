@@ -20,8 +20,16 @@ it('renders Indonesian breadcrumb and HTTP authorization and not found messages 
         ->assertSeeText('Anda tidak memiliki izin untuk melakukan tindakan ini.');
 
     $breadcrumbs = file_get_contents(resource_path('js/lib/page-breadcrumbs.ts'));
+    $settingsOverview = file_get_contents(resource_path('js/components/settings-overview.tsx'));
+    $appLayout = file_get_contents(resource_path('js/layouts/app-layout.tsx'));
 
     expect($breadcrumbs)
         ->toContain("title: 'Pengaturan'")
-        ->toContain("? 'Pengaturan'");
+        ->toContain("? 'Pengaturan'")
+        ->and($settingsOverview)
+        ->toContain('<Head title="Pengaturan" />')
+        ->toContain('Pengaturan')
+        ->and($appLayout)
+        ->toContain('aria-label="Pengaturan"')
+        ->toContain('Pengaturan');
 });

@@ -33,7 +33,7 @@ function getSearchItems(auth: Auth): SearchItem[] {
             id: item.id,
             title: item.title,
             description: item.description,
-            section: 'Settings',
+            section: 'Pengaturan',
             href: item.href,
         }));
 
@@ -64,9 +64,9 @@ function getSearchItems(auth: Auth): SearchItem[] {
             ? [
                   {
                       id: 'settings-home',
-                      title: 'Settings',
+                      title: 'Pengaturan',
                       description:
-                          'Buka pengaturan yang tersedia untuk akun Anda.',
+                          'Buka menu pengaturan yang tersedia untuk akun Anda.',
                       section: 'Workspace',
                       href: '/dashboard?panel=settings',
                   },

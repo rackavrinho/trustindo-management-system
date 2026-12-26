@@ -42,7 +42,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                 <aside className="w-full min-w-0">
                     <nav
                         className="flex flex-col space-y-1 space-x-0"
-                        aria-label="Settings"
+                        aria-label="Pengaturan"
                     >
                         {sidebarNavItems.map((item, index) => (
                             <Button
