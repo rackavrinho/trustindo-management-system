@@ -70,9 +70,11 @@ it('supports assignment only for active same-department Employees and audits bef
     $inactiveEmployee = companyAssetEmployee($actor, $department, 'inactive');
     $asset = storedCompanyAsset($actor, $department);
     $this->actingAs($actor)->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $employee->id])->assertRedirect();
-    $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $inactiveEmployee->id])->assertSessionHasErrors('custodian_employee_id');
+    $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $inactiveEmployee->id])
+        ->assertSessionHasErrors('custodian_employee_id', 'Penanggung jawab baru harus Employee aktif.');
     $outsideDepartmentEmployee = companyAssetEmployee($actor, $otherDepartment);
-    $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $outsideDepartmentEmployee->id])->assertSessionHasErrors('custodian_employee_id');
+    $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $outsideDepartmentEmployee->id])
+        ->assertSessionHasErrors('custodian_employee_id', 'Department Employee harus sesuai dengan Department barang.');
     $audit = DB::table('audit_logs')->where('action', 'company_asset.assigned')->first();
     expect($asset->fresh()->custodian_employee_id)->toBe($employee->id)
         ->and($audit)->not->toBeNull()

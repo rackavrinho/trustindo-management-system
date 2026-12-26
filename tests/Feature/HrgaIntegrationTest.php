@@ -142,7 +142,7 @@ it('validates Company Asset assignment and status lifecycle without creating cro
     $asset = CompanyAsset::query()->firstOrFail();
     $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $first->id])->assertRedirect();
     $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $second->id])
-        ->assertSessionHasErrors('custodian_employee_id');
+        ->assertSessionHasErrors('custodian_employee_id', 'Barang masih dipinjamkan kepada karyawan lain. Kembalikan barang terlebih dahulu sebelum mengalihkannya.');
     $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => null])->assertRedirect();
     $this->patch(route('hr-ga.company-assets.assign', $asset), ['custodian_employee_id' => $second->id])->assertRedirect();
     $this->patch(route('hr-ga.company-assets.deactivate', $asset))->assertRedirect();

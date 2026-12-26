@@ -39,22 +39,34 @@ class PurchasingVendorInvoiceController extends Controller
 
         $actor = $request->user();
         $hasAccountingDataScope = $actor !== null && $authorization->hasAccountingDataScope($actor);
+        $positionAssignmentRequired = $actor?->hasRole('super_admin')
+            && $departmentAuthorization->activeDepartment($actor)?->code !== 'PURCHASING';
+        $canCreate = $actor?->can('createPurchasingVendorInvoice') ?? false;
 
         return Inertia::render('purchasing/vendor-invoices/index', [
             'vendorInvoices' => $invoices,
             'filters' => ['search' => $search],
             'sharingPolicyAvailable' => $hasAccountingDataScope,
-            'canCreate' => $actor?->can('createPurchasingVendorInvoice') ?? false,
-            'positionAssignmentRequired' => $actor?->hasRole('super_admin')
-                && $departmentAuthorization->activeDepartment($actor)?->code !== 'PURCHASING',
+            'canCreate' => $canCreate,
+            'positionAssignmentRequired' => $positionAssignmentRequired,
+            'createAccessRequired' => $actor?->hasRole('super_admin') && ! $canCreate && ! $positionAssignmentRequired,
         ]);
     }
 
-    public function create(Request $request, VendorPurchaseOrderAuthorization $purchaseOrders, VendorGoodsReceiptAuthorization $receipts, SupplierAuthorization $supplierAuthorization): Response
+    public function create(Request $request, VendorPurchaseOrderAuthorization $purchaseOrders, VendorGoodsReceiptAuthorization $receipts, SupplierAuthorization $supplierAuthorization): Response|RedirectResponse
     {
-        Gate::authorize('createPurchasingVendorInvoice');
         $actor = $request->user();
         abort_unless($actor instanceof User, 401);
+        $authorization = Gate::inspect('createPurchasingVendorInvoice');
+        if (! $authorization->allowed()) {
+            if ($actor->hasRole('super_admin')) {
+                return to_route('purchasing.vendor-invoices.index')
+                    ->with('warning', $authorization->message() ?: 'Periksa jabatan aktif dan akses modul Purchasing untuk membuat Invoice Vendor.');
+            }
+
+            $authorization->authorize();
+        }
+
         $orders = $purchaseOrders->visibleQuery($actor)->where('status', 'released')->orderByDesc('id')->get(['id', 'supplier_id', 'purchase_order_uuid', 'supplier_name_snapshot']);
         $orderIds = $orders->modelKeys();
         $receiptRows = $receipts->visibleQuery($actor)->whereIn('vendor_purchase_order_id', $orderIds)->with('purchaseOrder:id,purchase_order_uuid')->get(['id', 'receipt_uuid', 'vendor_purchase_order_id', 'status']);

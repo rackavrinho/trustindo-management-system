@@ -1,6 +1,6 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, Pencil } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import type { FormEvent } from 'react';
 import { Field, PageTitle } from '@/components/workspace';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,16 +45,14 @@ export function HrgaCompanyAssetShow({
     canDeactivate: boolean;
     canReactivate: boolean;
 }) {
-    const [employeeId, setEmployeeId] = useState(
-        String(asset.custodian_employee_id ?? ''),
-    );
+    const form = useForm({
+        custodian_employee_id: asset.custodian_employee_id,
+    });
     const submitAssignment = (event: FormEvent) => {
         event.preventDefault();
-        router.patch(
-            `/hr-ga/company-assets/${asset.id}/custodian`,
-            { custodian_employee_id: employeeId || null },
-            { preserveScroll: true },
-        );
+        form.patch(`/hr-ga/company-assets/${asset.id}/custodian`, {
+            preserveScroll: true,
+        });
     };
     const changeStatus = (active: boolean) => {
         if (
@@ -133,12 +131,22 @@ export function HrgaCompanyAssetShow({
                             onSubmit={submitAssignment}
                             className="flex flex-col gap-3 sm:flex-row sm:items-end"
                         >
-                            <Field label="Ubah penanggung jawab">
+                            <Field
+                                label="Ubah penanggung jawab"
+                                error={form.errors.custodian_employee_id}
+                            >
                                 <select
                                     className="field min-h-10 w-full rounded-md px-3 sm:min-w-80"
-                                    value={employeeId}
+                                    value={
+                                        form.data.custodian_employee_id ?? ''
+                                    }
                                     onChange={(event) =>
-                                        setEmployeeId(event.target.value)
+                                        form.setData(
+                                            'custodian_employee_id',
+                                            event.target.value === ''
+                                                ? null
+                                                : Number(event.target.value),
+                                        )
                                     }
                                 >
                                     <option value="">
@@ -161,7 +169,11 @@ export function HrgaCompanyAssetShow({
                                     ))}
                                 </select>
                             </Field>
-                            <Button type="submit" variant="outline">
+                            <Button
+                                type="submit"
+                                variant="outline"
+                                disabled={form.processing}
+                            >
                                 Simpan penanggung jawab
                             </Button>
                         </form>
@@ -187,11 +199,18 @@ export function HrgaCompanyAssetShow({
                 )}
             </div>
             <p className="text-xs text-muted-foreground">
-                Dicatat oleh {asset.creator} · {asset.created_at}
+                Dicatat oleh {asset.creator} · {formatDate(asset.created_at)}
             </p>
         </div>
     );
 }
+function formatDate(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+
+    return date.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+}
+
 function Item({ label, value }: { label: string; value?: string | null }) {
     return (
         <div>

@@ -24,6 +24,7 @@ type Props = {
     sharingPolicyAvailable: boolean;
     canCreate: boolean;
     positionAssignmentRequired: boolean;
+    createAccessRequired: boolean;
 };
 
 export default function PurchasingVendorInvoicesIndex({
@@ -32,6 +33,7 @@ export default function PurchasingVendorInvoicesIndex({
     sharingPolicyAvailable,
     canCreate,
     positionAssignmentRequired,
+    createAccessRequired,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
     const submit = (event: FormEvent) => {
@@ -57,6 +59,18 @@ export default function PurchasingVendorInvoicesIndex({
                         Purchasing untuk mencatat Invoice Vendor di modul ini.
                         Hubungi Super Admin pengelola akun untuk memperbarui
                         penempatan.
+                    </AlertDescription>
+                </Alert>
+            )}
+            {createAccessRequired && (
+                <Alert>
+                    <AlertDescription>
+                        Untuk membuat Invoice Vendor, Super Admin memerlukan
+                        Module Access Purchasing, izin membuat Invoice Vendor,
+                        dan izin melihat Supplier. Module Access Accounting juga
+                        diperlukan untuk membuka daftar ini. Minta pengelola
+                        akun meninjau konfigurasi akses jika salah satu belum
+                        tersedia.
                     </AlertDescription>
                 </Alert>
             )}

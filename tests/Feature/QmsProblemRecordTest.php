@@ -142,6 +142,7 @@ it('preserves the original Problem Record department when its responsible Employ
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->where('record.department', $department->name)
+            ->where('record.description', $record->description)
             ->where('record.responsible_employee.name', $employee->name));
 
     $this->get(route('qms.problem-records.edit', $record))->assertInertia(fn (Assert $page) => $page
@@ -226,7 +227,7 @@ it('supports pagination without changing authorized summary counts', function ()
     $this->actingAs($actor)->get(route('qms.problem-records.index', ['page' => 2]))->assertInertia(fn (Assert $page) => $page->where('summary.total', 12)->where('records.current_page', 2)->where('records.per_page', 10)->where('records.data', fn ($rows) => count($rows) === 2));
 });
 
-it('updates records without changing status and audits only changed field names', function (): void {
+it('updates records without changing status and audits changed fields with before and after values', function (): void {
     $department = problemDepartment();
     $actor = problemActor($department);
     $record = problemRecord($actor, $department);
@@ -236,9 +237,10 @@ it('updates records without changing status and audits only changed field names'
     $log = AuditLog::query()->where('action', 'problem_record.updated')->firstOrFail();
     expect($record->fresh()->status)->toBe('open')
         ->and($log->new_values['changed_fields'])->toContain('description')
+        ->and($log->old_values['description'])->toBe('Fixture description')
+        ->and($log->new_values['description'])->toBe('new sensitive body')
         ->and($log->old_values['title'])->toBe('Fixture problem')
-        ->and($log->new_values['title'])->toBe('Revised title')
-        ->and(json_encode($log->new_values))->not->toContain('new sensitive body');
+        ->and($log->new_values['title'])->toBe('Revised title');
 });
 
 it('changes status manually, records old and new values, and makes repeat status requests idempotent', function (): void {
