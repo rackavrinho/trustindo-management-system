@@ -79,12 +79,16 @@ it('requires explicit Purchasing permission active user and Purchasing departmen
     $this->actingAs($inactive)->get(route('purchasing.vendor-invoices.index'))->assertRedirect(route('login'));
 });
 
-it('requires a Purchasing department assignment for a Super Admin to open the Purchasing Vendor Invoice form', function () {
-    Department::query()->firstOrCreate(['code' => 'PURCHASING'], ['name' => 'Purchasing', 'is_active' => true]);
+it('requires Purchasing placement without a Position and allows an active Purchasing Position for Super Admin Vendor Invoice creation', function () {
+    $department = Department::query()->firstOrCreate(
+        ['code' => 'PURCHASING'],
+        ['name' => 'Purchasing', 'is_active' => true],
+    );
     $superAdmin = User::factory()->create([
         'is_active' => true,
         'email_verified_at' => now(),
         'position_id' => null,
+        'module_access_configured' => true,
     ]);
     $role = Role::query()->where('slug', 'super_admin')->firstOrFail();
     $role->permissions()->syncWithoutDetaching(
@@ -94,12 +98,25 @@ it('requires a Purchasing department assignment for a Super Admin to open the Pu
         Permission::query()->where('slug', 'suppliers.view')->value('id'),
     );
     $superAdmin->roles()->attach($role);
+    $superAdmin->configureModuleAccess(['accounting', 'purchasing']);
 
     expect($superAdmin->can('createPurchasingVendorInvoice'))->toBeFalse();
 
     $this->actingAs($superAdmin)->get(route('purchasing.vendor-invoices.create'))
         ->assertRedirect(route('purchasing.vendor-invoices.index'))
         ->assertSessionHas('warning', 'Super Admin memerlukan penempatan pada departemen Purchasing untuk membuat Invoice Vendor. Hubungi pengelola akun untuk memperbarui departemen.');
+
+    $position = $department->positions()->create([
+        'name' => 'Purchasing Super Admin',
+        'code' => 'PSA-'.Str::upper(Str::random(8)),
+        'is_active' => true,
+    ]);
+    $superAdmin->forceFill(['position_id' => $position->id])->save();
+
+    expect($superAdmin->fresh()->can('createPurchasingVendorInvoice'))->toBeTrue();
+    $this->actingAs($superAdmin)->get(route('purchasing.vendor-invoices.create'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->component('purchasing/vendor-invoices/create'));
 });
 
 it('allows Super Admin under existing Accounting permission and requester scope only', function () {
