@@ -7,6 +7,20 @@ import { Errors, Field, PageTitle } from '@/components/workspace';
 
 type Supplier = { id: number; name: string };
 type Department = { id: number; name: string; code: string };
+
+function todayInJakarta(): string {
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(new Date());
+    const part = (type: Intl.DateTimeFormatPartTypes) =>
+        parts.find((item) => item.type === type)?.value ?? '';
+
+    return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 export default function VendorQuotationCreate({
     suppliers,
     hasSuppliers,
@@ -22,7 +36,7 @@ export default function VendorQuotationCreate({
         department_id: '',
         supplier_id: '',
         vendor_reference_number: '',
-        quotation_date: new Date().toISOString().slice(0, 10),
+        quotation_date: todayInJakarta(),
         currency: 'IDR',
         amount: '',
         notes: '',
