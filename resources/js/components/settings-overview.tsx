@@ -15,10 +15,10 @@ export function SettingsOverview({ auth }: SettingsOverviewProps) {
 
     return (
         <div className="w-full min-w-0 space-y-5 sm:space-y-6">
-            <Head title="Settings" />
+            <Head title="Pengaturan" />
             <header>
                 <h1 className="type-page-title tracking-tight text-foreground">
-                    Settings
+                    Pengaturan
                 </h1>
                 <p className="mt-1 text-sm text-muted-foreground">
                     Pengaturan organisasi, pengguna, akses, dan audit.

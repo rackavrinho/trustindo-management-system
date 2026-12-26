@@ -842,10 +842,10 @@ export default function AppLayout({
                                         isSettingsOverview ? 'page' : undefined
                                     }
                                     onClick={() => setOpen(false)}
-                                    aria-label="Settings"
+                                    aria-label="Pengaturan"
                                     title={
                                         isSidebarCollapsed
-                                            ? 'Settings'
+                                            ? 'Pengaturan'
                                             : undefined
                                     }
                                     className={`flex min-w-0 flex-1 items-center gap-3 rounded-l-lg px-3 py-3 ${isSidebarCollapsed ? 'lg:h-8 lg:w-8 lg:flex-none lg:justify-center lg:gap-0 lg:p-0' : ''}`}
@@ -858,15 +858,15 @@ export default function AppLayout({
                                                 : 'flex-1'
                                         }
                                     >
-                                        Settings
+                                        Pengaturan
                                     </span>
                                 </Link>
                                 <button
                                     type="button"
                                     aria-label={
                                         settingsExpanded
-                                            ? 'Tutup submenu Settings'
-                                            : 'Buka submenu Settings'
+                                            ? 'Tutup submenu Pengaturan'
+                                            : 'Buka submenu Pengaturan'
                                     }
                                     aria-expanded={settingsExpanded}
                                     aria-controls="settings-submenu"

@@ -617,8 +617,37 @@ class UserManagementController extends Controller
             }),
             'roles' => $roles,
             'modules' => $moduleOptions,
-            'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            'passwordRules' => $this->passwordRulesDescription(),
         ];
+    }
+
+    private function passwordRulesDescription(): string
+    {
+        $rules = Password::defaults()->toPasswordRulesString();
+        preg_match('/minlength:\\s*(\\d+)/', $rules, $minimumMatch);
+        preg_match('/maxlength:\\s*(\\d+)/', $rules, $maximumMatch);
+
+        $requirements = [];
+        foreach ([
+            'lower' => 'huruf kecil',
+            'upper' => 'huruf besar',
+            'digit' => 'angka',
+            'special' => 'simbol',
+        ] as $rule => $label) {
+            if (str_contains($rules, 'required: '.$rule)) {
+                $requirements[] = $label;
+            }
+        }
+
+        $description = 'Password harus terdiri dari minimal '.($minimumMatch[1] ?? '8').' karakter';
+        if (isset($maximumMatch[1])) {
+            $description .= ' dan maksimal '.$maximumMatch[1].' karakter';
+        }
+        if ($requirements !== []) {
+            $description .= ', serta mengandung '.implode(', ', $requirements);
+        }
+
+        return $description.'.';
     }
 
     private function positionTitle(User $user): ?string

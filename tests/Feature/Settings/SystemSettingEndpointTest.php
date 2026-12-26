@@ -59,6 +59,16 @@ test('regular employee cannot view system settings', function () {
         ->assertForbidden();
 });
 
+test('forbidden response keeps HTTP 403 and uses an Indonesian browser title', function () {
+    config(['app.debug' => false, 'app.locale' => 'id']);
+    $employee = User::factory()->create(['is_active' => true, 'email_verified_at' => now()]);
+
+    $this->actingAs($employee)
+        ->get(route('settings.system.index'))
+        ->assertForbidden()
+        ->assertSee('<title>Akses Ditolak</title>', false);
+});
+
 test('regular employee cannot update system settings', function () {
     $employee = User::factory()->create([
         'is_active' => true,
