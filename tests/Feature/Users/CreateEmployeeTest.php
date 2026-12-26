@@ -56,6 +56,13 @@ it('lists all three business roles and marks a missing Admin database role as aw
                 && str_starts_with($rules, 'Password harus terdiri dari minimal ')
                 && str_ends_with($rules, ' karakter.')
                 && ! str_contains($rules, 'minlength'))
+            ->where('modules', fn ($modules) => collect($modules)->contains(fn ($module) => ($module['key'] ?? null) === 'settings'
+                    && ($module['label'] ?? null) === 'Pengaturan'
+                    && ($module['available'] ?? true) === false
+                    && str_contains((string) ($module['description'] ?? ''), 'permission dan policy'))
+                && collect($modules)->contains(fn ($module) => ($module['key'] ?? null) === 'ai_manager'
+                    && ($module['available'] ?? true) === false
+                    && ($module['description'] ?? null) === 'Modul belum tersedia dan tidak dapat diakses.'))
             ->where('roles', fn ($roles) => collect($roles)->pluck('slug')->all() === ['super_admin', 'admin', 'user'])
             ->has('roles', 3));
 });

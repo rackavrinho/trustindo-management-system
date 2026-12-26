@@ -200,6 +200,9 @@ class PurchaseRequestController extends Controller
                     'url' => route('accounting.payment-requests.show', $paymentRequest),
                 ])->values(),
             ],
+            'canSubmit' => $actor instanceof User
+                && $purchaseRequest->status === 'draft'
+                && $actor->can('submit', $purchaseRequest),
         ]);
     }
 
