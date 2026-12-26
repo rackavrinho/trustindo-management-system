@@ -81,6 +81,23 @@ class RbacSeeder extends Seeder
 
                 $role->permissions()->syncWithoutDetaching(array_values(array_unique($grantIds)));
             }
+
+            foreach (config('rbac.existing_role_additive_permissions', []) as $slug => $grantSlugs) {
+                $role = $roles[$slug] ?? null;
+                if (! $role instanceof Role || ! is_array($grantSlugs)) {
+                    throw new \LogicException("RBAC additive grants are invalid for {$slug}.");
+                }
+
+                $grantIds = [];
+                foreach ($grantSlugs as $grantSlug) {
+                    if (! is_string($grantSlug) || ! isset($permissionIdsBySlug[$grantSlug])) {
+                        throw new \LogicException("RBAC additive grants contain an unknown permission for {$slug}.");
+                    }
+                    $grantIds[] = $permissionIdsBySlug[$grantSlug];
+                }
+
+                $role->permissions()->syncWithoutDetaching(array_values(array_unique($grantIds)));
+            }
         });
     }
 }

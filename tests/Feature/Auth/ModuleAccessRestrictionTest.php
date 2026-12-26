@@ -160,13 +160,13 @@ it('requires each Admin module to have an explicit matching Department scope', f
         ->and($admin->fresh()->hasModuleAccess('dashboard'))->toBeTrue();
 });
 
-it('keeps Medical inaccessible to business roles even when an unsafe grant is attached', function (): void {
+it('allows explicit Admin Medical access only with HR and Department scope', function (): void {
     $department = Department::query()->create(['code' => 'HRGA', 'name' => 'HR & GA', 'is_active' => true]);
     $role = Role::query()->create(['name' => 'Admin', 'slug' => 'admin']);
     $permissions = collect(['hr_ga.access', 'medical_records.view'])->map(fn (string $slug) => Permission::query()->create([
         'name' => $slug,
         'slug' => $slug,
-        'module' => 'medical_records',
+        'module' => 'hr_ga',
     ]));
     $role->permissions()->sync($permissions->pluck('id'));
     $admin = User::factory()->create(['is_active' => true, 'module_access_configured' => true]);
@@ -174,8 +174,12 @@ it('keeps Medical inaccessible to business roles even when an unsafe grant is at
     $admin->configureModuleAccess(['hr_ga']);
     $admin->departmentAccessScopes()->sync([$department->id]);
 
-    expect($admin->hasPermission('medical_records.view'))->toBeFalse()
-        ->and(app(MedicalRecordAuthorization::class)->can($admin, 'view'))->toBeFalse();
+    expect($admin->hasPermission('medical_records.view'))->toBeTrue()
+        ->and(app(MedicalRecordAuthorization::class)->can($admin, 'view'))->toBeTrue();
+
+    $admin->departmentAccessScopes()->sync([]);
+    expect($admin->fresh()->hasPermission('medical_records.view'))->toBeFalse()
+        ->and(app(MedicalRecordAuthorization::class)->can($admin->fresh(), 'view'))->toBeFalse();
 });
 
 it('denies Admin access to User Management even if that role has user permissions', function (): void {

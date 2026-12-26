@@ -11,13 +11,19 @@ use Illuminate\Validation\ValidationException;
 
 class MedicalAdministrationService
 {
-    public function __construct(private readonly AuditLogService $audit) {}
+    public function __construct(
+        private readonly AuditLogService $audit,
+        private readonly MedicalRecordAuthorization $authorization,
+    ) {}
 
     /** @param array<string, mixed> $data */
     public function create(array $data, User $actor, ?Request $request = null): MedicalAdministrationRecord
     {
         return DB::transaction(function () use ($data, $actor, $request): MedicalAdministrationRecord {
             $employee = Employee::query()->whereKey($data['employee_id'])->lockForUpdate()->firstOrFail();
+            if (! $this->authorization->canAccessEmployee($actor, $employee, 'create')) {
+                throw ValidationException::withMessages(['employee_id' => 'Employee berada di luar cakupan Department atau akses Medical Anda.']);
+            }
             if ($employee->employment_status !== 'active') {
                 throw ValidationException::withMessages(['employee_id' => 'Catatan Medical baru hanya dapat dibuat untuk Employee aktif.']);
             }
