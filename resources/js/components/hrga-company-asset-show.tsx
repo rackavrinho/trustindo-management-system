@@ -136,7 +136,7 @@ export function HrgaCompanyAssetShow({
                         >
                             <Field
                                 label="Ubah penanggung jawab"
-                                error={form.errors.custodian_employee_id}
+                                error={assignment.errors.custodian_employee_id}
                             >
                                 <select
                                     className="field min-h-10 w-full rounded-md px-3 sm:min-w-80"
@@ -170,14 +170,6 @@ export function HrgaCompanyAssetShow({
                                     ))}
                                 </select>
                             </Field>
-                            {assignment.errors.custodian_employee_id && (
-                                <p
-                                    className="text-sm text-destructive sm:max-w-64"
-                                    role="alert"
-                                >
-                                    {assignment.errors.custodian_employee_id}
-                                </p>
-                            )}
                             <Button
                                 type="submit"
                                 variant="outline"
