@@ -24,7 +24,7 @@ return [
         ],
         'ai_manager' => [
             'label' => 'AI Manager',
-            'description' => 'Pembatas akses modul belum tersedia.',
+            'description' => 'Modul belum tersedia dan tidak dapat diakses.',
             'available' => false,
         ],
         'operational' => [
@@ -43,8 +43,8 @@ return [
             'available' => true,
         ],
         'settings' => [
-            'label' => 'Settings',
-            'description' => 'Tetap mengikuti permission dan Policy Settings existing.',
+            'label' => 'Pengaturan',
+            'description' => 'Akses Pengaturan mengikuti permission dan policy; pengaturan per pengguna melalui Module Access belum tersedia.',
             'available' => false,
         ],
     ],

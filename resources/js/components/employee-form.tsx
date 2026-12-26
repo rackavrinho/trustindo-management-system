@@ -778,9 +778,7 @@ export default function EmployeeForm({
                                     <span>
                                         <b>{module.label}</b>
                                         <span className="block text-xs text-muted-foreground">
-                                            {module.available
-                                                ? module.description
-                                                : 'Belum memiliki enforcement backend.'}
+                                            {module.description}
                                         </span>
                                     </span>
                                 </label>
