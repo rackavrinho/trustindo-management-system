@@ -431,17 +431,13 @@ export default function EmployeeForm({
                 </div>
                 <div>
                     <Field
-                        label={`Jabatan${isSuperAdmin && !form.data.department_id ? ' (opsional)' : ' *'}`}
+                        label={`Jabatan${isSuperAdmin ? ' (opsional)' : ' *'}`}
                     >
                         <input
                             id="employee-position"
                             type="text"
                             maxLength={100}
-                            required={
-                                isAdmin ||
-                                isUser ||
-                                Boolean(form.data.department_id)
-                            }
+                            required={!isSuperAdmin}
                             className="field w-full"
                             value={form.data.position}
                             placeholder="Contoh: Finance Manager"

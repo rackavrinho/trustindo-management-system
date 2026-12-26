@@ -23,7 +23,7 @@ type Props = {
     filters: { search: string };
     sharingPolicyAvailable: boolean;
     canCreate: boolean;
-    positionAssignmentRequired: boolean;
+    departmentAssignmentRequired: boolean;
     createAccessRequired: boolean;
 };
 
@@ -32,7 +32,7 @@ export default function PurchasingVendorInvoicesIndex({
     filters,
     sharingPolicyAvailable,
     canCreate,
-    positionAssignmentRequired,
+    departmentAssignmentRequired,
     createAccessRequired,
 }: Props) {
     const [search, setSearch] = useState(filters.search);
@@ -52,13 +52,12 @@ export default function PurchasingVendorInvoicesIndex({
                 title="Invoice Vendor"
                 description="Tampilan read-only atas draft Invoice Vendor yang tersedia dalam scope Accounting."
             />
-            {positionAssignmentRequired && (
+            {departmentAssignmentRequired && (
                 <Alert>
                     <AlertDescription>
-                        Super Admin memerlukan jabatan aktif pada Department
-                        Purchasing untuk mencatat Invoice Vendor di modul ini.
-                        Hubungi Super Admin pengelola akun untuk memperbarui
-                        penempatan.
+                        Super Admin memerlukan penempatan pada departemen
+                        Purchasing untuk membuat Invoice Vendor. Hubungi
+                        pengelola akun untuk memperbarui departemen.
                     </AlertDescription>
                 </Alert>
             )}

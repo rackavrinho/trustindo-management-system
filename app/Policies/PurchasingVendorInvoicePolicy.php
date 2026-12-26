@@ -4,7 +4,6 @@ namespace App\Policies;
 
 use App\Models\User;
 use App\Models\VendorInvoice;
-use App\Services\PurchaseRequestAuthorization;
 use App\Services\PurchasingVendorInvoiceAuthorization;
 use App\Services\SupplierAuthorization;
 use App\Services\VendorInvoiceAuthorization;
@@ -16,7 +15,6 @@ class PurchasingVendorInvoicePolicy
         private readonly PurchasingVendorInvoiceAuthorization $purchasingAuthorization,
         private readonly VendorInvoiceAuthorization $invoiceAuthorization,
         private readonly SupplierAuthorization $supplierAuthorization,
-        private readonly PurchaseRequestAuthorization $departmentAuthorization,
     ) {}
 
     public function viewAny(User $user): bool
@@ -40,17 +38,20 @@ class PurchasingVendorInvoicePolicy
             return Response::deny('Akses modul Purchasing dan izin membuat Invoice Vendor belum tersedia untuk akun ini.');
         }
 
-        if (! $this->supplierAuthorization->canViewAny($user)) {
-            return Response::deny('Akun memerlukan izin melihat Supplier dan akses Department Purchasing.');
+        if (! $user->hasModuleAccess('purchasing')) {
+            return Response::deny('Module Access Purchasing belum aktif untuk akun ini.');
         }
 
-        if (! $user->hasDepartmentAccess('PURCHASING')) {
+        if ($user->hasRole('super_admin')) {
+            if (! $this->purchasingAuthorization->hasPurchasingDepartmentAssignment($user)) {
+                return Response::deny('Super Admin memerlukan penempatan pada departemen Purchasing untuk membuat Invoice Vendor. Hubungi pengelola akun untuk memperbarui departemen.');
+            }
+        } elseif (! $user->hasDepartmentAccess('PURCHASING')) {
             return Response::deny('Department Purchasing berada di luar cakupan akses akun ini.');
         }
 
-        if ($user->hasRole('super_admin')
-            && $this->departmentAuthorization->activeDepartment($user)?->code !== 'PURCHASING') {
-            return Response::deny('Super Admin harus memiliki jabatan aktif pada Department Purchasing untuk membuat Invoice Vendor.');
+        if (! $this->supplierAuthorization->canViewAny($user)) {
+            return Response::deny('Akun memerlukan izin melihat Supplier dan akses Department Purchasing.');
         }
 
         return Response::allow();

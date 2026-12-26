@@ -78,6 +78,30 @@ it('creates an unverified account with an individual module allowlist and requir
     Notification::assertSentTo($employee, VerifyEmail::class);
 });
 
+it('stores a Super Admin department assignment without requiring a Position', function (): void {
+    Role::query()->firstOrCreate(['slug' => 'super_admin'], ['name' => 'Super Admin']);
+
+    $purchasing = Department::query()->create([
+        'code' => 'PURCHASING',
+        'name' => 'Purchasing',
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($this->actor)->post(route('settings.users.store'), employeePayload($purchasing->id, [
+        'name' => 'Purchasing Supervisor',
+        'email' => 'purchasing-super-admin@example.com',
+        'position' => '',
+        'role_slug' => 'super_admin',
+        'module_access' => [],
+    ]))->assertRedirect()->assertSessionHasNoErrors();
+
+    $employee = User::query()->where('email', 'purchasing-super-admin@example.com')->firstOrFail();
+    expect($employee->position_id)->toBeNull()
+        ->and($employee->hasRole('super_admin'))->toBeTrue()
+        ->and($employee->departmentAccessScopes()->pluck('departments.id')->map(fn ($id): int => (int) $id)->all())->toBe([$purchasing->id])
+        ->and($employee->hasDepartmentAccess('PURCHASING'))->toBeTrue();
+});
+
 it('allows a newly created unverified account to log in and change its initial password when verification is disabled', function (): void {
     config()->set('fortify.email_verification_enabled', false);
     Notification::fake();

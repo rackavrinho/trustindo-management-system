@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\VendorInvoices\StoreVendorInvoiceRequest;
 use App\Models\User;
 use App\Models\VendorInvoice;
-use App\Services\PurchaseRequestAuthorization;
 use App\Services\PurchasingVendorInvoiceAuthorization;
 use App\Services\SupplierAuthorization;
 use App\Services\VendorGoodsReceiptAuthorization;
@@ -19,7 +18,7 @@ use Inertia\Response;
 
 class PurchasingVendorInvoiceController extends Controller
 {
-    public function index(Request $request, PurchasingVendorInvoiceAuthorization $authorization, PurchaseRequestAuthorization $departmentAuthorization): Response
+    public function index(Request $request, PurchasingVendorInvoiceAuthorization $authorization): Response
     {
         Gate::authorize('viewAnyPurchasing', VendorInvoice::class);
 
@@ -39,8 +38,8 @@ class PurchasingVendorInvoiceController extends Controller
 
         $actor = $request->user();
         $hasAccountingDataScope = $actor !== null && $authorization->hasAccountingDataScope($actor);
-        $positionAssignmentRequired = $actor?->hasRole('super_admin')
-            && $departmentAuthorization->activeDepartment($actor)?->code !== 'PURCHASING';
+        $departmentAssignmentRequired = $actor?->hasRole('super_admin')
+            && ! $authorization->hasPurchasingDepartmentAssignment($actor);
         $canCreate = $actor?->can('createPurchasingVendorInvoice') ?? false;
 
         return Inertia::render('purchasing/vendor-invoices/index', [
@@ -48,8 +47,8 @@ class PurchasingVendorInvoiceController extends Controller
             'filters' => ['search' => $search],
             'sharingPolicyAvailable' => $hasAccountingDataScope,
             'canCreate' => $canCreate,
-            'positionAssignmentRequired' => $positionAssignmentRequired,
-            'createAccessRequired' => $actor?->hasRole('super_admin') && ! $canCreate && ! $positionAssignmentRequired,
+            'departmentAssignmentRequired' => $departmentAssignmentRequired,
+            'createAccessRequired' => $actor?->hasRole('super_admin') && ! $canCreate && ! $departmentAssignmentRequired,
         ]);
     }
 
@@ -61,7 +60,7 @@ class PurchasingVendorInvoiceController extends Controller
         if (! $authorization->allowed()) {
             if ($actor->hasRole('super_admin')) {
                 return to_route('purchasing.vendor-invoices.index')
-                    ->with('warning', $authorization->message() ?: 'Periksa jabatan aktif dan akses modul Purchasing untuk membuat Invoice Vendor.');
+                    ->with('warning', $authorization->message() ?: 'Periksa penempatan Departemen Purchasing dan akses modul untuk membuat Invoice Vendor.');
             }
 
             $authorization->authorize();

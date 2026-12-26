@@ -202,6 +202,25 @@ it('updates an Admin department transfer only with matching module access and de
         ->and($this->employee->fresh()->hasPermission('vendor_quotations.view'))->toBeTrue();
 });
 
+it('preserves an Admin department scope when an unchanged profile update omits the scope field', function (): void {
+    $adminRole = $this->businessRole;
+    $adminRole->permissions()->sync(collect(['customers.view'])->map(fn (string $slug) => Permission::query()->firstOrCreate(
+        ['slug' => $slug], ['name' => $slug, 'module' => 'test'],
+    )->getKey()));
+    $this->employee->roles()->sync([$adminRole->id]);
+    $this->employee->configureModuleAccess(['sales', 'dashboard']);
+    $this->employee->departmentAccessScopes()->sync([$this->department->id]);
+
+    $this->actingAs($this->actor)->put(route('settings.users.update', $this->employee), [
+        ...$this->payload,
+        'role_slug' => 'admin',
+        'module_access' => ['sales', 'dashboard'],
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($this->employee->fresh()->departmentAccessScopes()->pluck('departments.id')->map(fn ($id): int => (int) $id)->all())
+        ->toBe([$this->department->id]);
+});
+
 it('requires an explicit confirmation when the new department module is intentionally omitted', function (): void {
     $purchasing = Department::query()->create(['code' => 'PURCHASING', 'name' => 'Purchasing', 'is_active' => true]);
     $userRole = Role::query()->create(['name' => 'User', 'slug' => 'user']);
